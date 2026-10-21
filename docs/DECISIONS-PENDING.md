@@ -49,6 +49,7 @@
 | D-13 | ~~侧边栏采用原生 `chrome.sidePanel` 还是注入 iframe + `body` 边距？~~ **已定（2026-10-21，用户决定）：1.0 采用 Chrome 原生 `chrome.sidePanel`** | 已落地：原生 `sidePanel` | `src/sidepanel/`、`manifest.json` 的 `side_panel` | 已决定 | 选定 A。注入方案 B 不在 1.0 实现；已接受限制：扩展不能用代码控制宽度、`open()` 需用户手势 |
 | D-14 | ~~Anki 导出用 .txt 还是 .apkg？~~ **已定（2026-10-21，用户决定）：1.0 保持 .txt（Anki 文本导入格式）** | 已落地：.txt | `src/core/wordbook/anki.ts` | 已决定 | 选定 A；.apkg 以后再议 |
 | D-15 | 同步来源网址（`sourceUrl`）是否默认上传？ | `syncSourceUrl = false`（默认关闭；关闭时推送前置空字符串） | `src/core/settings.ts`、`src/core/sync/sync.ts`、设置页“账号与同步” | M5 验收前由产品确认；确认前保持默认关闭 | A：默认关闭、用户显式开启；B：默认开启；C：始终不同步来源网址 |
+| D-16 | 点击工具栏图标是否直接打开侧边栏（`sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`）？ | 现状：保留弹窗（`action.default_popup`），弹窗内有“打开侧边栏”按钮；Chrome 在设置了 default_popup 时忽略 openPanelOnActionClick，两者互斥 | `src/manifest.json`、`src/popup/`、`src/background/background.ts` | 随 UI 设计评审决定；评审前不改 | A：保留弹窗（现状）；B：图标直接开侧边栏，把弹窗功能（本站开关、PDF 阅读、设置）移入侧边栏；C：图标开侧边栏，弹窗功能改为右键菜单 |
 
 ## 3. 决策记录方式
 
