@@ -19,6 +19,9 @@ describe('Settings and Site Toggle Logic', () => {
     expect(DEFAULT_SETTINGS.reviewFrontMode).toBe('word');
     expect(DEFAULT_SETTINGS.subtitleLookupEnabled).toBe(true);
     expect(DEFAULT_SETTINGS.subtitlePauseOnHover).toBe(true);
+    expect(DEFAULT_SETTINGS.syncEnabled).toBe(false);
+    expect(DEFAULT_SETTINGS.syncAutoEnabled).toBe(true);
+    expect(DEFAULT_SETTINGS.syncSourceUrl).toBe(false);
   });
 
   test('normalizeHostname trims dots and normalizes casing', () => {

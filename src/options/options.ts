@@ -10,9 +10,38 @@ import { toCsv, parseCsv, fromCsvRows } from '../core/wordbook/csv';
 import { toAnkiTsv } from '../core/wordbook/anki';
 import { WordbookRepository } from '../core/wordbook/repository';
 import type { WordEntry } from '../core/wordbook/schema';
+import { DEV_TOOLS_ENABLED, TTS_ALLOW_DEV_ONLY } from '../config/flags';
+import { syncStatusText } from '../core/sync/status';
+import type { SyncStatus } from '../core/sync/sync';
 
 let settings: UserSettings;
 const repository = new WordbookRepository();
+
+interface SyncUiStatus {
+  backendAvailable: boolean;
+  backendUrl: string | null;
+  googleConfigured: boolean;
+  session: { email: string; deviceId: string } | null;
+  status: SyncStatus;
+}
+
+function sendRuntimeMessage<T>(message: Record<string, unknown>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      if (response?.error) {
+        const error = new Error(response.error.message || 'Sync request failed');
+        (error as Error & { code?: string }).code = response.error.code;
+        reject(error);
+        return;
+      }
+      resolve(response as T);
+    });
+  });
+}
 
 function formatMessage(key: string, replacements: Record<string, string | number>): string {
   return Object.entries(replacements).reduce(
@@ -151,6 +180,30 @@ async function init() {
   const exportCsvBtn = document.getElementById('exportCsv');
   const exportAnkiBtn = document.getElementById('exportAnki');
   const importCsvInput = document.getElementById('importCsv') as HTMLInputElement;
+  const syncUnavailable = document.getElementById('syncUnavailable') as HTMLElement;
+  const syncSignedOut = document.getElementById('syncSignedOut') as HTMLElement;
+  const syncSignedIn = document.getElementById('syncSignedIn') as HTMLElement;
+  const syncEmail = document.getElementById('syncEmail') as HTMLInputElement;
+  const syncSendCode = document.getElementById('syncSendCode') as HTMLButtonElement;
+  const syncCodeStep = document.getElementById('syncCodeStep') as HTMLElement;
+  const syncCode = document.getElementById('syncCode') as HTMLInputElement;
+  const syncVerifyCode = document.getElementById('syncVerifyCode') as HTMLButtonElement;
+  const syncEmailStatus = document.getElementById('syncEmailStatus') as HTMLElement;
+  const syncGoogle = document.getElementById('syncGoogle') as HTMLButtonElement;
+  const syncGoogleStatus = document.getElementById('syncGoogleStatus') as HTMLElement;
+  const syncAccountEmail = document.getElementById('syncAccountEmail') as HTMLElement;
+  const syncLastSync = document.getElementById('syncLastSync') as HTMLElement;
+  const syncAutoEnabled = document.getElementById('syncAutoEnabled') as HTMLInputElement;
+  const syncSourceUrl = document.getElementById('syncSourceUrl') as HTMLInputElement;
+  const syncNowButton = document.getElementById('syncNow') as HTMLButtonElement;
+  const syncLogoutButton = document.getElementById('syncLogout') as HTMLButtonElement;
+  const syncDeleteCloud = document.getElementById('syncDeleteCloud') as HTMLButtonElement;
+  const syncStatus = document.getElementById('syncStatus') as HTMLElement;
+  const devToolsSection = document.getElementById('devToolsSection') as HTMLElement;
+  const devBackendUrl = document.getElementById('devBackendUrl') as HTMLInputElement;
+  const devBackendSave = document.getElementById('devBackendSave') as HTMLButtonElement;
+  const devBackendStatus = document.getElementById('devBackendStatus') as HTMLElement;
+  let currentSync: SyncUiStatus | null = null;
 
   (window as unknown as { exportWordbookCsv?: () => Promise<string> }).exportWordbookCsv = exportWordbookCsv;
 
@@ -166,6 +219,9 @@ async function init() {
   quietHoursStart.value = settings.quietHoursStart;
   quietHoursEnd.value = settings.quietHoursEnd;
   reviewFrontMode.value = settings.reviewFrontMode;
+  syncAutoEnabled.checked = settings.syncAutoEnabled;
+  syncSourceUrl.checked = settings.syncSourceUrl;
+  devToolsSection.hidden = !(TTS_ALLOW_DEV_ONLY || DEV_TOOLS_ENABLED);
 
   renderText();
   renderDisabledSites(settings.disabledSites, t('removeSite', resolveUiLanguage(settings.uiLang)));
@@ -174,6 +230,158 @@ async function init() {
     uiLang.value = settings.uiLang;
     renderText();
     renderDisabledSites(settings.disabledSites, t('removeSite', resolveUiLanguage(settings.uiLang)));
+  });
+
+  const lang = () => resolveUiLanguage(settings.uiLang);
+  const showSyncError = (error: unknown, target = syncEmailStatus) => {
+    const code = (error as Error & { code?: string })?.code;
+    const key =
+      code === 'google_not_configured'
+        ? 'syncGoogleNotConfigured'
+        : code === 'rate_limited'
+          ? 'syncRateLimited'
+          : code === 'invalid_code'
+            ? 'syncInvalidCode'
+            : code === 'code_expired'
+              ? 'syncCodeExpired'
+              : code === 'too_many_attempts'
+                ? 'syncTooManyAttempts'
+                : code === 'backend_unavailable'
+                  ? 'syncUnavailable'
+                  : 'syncRequestFailed';
+    target.textContent = t(key, lang());
+  };
+  const renderSync = (state: SyncUiStatus) => {
+    currentSync = state;
+    const signedIn = Boolean(state.session);
+    syncUnavailable.hidden = state.backendAvailable;
+    syncSignedOut.hidden = !state.backendAvailable || signedIn;
+    syncSignedIn.hidden = !signedIn;
+    if (state.session) syncAccountEmail.textContent = state.session.email;
+    syncGoogle.disabled = !state.googleConfigured;
+    syncGoogleStatus.hidden = state.googleConfigured;
+    const statusText = syncStatusText(state.status, lang());
+    syncStatus.textContent = statusText;
+    syncLastSync.textContent = state.status.lastSyncedAt
+      ? t('syncLastSynced', lang()).replace(
+          '{time}',
+          new Date(state.status.lastSyncedAt).toLocaleString()
+        )
+      : '';
+  };
+  const refreshSync = async () => {
+    try {
+      renderSync(await sendRuntimeMessage<SyncUiStatus>({ type: 'SYNC_STATUS' }));
+    } catch {
+      syncUnavailable.hidden = false;
+      syncSignedOut.hidden = true;
+      syncSignedIn.hidden = true;
+    }
+  };
+  const requestSyncPermissions = async () => {
+    const result = await sendRuntimeMessage<{
+      ok: boolean;
+      hostGranted?: boolean;
+      identityGranted?: boolean;
+    }>({ type: 'SYNC_REQUEST_PERMISSION' });
+    if (!result.hostGranted) {
+      syncEmailStatus.textContent = t('syncPermissionDenied', lang());
+    }
+    return Boolean(result.hostGranted);
+  };
+
+  syncSendCode.addEventListener('click', async () => {
+    const email = syncEmail.value.trim();
+    if (!email) {
+      syncEmailStatus.textContent = t('syncEmailRequired', lang());
+      return;
+    }
+    if (!(await requestSyncPermissions())) return;
+    syncSendCode.disabled = true;
+    syncEmailStatus.textContent = t('syncSendingCode', lang());
+    try {
+      await sendRuntimeMessage({ type: 'SYNC_START_EMAIL', email });
+      syncCodeStep.hidden = false;
+      syncEmailStatus.textContent = t('syncCodeSent', lang());
+      syncCode.focus();
+    } catch (error) {
+      showSyncError(error);
+    } finally {
+      syncSendCode.disabled = false;
+    }
+  });
+  syncVerifyCode.addEventListener('click', async () => {
+    const email = syncEmail.value.trim();
+    const code = syncCode.value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      syncEmailStatus.textContent = t('syncCodeRequired', lang());
+      return;
+    }
+    syncVerifyCode.disabled = true;
+    try {
+      await sendRuntimeMessage({ type: 'SYNC_VERIFY_EMAIL', email, code });
+      syncCode.value = '';
+      await refreshSync();
+    } catch (error) {
+      showSyncError(error);
+    } finally {
+      syncVerifyCode.disabled = false;
+    }
+  });
+  syncGoogle.addEventListener('click', async () => {
+    if (!currentSync?.googleConfigured) return;
+    if (!(await requestSyncPermissions())) return;
+    syncGoogle.disabled = true;
+    try {
+      await sendRuntimeMessage({ type: 'SYNC_VERIFY_GOOGLE' });
+      await refreshSync();
+    } catch (error) {
+      showSyncError(error, syncEmailStatus);
+    } finally {
+      syncGoogle.disabled = !currentSync?.googleConfigured;
+    }
+  });
+  syncNowButton.addEventListener('click', async () => {
+    syncNowButton.disabled = true;
+    syncStatus.textContent = t('syncInProgress', lang());
+    try {
+      const result = await sendRuntimeMessage<{ status?: SyncStatus } | null>({ type: 'SYNC_NOW' });
+      if (result?.status && currentSync) {
+        renderSync({ ...currentSync, status: result.status });
+      }
+      await refreshSync();
+    } catch (error) {
+      showSyncError(error, syncStatus);
+    } finally {
+      syncNowButton.disabled = false;
+    }
+  });
+  syncLogoutButton.addEventListener('click', async () => {
+    try {
+      await sendRuntimeMessage({ type: 'SYNC_LOGOUT' });
+      await refreshSync();
+    } catch (error) {
+      showSyncError(error, syncStatus);
+    }
+  });
+  syncDeleteCloud.addEventListener('click', async () => {
+    if (!window.confirm(t('syncDeleteCloudConfirm', lang()))) return;
+    try {
+      await sendRuntimeMessage({ type: 'SYNC_DELETE_ACCOUNT' });
+      await refreshSync();
+      syncStatus.textContent = t('syncDeleteCloudDone', lang());
+    } catch (error) {
+      showSyncError(error, syncStatus);
+    }
+  });
+  devBackendSave.addEventListener('click', async () => {
+    try {
+      await sendRuntimeMessage({ type: 'SYNC_SET_DEV_BACKEND', url: devBackendUrl.value });
+      devBackendStatus.textContent = t('devBackendSaved', lang());
+      await refreshSync();
+    } catch (error) {
+      showSyncError(error, devBackendStatus);
+    }
   });
 
   const update = async () => {
@@ -196,6 +404,23 @@ async function init() {
     });
     renderText();
   };
+
+  const updateSyncSettings = async () => {
+    settings = {
+      ...settings,
+      syncEnabled: true,
+      syncAutoEnabled: syncAutoEnabled.checked,
+      syncSourceUrl: syncSourceUrl.checked
+    };
+    await saveSettings({
+      syncEnabled: true,
+      syncAutoEnabled: settings.syncAutoEnabled,
+      syncSourceUrl: settings.syncSourceUrl
+    });
+    await sendRuntimeMessage({ type: 'SYNC_REFRESH_ALARMS' });
+  };
+  syncAutoEnabled.addEventListener('change', () => void updateSyncSettings());
+  syncSourceUrl.addEventListener('change', () => void updateSyncSettings());
 
   uiLang.addEventListener('change', update);
   triggerMode.addEventListener('change', update);
@@ -280,6 +505,26 @@ async function init() {
       newDisabledSite.value = '';
     }
   });
+  void refreshSync();
 }
 
 init();
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === 'SYNC_REAUTH_REQUIRED') {
+    void initSyncStatusRefresh();
+  }
+});
+
+async function initSyncStatusRefresh(): Promise<void> {
+  try {
+    const state = await sendRuntimeMessage<SyncUiStatus>({ type: 'SYNC_STATUS' });
+    const signedIn = document.getElementById('syncSignedIn') as HTMLElement;
+    const status = document.getElementById('syncStatus') as HTMLElement;
+    if (signedIn && status) {
+      status.textContent = syncStatusText(state.status, resolveUiLanguage(settings.uiLang));
+    }
+  } catch {
+    // The options page can be closed while a background sync finishes.
+  }
+}

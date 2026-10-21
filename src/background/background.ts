@@ -6,10 +6,12 @@ import type { Grade } from '../core/review/schedule';
 import { formatBadge, shouldNotify } from '../core/review/reminders';
 import { getSettings, saveSettings } from '../core/settings';
 import { resolveUiLanguage, t } from '../core/i18n';
+import { SyncService } from './sync-service';
 
 let dictInstance: Dictionary | null = null;
 let dictLoading: Promise<Dictionary> | null = null;
 const wordbookRepository = new WordbookRepository();
+const syncService = new SyncService({ repository: wordbookRepository });
 const REVIEW_CHECK_ALARM = 'zh-ext-review-check';
 const REVIEW_NEXT_ALARM = 'zh-ext-review-next';
 const REVIEW_NOTIFICATION_ID = 'zh-ext-review-due';
@@ -166,15 +168,19 @@ async function initializeReviewState(): Promise<void> {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === REVIEW_CHECK_ALARM || alarm.name === REVIEW_NEXT_ALARM) {
     void handleReviewAlarm();
+    return;
   }
+  void syncService.handleAlarm(alarm.name);
 });
 
 chrome.runtime.onInstalled.addListener(() => {
   void initializeReviewState();
+  void syncService.ensureAlarms();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   void initializeReviewState();
+  void syncService.ensureAlarms();
 });
 
 function handleNotificationClick(notificationId: string): void {
@@ -217,6 +223,71 @@ function broadcastWordbookChanged(): void {
   });
 }
 
+function requestSyncPermission(origin: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    chrome.permissions.request({ origins: [`${origin}/*`] }, (granted) => {
+      void chrome.runtime.lastError;
+      resolve(Boolean(granted));
+    });
+  });
+}
+
+function requestIdentityPermission(): Promise<boolean> {
+  return new Promise((resolve) => {
+    chrome.permissions.request({ permissions: ['identity'] }, (granted) => {
+      void chrome.runtime.lastError;
+      resolve(Boolean(granted));
+    });
+  });
+}
+
+async function handleSyncMessage(message: any): Promise<any> {
+  switch (message.type) {
+    case 'SYNC_STATUS':
+      {
+        const session = await syncService.session();
+        const backendUrl = await syncService.backendUrl();
+        return {
+          backendAvailable: Boolean(backendUrl),
+          backendUrl,
+          googleConfigured: syncService.googleConfigured(),
+          session: session ? { email: session.user.email, deviceId: session.deviceId } : null,
+          status: await syncService.status()
+        };
+      }
+    case 'SYNC_REQUEST_PERMISSION': {
+      const backend = await syncService.backendUrl();
+      if (!backend) return { ok: false, error: 'backend_unavailable' };
+      const origin = new URL(backend).origin;
+      const hostGranted = await requestSyncPermission(origin);
+      const identityGranted = await requestIdentityPermission();
+      return { ok: hostGranted && identityGranted, hostGranted, identityGranted };
+    }
+    case 'SYNC_START_EMAIL':
+      return syncService.startEmail(String(message.email ?? ''));
+    case 'SYNC_VERIFY_EMAIL':
+      return syncService.verifyEmail(String(message.email ?? ''), String(message.code ?? ''));
+    case 'SYNC_VERIFY_GOOGLE':
+      return syncService.verifyGoogle();
+    case 'SYNC_NOW':
+      return syncService.syncNow();
+    case 'SYNC_LOGOUT':
+      await syncService.logout();
+      return { ok: true };
+    case 'SYNC_DELETE_ACCOUNT':
+      await syncService.deleteCloudData();
+      return { ok: true };
+    case 'SYNC_SET_DEV_BACKEND':
+      await syncService.saveDevBackendUrl(String(message.url ?? ''));
+      return { ok: true };
+    case 'SYNC_REFRESH_ALARMS':
+      await syncService.ensureAlarms();
+      return { ok: true };
+    default:
+      return undefined;
+  }
+}
+
 async function getDictionary(): Promise<Dictionary> {
   if (dictInstance) return dictInstance;
   if (dictLoading) return dictLoading;
@@ -235,6 +306,20 @@ async function getDictionary(): Promise<Dictionary> {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (typeof message?.type === 'string' && message.type.startsWith('SYNC_')) {
+    handleSyncMessage(message)
+      .then((result) => sendResponse(result))
+      .catch((err) => {
+        sendResponse({
+          error: {
+            code: err?.code ?? 'sync_error',
+            message: err instanceof Error ? err.message : String(err)
+          }
+        });
+      });
+    return true;
+  }
+
   if (message?.type === 'OPEN_SIDE_PANEL') {
     const tabId = sender.tab?.id;
     if (tabId === undefined) {
@@ -263,6 +348,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'WORDBOOK_CHANGED') {
     broadcastWordbookChanged();
     void refreshReviewState(false);
+    void syncService.scheduleDebouncedSync();
     sendResponse({ ok: true });
     return false;
   }

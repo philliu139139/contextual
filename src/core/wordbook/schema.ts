@@ -20,6 +20,8 @@ export interface WordEntry {
   mastered?: boolean;
   lapses?: number;
   lastReviewedAt?: number | null;
+  /** Local-only dirty marker; never sent to the server. */
+  _localDirty?: boolean;
 }
 
 export interface ReviewLog {
@@ -30,6 +32,8 @@ export interface ReviewLog {
   toStage: number;
   reviewedAt: number;
   deviceId: string;
+  /** Local-only dirty marker; never sent to the server. */
+  _localDirty?: boolean;
 }
 
 export const SCHEMA_VERSION = 2;
@@ -62,5 +66,6 @@ export function migrate(entry: Record<string, any>, fromVersion: number): WordEn
     mastered: typeof migrated.mastered === 'boolean' ? migrated.mastered : false,
     lapses: typeof migrated.lapses === 'number' ? migrated.lapses : 0,
     lastReviewedAt: typeof migrated.lastReviewedAt === 'number' ? migrated.lastReviewedAt : null,
+    _localDirty: migrated._localDirty === false ? false : true,
   };
 }

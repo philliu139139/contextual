@@ -11,11 +11,14 @@
     "alarms"
   ],
   "optional_host_permissions": [
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*",
     "https://*/*",
     "http://*/*"
   ],
   "optional_permissions": [
-    "notifications"
+    "notifications",
+    "identity"
   ],
   "action": {
     "default_popup": "popup/popup.html",

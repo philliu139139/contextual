@@ -340,5 +340,119 @@
   },
   "pdfRemoteNeedsAccess": {
     "message": "คลิกเพื่ออนุญาตการเข้าถึงต้นทาง PDF นี้ หรือดาวน์โหลดแล้วเปิดไฟล์ในเครื่อง"
+  },
+  "syncTitle": {
+    "message": "Account & sync"
+  },
+  "syncUnavailable": {
+    "message": "Sync is currently unavailable."
+  },
+  "syncEmailLabel": {
+    "message": "Email"
+  },
+  "syncSendCode": {
+    "message": "Send verification code"
+  },
+  "syncCodeLabel": {
+    "message": "6-digit verification code"
+  },
+  "syncVerifyCode": {
+    "message": "Sign in"
+  },
+  "syncGoogle": {
+    "message": "Sign in with Google"
+  },
+  "syncGoogleNotConfigured": {
+    "message": "Google sign-in is not configured yet."
+  },
+  "syncSignedInAs": {
+    "message": "Signed in as"
+  },
+  "syncAutoLabel": {
+    "message": "Sync automatically every 15 minutes"
+  },
+  "syncSourceUrlLabel": {
+    "message": "Sync source URLs"
+  },
+  "syncNow": {
+    "message": "Sync now"
+  },
+  "syncLogout": {
+    "message": "Sign out"
+  },
+  "syncDeleteCloud": {
+    "message": "Delete cloud data"
+  },
+  "syncDeleteCloudHelp": {
+    "message": "Deleting cloud data keeps the wordbook stored on this device."
+  },
+  "syncDeleteCloudConfirm": {
+    "message": "Delete all cloud data? Your local wordbook will stay on this device."
+  },
+  "syncDeleteCloudDone": {
+    "message": "Cloud data deleted. Local data was kept."
+  },
+  "syncNeedsLogin": {
+    "message": "Please sign in again."
+  },
+  "syncInProgress": {
+    "message": "Syncing…"
+  },
+  "syncOffline": {
+    "message": "Offline; will retry later."
+  },
+  "syncError": {
+    "message": "Sync failed. Your local data is safe."
+  },
+  "syncLastSynced": {
+    "message": "Last synced: {time}"
+  },
+  "syncReady": {
+    "message": "Ready to sync"
+  },
+  "syncSignedOut": {
+    "message": "Not signed in"
+  },
+  "syncSendingCode": {
+    "message": "Sending code…"
+  },
+  "syncCodeSent": {
+    "message": "Code sent. Check your email."
+  },
+  "syncEmailRequired": {
+    "message": "Enter your email address."
+  },
+  "syncCodeRequired": {
+    "message": "Enter the 6-digit code."
+  },
+  "syncRateLimited": {
+    "message": "Too many requests. Try again later."
+  },
+  "syncInvalidCode": {
+    "message": "That code is incorrect."
+  },
+  "syncCodeExpired": {
+    "message": "That code has expired. Request a new one."
+  },
+  "syncTooManyAttempts": {
+    "message": "Too many attempts. Request a new code."
+  },
+  "syncRequestFailed": {
+    "message": "The request failed. Your local data is safe."
+  },
+  "syncPermissionDenied": {
+    "message": "Backend access was not granted."
+  },
+  "devToolsTitle": {
+    "message": "Developer"
+  },
+  "devBackendUrlLabel": {
+    "message": "Development backend URL"
+  },
+  "devBackendSave": {
+    "message": "Save"
+  },
+  "devBackendSaved": {
+    "message": "Saved."
   }
 }

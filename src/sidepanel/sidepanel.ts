@@ -54,6 +54,12 @@ function refreshBadge(): void {
   });
 }
 
+function notifyWordbookChanged(): void {
+  chrome.runtime.sendMessage({ type: 'WORDBOOK_CHANGED' }, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
 const review = new ReviewView(repository, refreshBadge);
 
 function renderText(): void {
@@ -219,6 +225,7 @@ function highlightFocusedWord(): void {
 async function togglePaused(entry: WordEntry): Promise<void> {
   await repository.setPaused(entry.id, !entry.paused);
   refreshBadge();
+  notifyWordbookChanged();
   await loadEntries();
 }
 
@@ -314,6 +321,7 @@ async function deleteEntry(id: string): Promise<void> {
   if (await repository.softDelete(id)) {
     lastDeletedId = id;
     undoBar.style.display = 'flex';
+    notifyWordbookChanged();
     await Promise.all([loadEntries(), refreshPage()]);
   }
 }
@@ -323,7 +331,10 @@ undoButton.addEventListener('click', () => {
   const id = lastDeletedId;
   lastDeletedId = null;
   undoBar.style.display = 'none';
-  void repository.restore(id).then(() => loadEntries());
+  void repository.restore(id).then(() => {
+    notifyWordbookChanged();
+    void loadEntries();
+  });
 });
 
 searchInput.addEventListener('input', () => {

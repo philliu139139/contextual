@@ -15,3 +15,12 @@ export const TTS_ALLOW_DEV_ONLY = true; // PENDING: must be false for store rele
 /** DECIDED D-12 (2026-10-21): scanned-PDF OCR is deferred past 1.0 — keep both off. */
 export const OCR_BACKEND_URL: string | null = null;
 export const SCANNED_PDF_OCR_ENABLED = false;
+
+/** PENDING: set to the production API origin when M5 is ready to ship. */
+export const BACKEND_URL: string | null = null;
+/** PENDING: replace with the Web OAuth client id before enabling Google login. */
+export const GOOGLE_OAUTH_CLIENT_ID = 'PLACEHOLDER_GOOGLE_CLIENT_ID';
+export const SYNC_ENABLED_BY_DEFAULT = false;
+export const DEV_TOOLS_ENABLED = false;
+export const SYNC_INTERVAL_MINUTES = 15;
+export const SYNC_DEBOUNCE_SECONDS = 30;

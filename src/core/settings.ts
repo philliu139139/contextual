@@ -1,4 +1,6 @@
-export const SUPPORTED_UI_LANGS = ['en', 'ja', 'ko', 'es', 'fr', 'de', 'vi', 'th'] as const;
+import { SYNC_ENABLED_BY_DEFAULT } from '../config/flags';
+
+export const SUPPORTED_UI_LANGS = ['en', 'zh_CN', 'ja', 'ko', 'es', 'fr', 'de', 'vi', 'th'] as const;
 
 export type UiLanguage = (typeof SUPPORTED_UI_LANGS)[number];
 
@@ -17,6 +19,9 @@ export interface UserSettings {
   reviewFrontMode: 'word' | 'cloze';
   subtitleLookupEnabled: boolean;
   subtitlePauseOnHover: boolean;
+  syncEnabled: boolean;
+  syncAutoEnabled: boolean;
+  syncSourceUrl: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -33,7 +38,10 @@ export const DEFAULT_SETTINGS: UserSettings = {
   quietHoursEnd: '08:00',
   reviewFrontMode: 'word',
   subtitleLookupEnabled: true,
-  subtitlePauseOnHover: true
+  subtitlePauseOnHover: true,
+  syncEnabled: SYNC_ENABLED_BY_DEFAULT,
+  syncAutoEnabled: true,
+  syncSourceUrl: false
 };
 
 function mergeWithDefaults(items: Partial<UserSettings> = {}): UserSettings {

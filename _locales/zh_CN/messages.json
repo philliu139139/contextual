@@ -1,0 +1,458 @@
+{
+  "extName": {
+    "message": "中文学习扩展（工作名称）"
+  },
+  "extDesc": {
+    "message": "中文学习浏览器扩展"
+  },
+  "reviewSoon": {
+    "message": "Vocabulary & Review Coming Soon"
+  },
+  "settingsTitle": {
+    "message": "zh-ext 设置"
+  },
+  "aboutAttribution": {
+    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+  },
+  "enableExtension": {
+    "message": "Enable Extension"
+  },
+  "enableCurrentSite": {
+    "message": "Enable on Current Site"
+  },
+  "openOptions": {
+    "message": "Open Options"
+  },
+  "openSidebar": {
+    "message": "Open Sidebar"
+  },
+  "sidebarTitle": {
+    "message": "zh-ext Sidebar"
+  },
+  "uiLangLabel": {
+    "message": "UI Language:"
+  },
+  "triggerModeLabel": {
+    "message": "Trigger Mode:"
+  },
+  "hoverDelayLabel": {
+    "message": "Hover Delay (ms):"
+  },
+  "displayModeLabel": {
+    "message": "Display Mode:"
+  },
+  "phoneticTypeLabel": {
+    "message": "Phonetic Type:"
+  },
+  "useToneColors": {
+    "message": "Use Tone Colors"
+  },
+  "disabledSitesTitle": {
+    "message": "Disabled Sites"
+  },
+  "addSite": {
+    "message": "Add Site"
+  },
+  "removeSite": {
+    "message": "Remove"
+  },
+  "triggerHover": {
+    "message": "Hover"
+  },
+  "triggerClick": {
+    "message": "Click"
+  },
+  "displaySimplified": {
+    "message": "Simplified"
+  },
+  "displayTraditional": {
+    "message": "Traditional"
+  },
+  "phoneticPinyin": {
+    "message": "Pinyin"
+  },
+  "phoneticZhuyin": {
+    "message": "Zhuyin"
+  },
+  "phoneticOff": {
+    "message": "Off"
+  },
+  "wordbookAdd": {
+    "message": "Add to wordbook"
+  },
+  "wordbookSaved": {
+    "message": "Saved"
+  },
+  "wordbookAddFailed": {
+    "message": "Add failed"
+  },
+  "ttsSpeak": {
+    "message": "Pronounce"
+  },
+  "ttsUnavailable": {
+    "message": "Pronunciation is currently unavailable"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "wordbookTitle": {
+    "message": "Wordbook"
+  },
+  "wordbookSearch": {
+    "message": "Search words"
+  },
+  "wordbookEmpty": {
+    "message": "No saved words yet"
+  },
+  "wordbookDelete": {
+    "message": "Delete"
+  },
+  "wordbookUndo": {
+    "message": "Undo"
+  },
+  "wordbookSource": {
+    "message": "Source"
+  },
+  "wordbookAddedAt": {
+    "message": "Added"
+  },
+  "wordbookDeleted": {
+    "message": "Word deleted"
+  },
+  "dataTitle": {
+    "message": "Data"
+  },
+  "exportCsv": {
+    "message": "Export CSV"
+  },
+  "exportAnki": {
+    "message": "Export Anki"
+  },
+  "exportAnkiHelp": {
+    "message": "Import this .txt file in Anki using “Import File”."
+  },
+  "importCsv": {
+    "message": "Import CSV"
+  },
+  "importResult": {
+    "message": "Imported {imported}, skipped {skipped} duplicates"
+  },
+  "importErrors": {
+    "message": "Rows with errors:"
+  },
+  "importNoErrors": {
+    "message": "No import errors"
+  },
+  "reviewRemindersTitle": {
+    "message": "Review reminders"
+  },
+  "reviewNotificationsLabel": {
+    "message": "Notify me when words are due"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome may ask for notification permission when you enable this."
+  },
+  "quietHoursLabel": {
+    "message": "Quiet hours"
+  },
+  "quietHoursStartLabel": {
+    "message": "Start"
+  },
+  "quietHoursEndLabel": {
+    "message": "End"
+  },
+  "quietHoursHelp": {
+    "message": "Reminders are paused during these local hours. Ranges may cross midnight."
+  },
+  "reviewFrontModeLabel": {
+    "message": "Review card front"
+  },
+  "reviewFrontWord": {
+    "message": "Word"
+  },
+  "reviewFrontCloze": {
+    "message": "Example sentence (cloze)"
+  },
+  "notificationPermissionDenied": {
+    "message": "Notification permission was not granted. Review reminders stay off."
+  },
+  "reviewNotificationTitle": {
+    "message": "Review reminder"
+  },
+  "reviewNotificationBody": {
+    "message": "You have {count} words due for review."
+  },
+  "reviewTab": {
+    "message": "Review"
+  },
+  "wordbookTab": {
+    "message": "Wordbook"
+  },
+  "reviewDueToday": {
+    "message": "Due today"
+  },
+  "reviewOverdue": {
+    "message": "Overdue"
+  },
+  "reviewUpcoming": {
+    "message": "Next 24 hours"
+  },
+  "reviewStart": {
+    "message": "Start review"
+  },
+  "reviewExit": {
+    "message": "Exit"
+  },
+  "reviewShowAnswer": {
+    "message": "Show answer"
+  },
+  "reviewGradeForgot": {
+    "message": "Forgot"
+  },
+  "reviewGradeFuzzy": {
+    "message": "Fuzzy"
+  },
+  "reviewGradeRemembered": {
+    "message": "Remembered"
+  },
+  "reviewProgress": {
+    "message": "{done} done · {remaining} remaining"
+  },
+  "reviewReviewedCount": {
+    "message": "Reviewed: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "Forgot: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "Fuzzy: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "Remembered: {count}"
+  },
+  "reviewNextDue": {
+    "message": "Next due: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "No upcoming reviews"
+  },
+  "wordbookNextReview": {
+    "message": "Next review"
+  },
+  "wordbookProficiency": {
+    "message": "Proficiency"
+  },
+  "wordbookPauseReview": {
+    "message": "Pause review"
+  },
+  "wordbookResumeReview": {
+    "message": "Resume review"
+  },
+  "reviewUnscheduled": {
+    "message": "Not scheduled"
+  },
+  "commandOpenSidePanel": {
+    "message": "Open sidebar"
+  },
+  "pageTab": {
+    "message": "This page"
+  },
+  "pageNoTitle": {
+    "message": "Untitled page"
+  },
+  "pageNoDomain": {
+    "message": "No site address"
+  },
+  "pageSavedCount": {
+    "message": "{count} saved on this page"
+  },
+  "pageNoWords": {
+    "message": "No words saved from this page"
+  },
+  "pageUnavailable": {
+    "message": "Unable to read this page address"
+  },
+  "pageUnavailableShort": {
+    "message": "Page address unavailable"
+  },
+  "siteEnabled": {
+    "message": "Enabled on this site"
+  },
+  "siteDisabled": {
+    "message": "Disabled on this site"
+  },
+  "openInSidebar": {
+    "message": "View in sidebar"
+  },
+  "openInSidebarFailed": {
+    "message": "Could not open sidebar"
+  },
+  "privacyLink": {
+    "message": "Privacy & about"
+  },
+  "openPdfReader": {
+    "message": "Open PDF in zh-ext Reader"
+  },
+  "pdfReaderTitle": {
+    "message": "Read PDFs with zh-ext"
+  },
+  "pdfReaderHelp": {
+    "message": "Open a PDF from a web address or choose a local file. Hover over Chinese text to look up words."
+  },
+  "pdfOpenLocal": {
+    "message": "Open local PDF"
+  },
+  "pdfZoom": {
+    "message": "Zoom"
+  },
+  "pdfFitWidth": {
+    "message": "Fit width"
+  },
+  "pdfLoading": {
+    "message": "Loading PDF…"
+  },
+  "pdfLoadFailed": {
+    "message": "Could not open this PDF."
+  },
+  "pdfRenderFailed": {
+    "message": "Could not render this page."
+  },
+  "pdfPermissionDenied": {
+    "message": "PDF access was not granted. Download the file and open it locally instead."
+  },
+  "pdfInvalidUrl": {
+    "message": "The PDF address must start with http:// or https://."
+  },
+  "pdfNoText": {
+    "message": "This page has no selectable text (scanned page). OCR is not available yet."
+  },
+  "subtitleTitle": {
+    "message": "Video subtitles"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "Look up words in video subtitles"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "Pause video while hovering over subtitles"
+  },
+  "pdfOpenRemote": {
+    "message": "Open remote PDF"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "Click to allow access to this PDF origin, or download it and open a local file."
+  },
+  "syncTitle": {
+    "message": "账号与同步"
+  },
+  "syncUnavailable": {
+    "message": "同步暂不可用。"
+  },
+  "syncEmailLabel": {
+    "message": "邮箱"
+  },
+  "syncSendCode": {
+    "message": "发送验证码"
+  },
+  "syncCodeLabel": {
+    "message": "6 位验证码"
+  },
+  "syncVerifyCode": {
+    "message": "登录"
+  },
+  "syncGoogle": {
+    "message": "使用 Google 登录"
+  },
+  "syncGoogleNotConfigured": {
+    "message": "Google 登录尚未配置。"
+  },
+  "syncSignedInAs": {
+    "message": "已登录："
+  },
+  "syncAutoLabel": {
+    "message": "每 15 分钟自动同步"
+  },
+  "syncSourceUrlLabel": {
+    "message": "同步来源网址"
+  },
+  "syncNow": {
+    "message": "立即同步"
+  },
+  "syncLogout": {
+    "message": "退出登录"
+  },
+  "syncDeleteCloud": {
+    "message": "删除云端数据"
+  },
+  "syncDeleteCloudHelp": {
+    "message": "删除云端数据后，本设备上的单词本仍会保留。"
+  },
+  "syncDeleteCloudConfirm": {
+    "message": "删除全部云端数据？本设备上的单词本会保留。"
+  },
+  "syncDeleteCloudDone": {
+    "message": "云端数据已删除，本地数据已保留。"
+  },
+  "syncNeedsLogin": {
+    "message": "需要重新登录。"
+  },
+  "syncInProgress": {
+    "message": "正在同步…"
+  },
+  "syncOffline": {
+    "message": "离线，稍后重试。"
+  },
+  "syncError": {
+    "message": "同步失败，本地数据不受影响。"
+  },
+  "syncLastSynced": {
+    "message": "上次同步：{time}"
+  },
+  "syncReady": {
+    "message": "可以同步"
+  },
+  "syncSignedOut": {
+    "message": "未登录"
+  },
+  "syncSendingCode": {
+    "message": "正在发送验证码…"
+  },
+  "syncCodeSent": {
+    "message": "验证码已发送，请检查邮箱。"
+  },
+  "syncEmailRequired": {
+    "message": "请输入邮箱。"
+  },
+  "syncCodeRequired": {
+    "message": "请输入 6 位验证码。"
+  },
+  "syncRateLimited": {
+    "message": "请求过多，请稍后再试。"
+  },
+  "syncInvalidCode": {
+    "message": "验证码不正确。"
+  },
+  "syncCodeExpired": {
+    "message": "验证码已过期，请重新获取。"
+  },
+  "syncTooManyAttempts": {
+    "message": "尝试次数过多，请重新获取验证码。"
+  },
+  "syncRequestFailed": {
+    "message": "请求失败，本地数据不受影响。"
+  },
+  "syncPermissionDenied": {
+    "message": "未授予后端访问权限。"
+  },
+  "devToolsTitle": {
+    "message": "开发者"
+  },
+  "devBackendUrlLabel": {
+    "message": "开发后端地址"
+  },
+  "devBackendSave": {
+    "message": "保存"
+  },
+  "devBackendSaved": {
+    "message": "已保存。"
+  }
+}

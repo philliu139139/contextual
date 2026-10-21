@@ -172,6 +172,9 @@ export class ReviewView {
     try {
       await this.session.answer(grade);
       this.refreshBadge();
+      chrome.runtime.sendMessage({ type: 'WORDBOOK_CHANGED' }, () => {
+        void chrome.runtime.lastError;
+      });
       await this.refreshStats();
       await this.renderCurrent();
     } finally {

@@ -1,0 +1,2 @@
+DEV_MODE=true
+EMAIL_CODE_PEPPER=dev-only-pepper

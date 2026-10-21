@@ -6,6 +6,7 @@ import jaMessages from '../../_locales/ja/messages.json';
 import koMessages from '../../_locales/ko/messages.json';
 import thMessages from '../../_locales/th/messages.json';
 import viMessages from '../../_locales/vi/messages.json';
+import zhCNMessages from '../../_locales/zh_CN/messages.json';
 import { SUPPORTED_UI_LANGS, type UiLanguage } from './settings';
 export type { UiLanguage };
 
@@ -18,6 +19,7 @@ export type MessageCatalog = Record<string, LocaleMessageEntry>;
 
 export const MESSAGE_CATALOGS: Record<UiLanguage, MessageCatalog> = {
   en: enMessages as MessageCatalog,
+  zh_CN: zhCNMessages as MessageCatalog,
   ja: jaMessages as MessageCatalog,
   ko: koMessages as MessageCatalog,
   es: esMessages as MessageCatalog,

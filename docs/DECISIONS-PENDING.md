@@ -48,6 +48,7 @@
 | D-12 | ~~PaddleOCR 是否达到 1.0 灰度门槛？~~ **已定（2026-10-21 19:05，用户决定）：扫描版 PDF OCR 不进入 1.0，推迟到后续版本；不做云 OCR 测试** | `SCANNED_PDF_OCR_ENABLED = false`、`OCR_BACKEND_URL = null`（保持关闭）；扫描页继续显示“没有可选文字”提示；本地评估留档见 docs/OCR-EVAL.md | `src/core/ocr/`（存根保留）、`src/config/flags.ts` | 已决定（推迟） | 选定 D：不进入 1.0 |
 | D-13 | ~~侧边栏采用原生 `chrome.sidePanel` 还是注入 iframe + `body` 边距？~~ **已定（2026-10-21，用户决定）：1.0 采用 Chrome 原生 `chrome.sidePanel`** | 已落地：原生 `sidePanel` | `src/sidepanel/`、`manifest.json` 的 `side_panel` | 已决定 | 选定 A。注入方案 B 不在 1.0 实现；已接受限制：扩展不能用代码控制宽度、`open()` 需用户手势 |
 | D-14 | ~~Anki 导出用 .txt 还是 .apkg？~~ **已定（2026-10-21，用户决定）：1.0 保持 .txt（Anki 文本导入格式）** | 已落地：.txt | `src/core/wordbook/anki.ts` | 已决定 | 选定 A；.apkg 以后再议 |
+| D-15 | 同步来源网址（`sourceUrl`）是否默认上传？ | `syncSourceUrl = false`（默认关闭；关闭时推送前置空字符串） | `src/core/settings.ts`、`src/core/sync/sync.ts`、设置页“账号与同步” | M5 验收前由产品确认；确认前保持默认关闭 | A：默认关闭、用户显式开启；B：默认开启；C：始终不同步来源网址 |
 
 ## 3. 决策记录方式
 
@@ -58,6 +59,11 @@
 | D-13 | 2026-10-21 | 1.0 侧边栏用 Chrome 原生 `chrome.sidePanel` | 用户决定 |
 | D-14 | 2026-10-21 | Anki 导出保持 .txt 文本导入格式 | 用户决定 |
 | D-12 | 2026-10-21 | 扫描版 PDF OCR 不进入 1.0（推迟），OCR 开关保持关闭，不做云 OCR 测试 | 用户决定 |
+
+### D-15 备注
+
+隐私优先的临时决定：`syncSourceUrl` 默认 `false`。关闭时客户端在推送前把
+`sourceUrl` 置为空字符串；本地数据不受影响。是否默认同步来源网址仍需产品确认。
 
 
 1. **确认前**：问题保留在本表，代码只使用 `src/config/flags.ts` 中可识别的占位值；不得在 UI 文案、隐私政策或商店素材中把占位值写成承诺。

@@ -25,7 +25,10 @@ export interface DueOptions {
 }
 
 export class WordbookRepository {
-  constructor(private clock: () => number = Date.now) {}
+  constructor(
+    private clock: () => number = Date.now,
+    private deviceIdProvider: () => string = () => 'local'
+  ) {}
 
   private openDb(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
@@ -81,9 +84,10 @@ export class WordbookRepository {
       createdAt: now,
       updatedAt: now,
       ...input,
+      _localDirty: true,
     };
 
-    const entry = migrate(mergedInput, 2);
+    const entry = migrate({ ...mergedInput, deviceId: input.deviceId || this.deviceIdProvider() }, 2);
 
     const existing = await this.findBySimplifiedAndPinyin(db, entry.simplified, entry.pinyin);
     if (existing && existing.deletedAt === null) {
@@ -185,7 +189,8 @@ export class WordbookRepository {
       ...patch,
       id: existing.id,
       rev: existing.rev + 1,
-      updatedAt: this.clock()
+      updatedAt: this.clock(),
+      _localDirty: true
     };
 
     const db = await this.openDb();
@@ -347,7 +352,8 @@ export class WordbookRepository {
       fromStage,
       toStage: gradingResult.reviewStage,
       reviewedAt: now,
-      deviceId: existing.deviceId || 'local',
+      deviceId: existing.deviceId || this.deviceIdProvider(),
+      _localDirty: true,
     };
 
     const updated: WordEntry = {
@@ -356,6 +362,7 @@ export class WordbookRepository {
       lastReviewedAt: now,
       updatedAt: now,
       rev: existing.rev + 1,
+      _localDirty: true,
     };
 
     const db = await this.openDb();
@@ -405,9 +412,139 @@ export class WordbookRepository {
     });
   }
 
+  /** Returns local records that need to be uploaded, including tombstones. */
+  async listPendingWords(): Promise<WordEntry[]> {
+    const entries = await this.list({ includeDeleted: true });
+    return entries.filter((entry) => entry._localDirty !== false);
+  }
+
+  async listPendingReviewLogs(): Promise<ReviewLog[]> {
+    const logs = await this.listReviewLog();
+    return logs.filter((log) => log._localDirty !== false);
+  }
+
+  /** Marks a record clean only when it has not changed since the push snapshot. */
+  async markWordsSynced(snapshot: WordEntry[]): Promise<void> {
+    const db = await this.openDb();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_WORDS, 'readwrite');
+      const store = transaction.objectStore(STORE_WORDS);
+      for (const sent of snapshot) {
+        const getRequest = store.get(sent.id);
+        getRequest.onsuccess = () => {
+          const current = getRequest.result as WordEntry | undefined;
+          if (
+            current &&
+            current.updatedAt === sent.updatedAt &&
+            current.rev === sent.rev &&
+            current.deviceId === sent.deviceId
+          ) {
+            store.put({ ...current, _localDirty: false });
+          }
+        };
+      }
+      transaction.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      transaction.onerror = () => {
+        db.close();
+        reject(transaction.error || new Error('Failed to mark words synced'));
+      };
+    });
+  }
+
+  async markReviewLogsSynced(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const db = await this.openDb();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_LOG, 'readwrite');
+      const store = transaction.objectStore(STORE_LOG);
+      for (const id of ids) {
+        const getRequest = store.get(id);
+        getRequest.onsuccess = () => {
+          const current = getRequest.result as ReviewLog | undefined;
+          if (current) store.put({ ...current, _localDirty: false });
+        };
+      }
+      transaction.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      transaction.onerror = () => {
+        db.close();
+        reject(transaction.error || new Error('Failed to mark review logs synced'));
+      };
+    });
+  }
+
+  /** Merge remote words using the server's LWW tuple. Remote writes stay clean. */
+  async applyRemoteWords(remoteWords: WordEntry[]): Promise<number> {
+    const db = await this.openDb();
+    let applied = 0;
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_WORDS, 'readwrite');
+      const store = transaction.objectStore(STORE_WORDS);
+      for (const remote of remoteWords) {
+        const getRequest = store.get(remote.id);
+        getRequest.onsuccess = () => {
+          const local = getRequest.result as WordEntry | undefined;
+          if (!local || compareWordVersion(remote, local) > 0) {
+            store.put({ ...remote, _localDirty: false });
+            applied++;
+          }
+        };
+      }
+      transaction.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      transaction.onerror = () => {
+        db.close();
+        reject(transaction.error || new Error('Failed to merge remote words'));
+      };
+    });
+    return applied;
+  }
+
+  /** Review logs are immutable and idempotent by id. */
+  async applyRemoteReviewLogs(remoteLogs: ReviewLog[]): Promise<number> {
+    const db = await this.openDb();
+    let applied = 0;
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_LOG, 'readwrite');
+      const store = transaction.objectStore(STORE_LOG);
+      for (const remote of remoteLogs) {
+        const getRequest = store.get(remote.id);
+        getRequest.onsuccess = () => {
+          if (!getRequest.result) {
+            store.put({ ...remote, _localDirty: false });
+            applied++;
+          }
+        };
+      }
+      transaction.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      transaction.onerror = () => {
+        db.close();
+        reject(transaction.error || new Error('Failed to merge remote review logs'));
+      };
+    });
+    return applied;
+  }
+
   private async findBySimplifiedAndPinyin(providedDb: IDBDatabase | null, simplified: string, pinyin: string): Promise<WordEntry | null> {
     const entries = await this.list({ includeDeleted: true });
     const found = entries.find((e) => e.simplified === simplified && e.pinyin === pinyin);
     return found || null;
   }
+}
+
+export function compareWordVersion(a: WordEntry, b: WordEntry): number {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt - b.updatedAt;
+  if (a.rev !== b.rev) return a.rev - b.rev;
+  if (a.deviceId === b.deviceId) return 0;
+  return a.deviceId < b.deviceId ? -1 : 1;
 }
