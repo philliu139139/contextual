@@ -23,8 +23,8 @@
 | `LOGIN_PROVIDERS` | `['email', 'google']` | 1.0 登录方式 | 已确认 |
 | `TTS_PROVIDER` | `'browser'` | 首选 TTS 供应商 id（`browser`/`cosyvoice`/`azure`） | 临时值 |
 | `TTS_ALLOW_DEV_ONLY` | `true` | 是否允许仅限开发的浏览器语音；上架前必须改为 `false` | 待确认（D-08） |
-| `OCR_BACKEND_URL` | `null` | 扫描版 PDF OCR 后端地址（自建后端，扩展内不放 key） | 待确认（D-12） |
-| `SCANNED_PDF_OCR_ENABLED` | `false` | 是否开放扫描版 PDF OCR | 待确认（D-12） |
+| `OCR_BACKEND_URL` | `null` | 扫描版 PDF OCR 后端地址（自建后端，扩展内不放 key） | 1.0 不使用（D-12） |
+| `SCANNED_PDF_OCR_ENABLED` | `false` | 是否开放扫描版 PDF OCR | 已决定：1.0 保持 `false`（D-12） |
 
 注意：`TTS_PROVIDER = 'browser'` 只用于 M1 交互占位。PRD 1.4 明确正式产品不使用浏览器内置语音，因此公开发布前必须替换，不能把该值当作最终方案。
 
@@ -45,7 +45,7 @@
 | D-09 | 删除记录与冲突副本保留多久？ | PRD 仅写“软删除保留短期”，未给天数 | 同步服务、IndexedDB 清理任务、隐私政策 | M5 同步实现前 | A：7 天；B：30 天；C：90 天；D：用户可配置；冲突副本单独保留 7/30 天 |
 | D-10 | WCAG 2.2 AA 是否作为 1.0 正式发布门槛？ | PRD 写“关键项通过”，未确认是硬门槛 | 验收清单、M7 发布检查、UI 组件 | M7 发布候选前 | A：全部 AA 作为硬门槛；B：仅关键路径 AA；C：作为目标但不阻断发布 |
 | D-11 | 商店权限披露按什么口径写？需要哪些可选权限与站点授权文案？ | 尚未形成披露清单 | `manifest.json`、商店列表、隐私政策、首次安装页 | M7 商店提交前；M1 先按最小权限实现 | A：全部站点最小可选权限；B：核心站点可选授权；C：按功能动态申请；是否单独披露 AI 数据传输 |
-| D-12 | PaddleOCR 是否达到 1.0 灰度门槛？云 OCR 备选只剩哪些？ | 门槛（待确认）：20 并发、≥95% 准确率、≤5 秒/页、≤$400/月；备选已去掉 AWS。`OCR_BACKEND_URL = null`、`SCANNED_PDF_OCR_ENABLED = false`；本机初测未达标且样本有缺陷，见 docs/OCR-EVAL.md | `src/core/ocr/`、`src/config/flags.ts`、OCR 服务 | M4 出口前（需复测） | A：达标，PaddleOCR 单路；B：不达标，GCP/Azure/阿里云择一；C：PaddleOCR + 云 OCR 混合；D：不进入 1.0 |
+| D-12 | ~~PaddleOCR 是否达到 1.0 灰度门槛？~~ **已定（2026-10-21 19:05，用户决定）：扫描版 PDF OCR 不进入 1.0，推迟到后续版本；不做云 OCR 测试** | `SCANNED_PDF_OCR_ENABLED = false`、`OCR_BACKEND_URL = null`（保持关闭）；扫描页继续显示“没有可选文字”提示；本地评估留档见 docs/OCR-EVAL.md | `src/core/ocr/`（存根保留）、`src/config/flags.ts` | 已决定（推迟） | 选定 D：不进入 1.0 |
 | D-13 | ~~侧边栏采用原生 `chrome.sidePanel` 还是注入 iframe + `body` 边距？~~ **已定（2026-10-21，用户决定）：1.0 采用 Chrome 原生 `chrome.sidePanel`** | 已落地：原生 `sidePanel` | `src/sidepanel/`、`manifest.json` 的 `side_panel` | 已决定 | 选定 A。注入方案 B 不在 1.0 实现；已接受限制：扩展不能用代码控制宽度、`open()` 需用户手势 |
 | D-14 | ~~Anki 导出用 .txt 还是 .apkg？~~ **已定（2026-10-21，用户决定）：1.0 保持 .txt（Anki 文本导入格式）** | 已落地：.txt | `src/core/wordbook/anki.ts` | 已决定 | 选定 A；.apkg 以后再议 |
 
@@ -57,6 +57,7 @@
 |---|---|---|---|
 | D-13 | 2026-10-21 | 1.0 侧边栏用 Chrome 原生 `chrome.sidePanel` | 用户决定 |
 | D-14 | 2026-10-21 | Anki 导出保持 .txt 文本导入格式 | 用户决定 |
+| D-12 | 2026-10-21 | 扫描版 PDF OCR 不进入 1.0（推迟），OCR 开关保持关闭，不做云 OCR 测试 | 用户决定 |
 
 
 1. **确认前**：问题保留在本表，代码只使用 `src/config/flags.ts` 中可识别的占位值；不得在 UI 文案、隐私政策或商店素材中把占位值写成承诺。
@@ -77,5 +78,5 @@
 | 6 | D-03 AI 数据驻留 | 影响 M5 供应商选型、隐私披露与训练承诺 |
 | 7 | D-06 DeepSeek R308 | 影响 M6 模型路由，不阻塞本地核心功能 |
 | 8 | D-09 删除保留期 | 影响 M5 同步、清理任务与隐私政策 |
-| 9 | D-12 PaddleOCR 门槛 | 在 M4 以实测结果关闭，不应提前假定达标 |
+| 9 | ~~D-12 PaddleOCR 门槛~~ | 已决定：1.0 不做扫描版 PDF OCR |
 | 10 | D-04 遥测、D-10 WCAG、D-11 商店披露 | 在 M7 发布准备阶段集中确认并复核 |

@@ -12,6 +12,6 @@ export const LOGIN_PROVIDERS = ['email', 'google'] as const;
 export const TTS_PROVIDER = 'browser'; // Preferred TTS provider id ('browser', 'cosyvoice', 'azure')
 export const TTS_ALLOW_DEV_ONLY = true; // PENDING: must be false for store release, see D-08
 
-/** PENDING D-12: OCR Backend URL and Scanned PDF OCR feature toggle */
+/** DECIDED D-12 (2026-10-21): scanned-PDF OCR is deferred past 1.0 — keep both off. */
 export const OCR_BACKEND_URL: string | null = null;
 export const SCANNED_PDF_OCR_ENABLED = false;
