@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "Desactivado"
+  },
+  "wordbookAdd": {
+    "message": "Añadir al vocabulario"
+  },
+  "wordbookSaved": {
+    "message": "Guardado"
+  },
+  "wordbookAddFailed": {
+    "message": "No se pudo añadir"
+  },
+  "ttsSpeak": {
+    "message": "Pronunciar"
+  },
+  "ttsUnavailable": {
+    "message": "La pronunciación no está disponible"
+  },
+  "close": {
+    "message": "Cerrar"
+  },
+  "wordbookTitle": {
+    "message": "Vocabulario"
+  },
+  "wordbookSearch": {
+    "message": "Buscar palabras"
+  },
+  "wordbookEmpty": {
+    "message": "Aún no hay palabras guardadas"
+  },
+  "wordbookDelete": {
+    "message": "Eliminar"
+  },
+  "wordbookUndo": {
+    "message": "Deshacer"
+  },
+  "wordbookSource": {
+    "message": "Fuente"
+  },
+  "wordbookAddedAt": {
+    "message": "Añadido"
+  },
+  "wordbookDeleted": {
+    "message": "Palabra eliminada"
+  },
+  "dataTitle": {
+    "message": "Datos"
+  },
+  "exportCsv": {
+    "message": "Exportar CSV"
+  },
+  "exportAnki": {
+    "message": "Exportar Anki"
+  },
+  "exportAnkiHelp": {
+    "message": "Importa este archivo .txt en Anki con “Importar archivo”."
+  },
+  "importCsv": {
+    "message": "Importar CSV"
+  },
+  "importResult": {
+    "message": "Importadas {imported}, omitidas {skipped} duplicadas"
+  },
+  "importErrors": {
+    "message": "Filas con errores:"
+  },
+  "importNoErrors": {
+    "message": "Sin errores de importación"
   }
 }

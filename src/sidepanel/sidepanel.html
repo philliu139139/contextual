@@ -7,11 +7,30 @@
     body { font-family: system-ui, sans-serif; padding: 16px; background: #F4F1EC; color: #242321; }
     h2 { font-size: 18px; color: #3F6257; }
     p { font-size: 14px; color: #5C5852; line-height: 1.5; }
+    .search { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #D5CFC5; border-radius: 6px; font: inherit; margin-bottom: 12px; }
+    .word-list { display: grid; gap: 10px; }
+    .word-card { background: #FBF9F5; border: 1px solid #D5CFC5; border-radius: 8px; padding: 12px; }
+    .word-head { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+    .word-char { font-size: 20px; font-weight: 700; color: #3F6257; }
+    .phonetic { color: #5C5852; font-size: 13px; margin: 3px 0 6px; }
+    .definition { line-height: 1.45; font-size: 14px; }
+    .meta { color: #777168; font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+    .meta a { color: #3F6257; }
+    .delete { border: 1px solid #9A5A4E; background: transparent; color: #8A4B3F; border-radius: 5px; padding: 3px 7px; cursor: pointer; }
+    .empty { text-align: center; color: #777168; padding: 28px 8px; }
+    .undo-bar { display: none; align-items: center; justify-content: space-between; background: #3F6257; color: white; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 13px; }
+    .undo-bar button { background: white; color: #3F6257; border: 0; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
   </style>
 </head>
 <body>
   <h2 data-i18n="sidebarTitle">zh-ext Sidebar</h2>
-  <p data-i18n="reviewSoon">Vocabulary & Review Coming Soon</p>
+  <div id="undoBar" class="undo-bar">
+    <span data-i18n="wordbookDeleted">Word deleted</span>
+    <button id="undoButton" data-i18n="wordbookUndo">Undo</button>
+  </div>
+  <input id="search" class="search" type="search" data-i18n-placeholder="wordbookSearch" placeholder="Search words">
+  <div id="wordList" class="word-list"></div>
+  <p id="emptyState" class="empty" data-i18n="wordbookEmpty" hidden>No saved words yet</p>
   <script type="module" src="./sidepanel.ts"></script>
 </body>
 </html>

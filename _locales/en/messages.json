@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "Off"
+  },
+  "wordbookAdd": {
+    "message": "Add to wordbook"
+  },
+  "wordbookSaved": {
+    "message": "Saved"
+  },
+  "wordbookAddFailed": {
+    "message": "Add failed"
+  },
+  "ttsSpeak": {
+    "message": "Pronounce"
+  },
+  "ttsUnavailable": {
+    "message": "Pronunciation is currently unavailable"
+  },
+  "close": {
+    "message": "Close"
+  },
+  "wordbookTitle": {
+    "message": "Wordbook"
+  },
+  "wordbookSearch": {
+    "message": "Search words"
+  },
+  "wordbookEmpty": {
+    "message": "No saved words yet"
+  },
+  "wordbookDelete": {
+    "message": "Delete"
+  },
+  "wordbookUndo": {
+    "message": "Undo"
+  },
+  "wordbookSource": {
+    "message": "Source"
+  },
+  "wordbookAddedAt": {
+    "message": "Added"
+  },
+  "wordbookDeleted": {
+    "message": "Word deleted"
+  },
+  "dataTitle": {
+    "message": "Data"
+  },
+  "exportCsv": {
+    "message": "Export CSV"
+  },
+  "exportAnki": {
+    "message": "Export Anki"
+  },
+  "exportAnkiHelp": {
+    "message": "Import this .txt file in Anki using “Import File”."
+  },
+  "importCsv": {
+    "message": "Import CSV"
+  },
+  "importResult": {
+    "message": "Imported {imported}, skipped {skipped} duplicates"
+  },
+  "importErrors": {
+    "message": "Rows with errors:"
+  },
+  "importNoErrors": {
+    "message": "No import errors"
   }
 }

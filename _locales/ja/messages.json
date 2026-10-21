@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "オフ"
+  },
+  "wordbookAdd": {
+    "message": "単語帳に追加"
+  },
+  "wordbookSaved": {
+    "message": "保存済み"
+  },
+  "wordbookAddFailed": {
+    "message": "追加に失敗しました"
+  },
+  "ttsSpeak": {
+    "message": "発音"
+  },
+  "ttsUnavailable": {
+    "message": "発音は現在利用できません"
+  },
+  "close": {
+    "message": "閉じる"
+  },
+  "wordbookTitle": {
+    "message": "単語帳"
+  },
+  "wordbookSearch": {
+    "message": "単語を検索"
+  },
+  "wordbookEmpty": {
+    "message": "保存した単語はまだありません"
+  },
+  "wordbookDelete": {
+    "message": "削除"
+  },
+  "wordbookUndo": {
+    "message": "元に戻す"
+  },
+  "wordbookSource": {
+    "message": "出典"
+  },
+  "wordbookAddedAt": {
+    "message": "追加日時"
+  },
+  "wordbookDeleted": {
+    "message": "単語を削除しました"
+  },
+  "dataTitle": {
+    "message": "データ"
+  },
+  "exportCsv": {
+    "message": "CSVを書き出す"
+  },
+  "exportAnki": {
+    "message": "Ankiを書き出す"
+  },
+  "exportAnkiHelp": {
+    "message": "Ankiで「ファイルをインポート」からこの.txtファイルを読み込んでください。"
+  },
+  "importCsv": {
+    "message": "CSVを読み込む"
+  },
+  "importResult": {
+    "message": "{imported}件を読み込み、重複{skipped}件をスキップしました"
+  },
+  "importErrors": {
+    "message": "エラーのある行:"
+  },
+  "importNoErrors": {
+    "message": "読み込みエラーはありません"
   }
 }

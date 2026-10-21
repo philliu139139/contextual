@@ -34,22 +34,28 @@ function mergeWithDefaults(items: Partial<UserSettings> = {}): UserSettings {
   };
 }
 
+let currentSettings: UserSettings = mergeWithDefaults();
+
 export async function getSettings(): Promise<UserSettings> {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
     return new Promise((resolve) => {
       chrome.storage.sync.get(null, (items) => {
         if (chrome.runtime?.lastError) {
-          resolve(mergeWithDefaults());
+          currentSettings = mergeWithDefaults();
+          resolve({ ...currentSettings, disabledSites: [...currentSettings.disabledSites] });
           return;
         }
-        resolve(mergeWithDefaults(items));
+        currentSettings = mergeWithDefaults(items);
+        resolve({ ...currentSettings, disabledSites: [...currentSettings.disabledSites] });
       });
     });
   }
-  return mergeWithDefaults();
+  currentSettings = mergeWithDefaults();
+  return { ...currentSettings, disabledSites: [...currentSettings.disabledSites] };
 }
 
 export async function saveSettings(settings: Partial<UserSettings>): Promise<void> {
+  currentSettings = mergeWithDefaults({ ...currentSettings, ...settings });
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
     return new Promise((resolve) => {
       chrome.storage.sync.set(settings, () => resolve());
@@ -62,12 +68,18 @@ export function onSettingsChanged(listener: (settings: UserSettings) => void): (
     return () => {};
   }
 
-  const handleChange = (_changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
+  const handleChange = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
     if (areaName !== 'sync') return;
-    chrome.storage.sync.get(null, (items) => {
-      if (chrome.runtime?.lastError) return;
-      listener(mergeWithDefaults(items));
-    });
+    const patch: Partial<UserSettings> = {};
+    for (const key of Object.keys(DEFAULT_SETTINGS) as Array<keyof UserSettings>) {
+      if (!(key in changes)) continue;
+      const nextValue = changes[key].newValue;
+      if (nextValue !== undefined) {
+        (patch as Record<string, unknown>)[key] = nextValue;
+      }
+    }
+    currentSettings = mergeWithDefaults({ ...currentSettings, ...patch });
+    listener({ ...currentSettings, disabledSites: [...currentSettings.disabledSites] });
   };
 
   chrome.storage.onChanged.addListener(handleChange);

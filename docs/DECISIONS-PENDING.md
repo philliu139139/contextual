@@ -21,7 +21,8 @@
 | `TELEMETRY_DEFAULT_ENABLED` | `false` | 使用分析默认开关 | 待确认 |
 | `CRASH_REPORTS_DEFAULT_ENABLED` | `false` | 崩溃报告默认开关 | 待确认 |
 | `LOGIN_PROVIDERS` | `['email', 'google']` | 1.0 登录方式 | 已确认 |
-| `TTS_PROVIDER` | `'browser'` | 当前 TTS 提供方占位 | 临时值 |
+| `TTS_PROVIDER` | `'browser'` | 首选 TTS 供应商 id（`browser`/`cosyvoice`/`azure`） | 临时值 |
+| `TTS_ALLOW_DEV_ONLY` | `true` | 是否允许仅限开发的浏览器语音；上架前必须改为 `false` | 待确认（D-08） |
 
 注意：`TTS_PROVIDER = 'browser'` 只用于 M1 交互占位。PRD 1.4 明确正式产品不使用浏览器内置语音，因此公开发布前必须替换，不能把该值当作最终方案。
 
@@ -44,6 +45,7 @@
 | D-11 | 商店权限披露按什么口径写？需要哪些可选权限与站点授权文案？ | 尚未形成披露清单 | `manifest.json`、商店列表、隐私政策、首次安装页 | M7 商店提交前；M1 先按最小权限实现 | A：全部站点最小可选权限；B：核心站点可选授权；C：按功能动态申请；是否单独披露 AI 数据传输 |
 | D-12 | PaddleOCR 是否达到 1.0 灰度门槛？云 OCR 备选只剩哪些？ | 门槛为 20 并发、≥95% 准确率、≤5 秒/页、≤$400/月；备选去掉 AWS | OCR 服务、M4 评估记录、成本开关 | M4 出口前 | A：达标，PaddleOCR 单路；B：不达标，GCP/Azure/阿里云择一；C：PaddleOCR + 云 OCR 混合；D：不进入 1.0 |
 | D-13 | ~~侧边栏采用原生 `chrome.sidePanel` 还是注入 iframe + `body` 边距？~~ **已定（2026-10-21，用户决定）：1.0 采用 Chrome 原生 `chrome.sidePanel`** | 已落地：原生 `sidePanel` | `src/sidepanel/`、`manifest.json` 的 `side_panel` | 已决定 | 选定 A。注入方案 B 不在 1.0 实现；已接受限制：扩展不能用代码控制宽度、`open()` 需用户手势 |
+| D-14 | Anki 导出用“文本导入文件”（.txt，用户在 Anki 里“导入文件”）够不够，还是要直接生成 .apkg 卡包？ | M2 只做 .txt（Anki 文本导入格式，含 #separator/#columns 头） | `src/core/wordbook/anki.ts`、选项页“数据”区块 | M7 上架前 | A：保持 .txt（零依赖，推荐）；B：生成 .apkg（需引入 sql.js/WASM 约 1MB，体验更好） |
 
 ## 3. 决策记录方式
 

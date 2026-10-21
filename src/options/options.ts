@@ -6,8 +6,73 @@ import {
   saveSettings,
   type UserSettings
 } from '../core/settings';
+import { toCsv, parseCsv, fromCsvRows } from '../core/wordbook/csv';
+import { toAnkiTsv } from '../core/wordbook/anki';
+import { WordbookRepository } from '../core/wordbook/repository';
+import type { WordEntry } from '../core/wordbook/schema';
 
 let settings: UserSettings;
+const repository = new WordbookRepository();
+
+function formatMessage(key: string, replacements: Record<string, string | number>): string {
+  return Object.entries(replacements).reduce(
+    (message, [name, value]) => message.replaceAll(`{${name}}`, String(value)),
+    t(key, resolveUiLanguage(settings.uiLang))
+  );
+}
+
+function downloadText(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function exportWordbookCsv(): Promise<string> {
+  const entries = await repository.exportAll();
+  const csv = toCsv(entries);
+  downloadText(csv, 'zh-ext-wordbook.csv', 'text/csv;charset=utf-8');
+  return csv;
+}
+
+async function exportWordbookAnki(): Promise<void> {
+  const entries = await repository.list();
+  downloadText(
+    toAnkiTsv(entries, { useTraditional: settings.displayMode === 'traditional' }),
+    'zh-ext-anki.txt',
+    'text/plain;charset=utf-8'
+  );
+}
+
+function showImportResult(imported: number, skipped: number, errors: Array<{ line: number; reason: string }>): void {
+  const result = document.getElementById('importResult') as HTMLElement;
+  const errorList = document.getElementById('importErrors') as HTMLElement;
+  result.textContent = formatMessage('importResult', { imported, skipped });
+  errorList.replaceChildren();
+  if (errors.length === 0) {
+    const item = document.createElement('li');
+    item.textContent = t('importNoErrors', resolveUiLanguage(settings.uiLang));
+    errorList.appendChild(item);
+    return;
+  }
+  for (const error of errors) {
+    const item = document.createElement('li');
+    item.textContent = `${error.line}: ${error.reason}`;
+    errorList.appendChild(item);
+  }
+}
+
+async function importWordbookCsv(file: File): Promise<void> {
+  const parsed = fromCsvRows(parseCsv(await file.text()));
+  const result = await repository.importMany(parsed.entries, { mode: 'skip-duplicates' });
+  showImportResult(result.imported, result.skipped, parsed.errors);
+  chrome.runtime.sendMessage({ type: 'WORDBOOK_CHANGED' }, () => {
+    void chrome.runtime.lastError;
+  });
+}
 
 function renderText() {
   const lang = resolveUiLanguage(settings.uiLang);
@@ -52,6 +117,11 @@ async function init() {
   const disabledSitesList = document.getElementById('disabledSitesList') as HTMLElement;
   const newDisabledSite = document.getElementById('newDisabledSite') as HTMLInputElement;
   const addSiteBtn = document.getElementById('addSite');
+  const exportCsvBtn = document.getElementById('exportCsv');
+  const exportAnkiBtn = document.getElementById('exportAnki');
+  const importCsvInput = document.getElementById('importCsv') as HTMLInputElement;
+
+  (window as unknown as { exportWordbookCsv?: () => Promise<string> }).exportWordbookCsv = exportWordbookCsv;
 
   uiLang.value = settings.uiLang;
   triggerMode.value = settings.triggerMode;
@@ -96,6 +166,12 @@ async function init() {
   displayMode.addEventListener('change', update);
   phoneticType.addEventListener('change', update);
   toneColors.addEventListener('change', update);
+  exportCsvBtn?.addEventListener('click', () => void exportWordbookCsv());
+  exportAnkiBtn?.addEventListener('click', () => void exportWordbookAnki());
+  importCsvInput?.addEventListener('change', () => {
+    const file = importCsvInput.files?.[0];
+    if (file) void importWordbookCsv(file);
+  });
 
   addSiteBtn?.addEventListener('click', async () => {
     const val = normalizeHostname(newDisabledSite.value);

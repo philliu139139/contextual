@@ -9,6 +9,12 @@
     .section { background: #FBF9F5; padding: 16px; border-radius: 8px; margin-bottom: 16px; border: 1px solid #D5CFC5; }
     label { display: block; margin-bottom: 12px; font-size: 14px; }
     select, input[type="number"], input[type="text"] { margin-left: 8px; padding: 4px; }
+    button, .file-button { background: #3F6257; color: white; border: 0; border-radius: 4px; padding: 6px 10px; cursor: pointer; font: inherit; }
+    .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .file-button { display: inline-block; }
+    .help { color: #5C5852; font-size: 13px; }
+    .status { color: #3F6257; font-size: 14px; }
+    .errors { color: #8A4B3F; font-size: 13px; padding-left: 20px; }
     .attribution { font-size: 12px; color: #5C5852; margin-top: 24px; text-align: center; border-top: 1px solid #D5CFC5; padding-top: 12px; }
   </style>
 </head>
@@ -64,6 +70,21 @@
     <div id="disabledSitesList"></div>
     <input type="text" id="newDisabledSite" placeholder="example.com">
     <button id="addSite" data-i18n="addSite">Add Site</button>
+  </div>
+
+  <div class="section" id="dataSection">
+    <h3 data-i18n="dataTitle">Data</h3>
+    <div class="data-actions">
+      <button id="exportCsv" data-i18n="exportCsv">Export CSV</button>
+      <button id="exportAnki" data-i18n="exportAnki">Export Anki</button>
+      <label class="file-button">
+        <span data-i18n="importCsv">Import CSV</span>
+        <input id="importCsv" type="file" accept=".csv,text/csv" hidden>
+      </label>
+    </div>
+    <p class="help" data-i18n="exportAnkiHelp">Import this .txt file in Anki using “Import File”.</p>
+    <p id="importResult" class="status" aria-live="polite"></p>
+    <ul id="importErrors" class="errors"></ul>
   </div>
 
   <div class="attribution">

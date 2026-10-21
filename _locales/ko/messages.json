@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "끔"
+  },
+  "wordbookAdd": {
+    "message": "단어장에 추가"
+  },
+  "wordbookSaved": {
+    "message": "저장됨"
+  },
+  "wordbookAddFailed": {
+    "message": "추가 실패"
+  },
+  "ttsSpeak": {
+    "message": "발음"
+  },
+  "ttsUnavailable": {
+    "message": "발음을 지금 사용할 수 없습니다"
+  },
+  "close": {
+    "message": "닫기"
+  },
+  "wordbookTitle": {
+    "message": "단어장"
+  },
+  "wordbookSearch": {
+    "message": "단어 검색"
+  },
+  "wordbookEmpty": {
+    "message": "저장한 단어가 없습니다"
+  },
+  "wordbookDelete": {
+    "message": "삭제"
+  },
+  "wordbookUndo": {
+    "message": "실행 취소"
+  },
+  "wordbookSource": {
+    "message": "출처"
+  },
+  "wordbookAddedAt": {
+    "message": "추가일"
+  },
+  "wordbookDeleted": {
+    "message": "단어를 삭제했습니다"
+  },
+  "dataTitle": {
+    "message": "데이터"
+  },
+  "exportCsv": {
+    "message": "CSV 내보내기"
+  },
+  "exportAnki": {
+    "message": "Anki 내보내기"
+  },
+  "exportAnkiHelp": {
+    "message": "Anki에서 “파일 가져오기”로 이 .txt 파일을 가져오세요."
+  },
+  "importCsv": {
+    "message": "CSV 가져오기"
+  },
+  "importResult": {
+    "message": "{imported}개 가져옴, 중복 {skipped}개 건너뜀"
+  },
+  "importErrors": {
+    "message": "오류 행:"
+  },
+  "importNoErrors": {
+    "message": "가져오기 오류 없음"
   }
 }

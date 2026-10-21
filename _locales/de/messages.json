@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "Aus"
+  },
+  "wordbookAdd": {
+    "message": "Zum Wortschatz hinzufügen"
+  },
+  "wordbookSaved": {
+    "message": "Gespeichert"
+  },
+  "wordbookAddFailed": {
+    "message": "Hinzufügen fehlgeschlagen"
+  },
+  "ttsSpeak": {
+    "message": "Aussprechen"
+  },
+  "ttsUnavailable": {
+    "message": "Aussprache ist derzeit nicht verfügbar"
+  },
+  "close": {
+    "message": "Schließen"
+  },
+  "wordbookTitle": {
+    "message": "Wortschatz"
+  },
+  "wordbookSearch": {
+    "message": "Wörter suchen"
+  },
+  "wordbookEmpty": {
+    "message": "Noch keine gespeicherten Wörter"
+  },
+  "wordbookDelete": {
+    "message": "Löschen"
+  },
+  "wordbookUndo": {
+    "message": "Rückgängig"
+  },
+  "wordbookSource": {
+    "message": "Quelle"
+  },
+  "wordbookAddedAt": {
+    "message": "Hinzugefügt"
+  },
+  "wordbookDeleted": {
+    "message": "Wort gelöscht"
+  },
+  "dataTitle": {
+    "message": "Daten"
+  },
+  "exportCsv": {
+    "message": "CSV exportieren"
+  },
+  "exportAnki": {
+    "message": "Anki exportieren"
+  },
+  "exportAnkiHelp": {
+    "message": "Importiere diese .txt-Datei in Anki über „Datei importieren“."
+  },
+  "importCsv": {
+    "message": "CSV importieren"
+  },
+  "importResult": {
+    "message": "{imported} importiert, {skipped} Duplikate übersprungen"
+  },
+  "importErrors": {
+    "message": "Fehlerhafte Zeilen:"
+  },
+  "importNoErrors": {
+    "message": "Keine Importfehler"
   }
 }

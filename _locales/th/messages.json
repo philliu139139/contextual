@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "ปิด"
+  },
+  "wordbookAdd": {
+    "message": "เพิ่มในสมุดคำศัพท์"
+  },
+  "wordbookSaved": {
+    "message": "บันทึกแล้ว"
+  },
+  "wordbookAddFailed": {
+    "message": "เพิ่มไม่สำเร็จ"
+  },
+  "ttsSpeak": {
+    "message": "ออกเสียง"
+  },
+  "ttsUnavailable": {
+    "message": "ไม่สามารถออกเสียงได้ในขณะนี้"
+  },
+  "close": {
+    "message": "ปิด"
+  },
+  "wordbookTitle": {
+    "message": "สมุดคำศัพท์"
+  },
+  "wordbookSearch": {
+    "message": "ค้นหาคำ"
+  },
+  "wordbookEmpty": {
+    "message": "ยังไม่มีคำที่บันทึกไว้"
+  },
+  "wordbookDelete": {
+    "message": "ลบ"
+  },
+  "wordbookUndo": {
+    "message": "เลิกทำ"
+  },
+  "wordbookSource": {
+    "message": "แหล่งที่มา"
+  },
+  "wordbookAddedAt": {
+    "message": "เพิ่มเมื่อ"
+  },
+  "wordbookDeleted": {
+    "message": "ลบคำแล้ว"
+  },
+  "dataTitle": {
+    "message": "ข้อมูล"
+  },
+  "exportCsv": {
+    "message": "ส่งออก CSV"
+  },
+  "exportAnki": {
+    "message": "ส่งออก Anki"
+  },
+  "exportAnkiHelp": {
+    "message": "นำเข้าไฟล์ .txt นี้ใน Anki ด้วย “นำเข้าไฟล์”"
+  },
+  "importCsv": {
+    "message": "นำเข้า CSV"
+  },
+  "importResult": {
+    "message": "นำเข้า {imported} รายการ ข้ามรายการซ้ำ {skipped} รายการ"
+  },
+  "importErrors": {
+    "message": "บรรทัดที่ผิดพลาด:"
+  },
+  "importNoErrors": {
+    "message": "ไม่มีข้อผิดพลาดในการนำเข้า"
   }
 }

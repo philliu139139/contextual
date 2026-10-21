@@ -76,5 +76,71 @@
   },
   "phoneticOff": {
     "message": "Tắt"
+  },
+  "wordbookAdd": {
+    "message": "Thêm vào sổ từ"
+  },
+  "wordbookSaved": {
+    "message": "Đã lưu"
+  },
+  "wordbookAddFailed": {
+    "message": "Thêm thất bại"
+  },
+  "ttsSpeak": {
+    "message": "Phát âm"
+  },
+  "ttsUnavailable": {
+    "message": "Tạm thời không có phát âm"
+  },
+  "close": {
+    "message": "Đóng"
+  },
+  "wordbookTitle": {
+    "message": "Sổ từ"
+  },
+  "wordbookSearch": {
+    "message": "Tìm từ"
+  },
+  "wordbookEmpty": {
+    "message": "Chưa có từ nào được lưu"
+  },
+  "wordbookDelete": {
+    "message": "Xóa"
+  },
+  "wordbookUndo": {
+    "message": "Hoàn tác"
+  },
+  "wordbookSource": {
+    "message": "Nguồn"
+  },
+  "wordbookAddedAt": {
+    "message": "Đã thêm"
+  },
+  "wordbookDeleted": {
+    "message": "Đã xóa từ"
+  },
+  "dataTitle": {
+    "message": "Dữ liệu"
+  },
+  "exportCsv": {
+    "message": "Xuất CSV"
+  },
+  "exportAnki": {
+    "message": "Xuất Anki"
+  },
+  "exportAnkiHelp": {
+    "message": "Nhập tệp .txt này vào Anki bằng “Nhập tệp”."
+  },
+  "importCsv": {
+    "message": "Nhập CSV"
+  },
+  "importResult": {
+    "message": "Đã nhập {imported}, bỏ qua {skipped} mục trùng"
+  },
+  "importErrors": {
+    "message": "Các dòng lỗi:"
+  },
+  "importNoErrors": {
+    "message": "Không có lỗi nhập"
   }
 }

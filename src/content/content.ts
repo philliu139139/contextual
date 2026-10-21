@@ -7,11 +7,24 @@ import {
   type UserSettings
 } from '../core/settings';
 import { speakText } from '../core/tts';
+import { selectProvider } from '../core/tts/registry';
+import { resolveUiLanguage, t } from '../core/i18n';
 
 console.log('zh-ext content script loaded.');
 
 let settingsCache: UserSettings = { ...DEFAULT_SETTINGS };
 let settingsReady = false;
+let currentLookup: LookupDisplay | null = null;
+let renderToken = 0;
+let ttsAvailable: boolean | null = null;
+
+interface LookupDisplay {
+  primary: { s: string; t: string; p: string; d: string[] };
+  match: { word: string; length: number };
+  textInfo: { text: string; node: Node; offset: number };
+  clientX: number;
+  clientY: number;
+}
 
 // Create Shadow DOM popup container
 const host = document.createElement('div');
@@ -49,6 +62,8 @@ function isCurrentSiteActive(): boolean {
 
 function hidePopup() {
   clearTimeout(hoverTimer);
+  renderToken += 1;
+  currentLookup = null;
   popupEl.style.display = 'none';
   if (currentHighlightedWord) {
     currentHighlightedWord.style.background = '';
@@ -61,6 +76,8 @@ function applySettings(nextSettings: UserSettings) {
   settingsReady = true;
   if (!isCurrentSiteActive()) {
     hidePopup();
+  } else if (currentLookup && popupEl.style.display !== 'none') {
+    renderLookup(currentLookup);
   }
 }
 
@@ -135,6 +152,151 @@ function getChineseTextAtEvent(e: MouseEvent): { text: string; node: Node; offse
   return null;
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function sendRuntimeMessage<T>(message: Record<string, unknown>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      if (response?.error) {
+        reject(new Error(response.error));
+        return;
+      }
+      resolve(response as T);
+    });
+  });
+}
+
+function findContextSentence(textInfo: { text: string; node: Node; offset: number }): string {
+  const text = textInfo.text;
+  const boundaries = new Set(['。', '！', '？', '.', '!', '?', '\n']);
+  let start = textInfo.offset;
+  let end = textInfo.offset;
+
+  while (start > 0 && !boundaries.has(text[start - 1])) start -= 1;
+  while (end < text.length && !boundaries.has(text[end])) end += 1;
+  if (end < text.length && text[end] !== '\n') end += 1;
+
+  return text.slice(start, end).trim().slice(0, 120);
+}
+
+async function refreshCollectedState(
+  primary: LookupDisplay['primary'],
+  button: HTMLButtonElement,
+  lang: UserSettings['uiLang'],
+  token: number
+): Promise<void> {
+  try {
+    const result = await sendRuntimeMessage<{ exists: boolean }>({
+      type: 'WORDBOOK_HAS',
+      payload: { simplified: primary.s, pinyin: primary.p }
+    });
+    if (token !== renderToken || !button.isConnected) return;
+    if (result.exists) {
+      button.textContent = `★ ${t('wordbookSaved', lang)}`;
+      button.setAttribute('aria-label', t('wordbookSaved', lang));
+      button.disabled = true;
+    }
+  } catch {
+    // Lookup should remain usable if the background repository is temporarily unavailable.
+  }
+}
+
+function renderLookup(display: LookupDisplay): void {
+  const { primary } = display;
+  const lang = resolveUiLanguage(settingsCache.uiLang);
+  const token = ++renderToken;
+
+  let phoneticStr = primary.p;
+  if (settingsCache.phoneticType === 'pinyin') {
+    phoneticStr = pinyinToToneMarks(primary.p);
+  } else if (settingsCache.phoneticType === 'zhuyin') {
+    phoneticStr = pinyinToZhuyin(primary.p);
+  } else {
+    phoneticStr = '';
+  }
+
+  const displayWord = settingsCache.displayMode === 'traditional' ? primary.t : primary.s;
+  const defs = primary.d.slice(0, 3).join('; ');
+  const addLabel = t('wordbookAdd', lang);
+  const ttsUnavailable = ttsAvailable === false;
+
+  popupEl.innerHTML = `
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+      <span style="font-size: 18px; font-weight: bold; color: #3F6257;">${escapeHtml(displayWord)}</span>
+      <div>
+        <button id="wordbookBtn" style="background: transparent; color: #3F6257; border: 1px solid #3F6257; padding: 2px 7px; border-radius: 4px; cursor: pointer; font-size: 12px;" aria-label="${escapeHtml(addLabel)}">☆ ${escapeHtml(addLabel)}</button>
+        <button id="ttsBtn" style="background: #3F6257; color: white; border: none; padding: 2px 6px; border-radius: 4px; cursor: pointer; font-size: 12px;" aria-label="${escapeHtml(t('ttsSpeak', lang))}" ${ttsUnavailable ? 'disabled' : ''}>🔊</button>
+        <button id="closeBtn" style="background: transparent; border: none; cursor: pointer; font-size: 14px; margin-left: 4px;" aria-label="${escapeHtml(t('close', lang))}">✕</button>
+      </div>
+    </div>
+    ${phoneticStr ? `<div style="font-size: 13px; color: #5C5852; margin-bottom: 4px;">${escapeHtml(phoneticStr)}</div>` : ''}
+    <div style="font-size: 14px; color: #242321; line-height: 1.4;">${escapeHtml(defs)}</div>
+    ${ttsUnavailable ? `<div style="font-size: 12px; color: #8A4B3F; margin-top: 6px;">${escapeHtml(t('ttsUnavailable', lang))}</div>` : ''}
+  `;
+
+  popupEl.querySelector('#closeBtn')?.addEventListener('click', () => {
+    hidePopup();
+  });
+
+  const ttsButton = popupEl.querySelector<HTMLButtonElement>('#ttsBtn');
+  ttsButton?.addEventListener('click', () => {
+    void speakText(displayWord);
+  });
+
+  const wordbookButton = popupEl.querySelector<HTMLButtonElement>('#wordbookBtn');
+  wordbookButton?.addEventListener('click', () => {
+    void addToWordbook(display, wordbookButton, lang);
+  });
+  if (wordbookButton) {
+    void refreshCollectedState(primary, wordbookButton, lang, token);
+  }
+
+  const left = Math.min(window.innerWidth - 360, Math.max(10, display.clientX + 10));
+  const top = Math.min(window.innerHeight - 200, Math.max(10, display.clientY + 15));
+  popupEl.style.left = `${left}px`;
+  popupEl.style.top = `${top}px`;
+  popupEl.style.display = 'block';
+}
+
+async function addToWordbook(
+  display: LookupDisplay,
+  button: HTMLButtonElement,
+  lang: UserSettings['uiLang']
+): Promise<void> {
+  const { primary, textInfo } = display;
+  button.disabled = true;
+  try {
+    await sendRuntimeMessage({
+      type: 'WORDBOOK_ADD',
+      payload: {
+        simplified: primary.s,
+        traditional: primary.t,
+        pinyin: primary.p,
+        definitions: primary.d,
+        sourceUrl: window.location.href,
+        sourceTitle: document.title,
+        contextSentence: findContextSentence(textInfo)
+      }
+    });
+    button.textContent = `★ ${t('wordbookSaved', lang)}`;
+    button.setAttribute('aria-label', t('wordbookSaved', lang));
+  } catch {
+    button.disabled = false;
+    button.textContent = `☆ ${t('wordbookAddFailed', lang)}`;
+  }
+}
+
 function lookupAndShow(textInfo: { text: string; node: Node; offset: number }, clientX: number, clientY: number) {
   if (!isCurrentSiteActive()) return;
   const subText = textInfo.text.slice(textInfo.offset);
@@ -148,46 +310,22 @@ function lookupAndShow(textInfo: { text: string; node: Node; offset: number }, c
     }
     const matchWord = response.match.word;
     const entries = response.entries;
+    void matchWord; // used for future match-length lookup
     const primary = entries[0];
-
-    // Format phonetic
-    let phoneticStr = primary.p;
-    if (settingsCache.phoneticType === 'pinyin') {
-      phoneticStr = pinyinToToneMarks(primary.p);
-    } else if (settingsCache.phoneticType === 'zhuyin') {
-      phoneticStr = pinyinToZhuyin(primary.p);
-    } else {
-      phoneticStr = '';
-    }
-
-    const displayWord = settingsCache.displayMode === 'traditional' ? primary.t : primary.s;
-    const defs = primary.d.slice(0, 3).join('; ');
-
-    popupEl.innerHTML = `
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-        <span style="font-size: 18px; font-weight: bold; color: #3F6257;">${displayWord}</span>
-        <div>
-          <button id="ttsBtn" style="background: #3F6257; color: white; border: none; padding: 2px 6px; border-radius: 4px; cursor: pointer; font-size: 12px;">🔊</button>
-          <button id="closeBtn" style="background: transparent; border: none; cursor: pointer; font-size: 14px; margin-left: 4px;">✕</button>
-        </div>
-      </div>
-      ${phoneticStr ? `<div style="font-size: 13px; color: #5C5852; margin-bottom: 4px;">${phoneticStr}</div>` : ''}
-      <div style="font-size: 14px; color: #242321; line-height: 1.4;">${defs}</div>
-    `;
-
-    popupEl.querySelector('#closeBtn')?.addEventListener('click', () => {
-      hidePopup();
-    });
-
-    popupEl.querySelector('#ttsBtn')?.addEventListener('click', () => {
-      speakText(displayWord);
-    });
-
-    // Position popup near cursor
-    const left = Math.min(window.innerWidth - 360, Math.max(10, clientX + 10));
-    const top = Math.min(window.innerHeight - 200, Math.max(10, clientY + 15));
-    popupEl.style.left = `${left}px`;
-    popupEl.style.top = `${top}px`;
-    popupEl.style.display = 'block';
+    currentLookup = {
+      primary,
+      match: response.match,
+      textInfo,
+      clientX,
+      clientY
+    };
+    renderLookup(currentLookup);
   });
 }
+
+void selectProvider().then((provider) => {
+  ttsAvailable = (provider as unknown) !== null;
+  if (currentLookup && popupEl.style.display !== 'none') {
+    renderLookup(currentLookup);
+  }
+});

@@ -89,17 +89,14 @@ async function hoverLearning(page) {
   return box;
 }
 
-// After changing storage, content script's onSettingsChanged fires asynchronously (~1-2s).
-// Retry hover until popup shows expected content or timeout.
-async function hoverUntilPopupContains(page, predicate, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await hoverLearning(page);
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    const text = await getPopupText(page);
-    if (predicate(text)) return text;
-  }
-  return null;
+async function hoverUntilPopupContains(page, predicate, _timeoutMs) {
+  // settings.onChanged now applies newValue directly from changes — no extra storage.get round-trip.
+  // A 300ms settle is sufficient; a single hover should see the new settings immediately.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await hoverLearning(page);
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const text = await getPopupText(page);
+  return predicate(text) ? text : null;
 }
 
 try {
@@ -155,11 +152,11 @@ try {
   await optionsPage.close();
 
   await page.bringToFront();
-  // storage.onChanged propagates asynchronously; retry hover until zhuyin appears (up to 7s)
+  // onSettingsChanged now uses changes.newValue directly; single hover within 300ms should suffice.
   const zhuyinText = await hoverUntilPopupContains(
     page,
     (text) => text.includes('ㄒㄩㄝˊ'),
-    7000
+    1500
   );
   if (zhuyinText) {
     console.log(`Popup innerText: ${JSON.stringify(zhuyinText)}`);
@@ -170,6 +167,126 @@ try {
   }
 
   console.log('\nSTEP 3: Disabled site (127.0.0.1) -> no popup');
+
+  console.log('\nSTEP 4: Hover 学习 -> click Add to wordbook -> popup shows saved');
+  await page.bringToFront();
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('#zh-ext-host', { timeout: 10000 });
+  // Reset phoneticType back to pinyin so step 4 popup is readable
+  const optionsForReset = await browser.newPage();
+  await optionsForReset.goto(`chrome-extension://${extensionId}/options/options.html`, { waitUntil: 'networkidle0' });
+  await optionsForReset.evaluate(async () => { await chrome.storage.sync.set({ phoneticType: 'pinyin' }); });
+  await optionsForReset.close();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  await page.bringToFront();
+  await hoverLearning(page);
+  if (!(await waitForPopup(page, 5000))) {
+    fail(4, 'popup did not appear for step 4', await getPopupText(page));
+  } else {
+    // Click the wordbook add button inside the shadow DOM
+    const clickedAdd = await page.evaluate(() => {
+      const host = document.querySelector('#zh-ext-host');
+      const popup = host?.shadowRoot?.querySelector('#zh-ext-popup');
+      const btn = popup?.querySelector('#wordbookBtn');
+      if (btn) { btn.click(); return true; }
+      return false;
+    });
+    if (!clickedAdd) {
+      fail(4, 'wordbookBtn not found in popup');
+    } else {
+      // Wait for "saved" state (button text changes to ★ Saved/已收藏/etc.)
+      let savedText = null;
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        savedText = await page.evaluate(() => {
+          const host = document.querySelector('#zh-ext-host');
+          const popup = host?.shadowRoot?.querySelector('#zh-ext-popup');
+          const btn = popup?.querySelector('#wordbookBtn');
+          return btn?.textContent ?? '';
+        });
+        if (savedText && savedText.includes('★')) break;
+        savedText = null;
+      }
+      if (savedText && savedText.includes('★')) {
+        console.log(`Wordbook button text: ${JSON.stringify(savedText)}`);
+        pass(4);
+      } else {
+        fail(4, 'wordbook button did not change to saved state', savedText ?? '(empty)');
+      }
+    }
+  }
+
+  console.log('\nSTEP 5: Open sidepanel, list shows 学习, search xuexi finds it, delete removes it');
+  const sidepanelPage = await browser.newPage();
+  await sidepanelPage.goto(`chrome-extension://${extensionId}/sidepanel/sidepanel.html`, { waitUntil: 'networkidle0' });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  const listText = await sidepanelPage.evaluate(() => document.getElementById('wordList')?.innerText ?? '');
+  if (listText.includes('学习')) {
+    console.log(`Sidepanel word list includes 学习`);
+    pass(5);
+  } else {
+    fail(5, `expected 学习 in sidepanel list`, listText.slice(0, 200));
+  }
+
+  // Search by pinyin
+  await sidepanelPage.focus('#search');
+  await sidepanelPage.type('#search', 'xuexi');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const searchResultText = await sidepanelPage.evaluate(() => document.getElementById('wordList')?.innerText ?? '');
+  if (searchResultText.includes('学习')) {
+    console.log('Search xuexi still shows 学习');
+  } else {
+    fail(5, 'search xuexi did not show 学习', searchResultText.slice(0, 200));
+  }
+
+  // Delete and verify disappear
+  await sidepanelPage.evaluate(() => {
+    const deleteBtn = document.querySelector('#wordList .delete');
+    if (deleteBtn) deleteBtn.click();
+  });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const afterDeleteText = await sidepanelPage.evaluate(() => document.getElementById('wordList')?.innerText ?? '');
+  if (!afterDeleteText.includes('学习')) {
+    console.log('Word gone from list after delete');
+  } else {
+    fail(5, '学习 still shown after delete', afterDeleteText.slice(0, 200));
+  }
+  await sidepanelPage.close();
+
+  console.log('\nSTEP 6: Export CSV via options page, content includes 学习');
+  const optionsForExport = await browser.newPage();
+  await optionsForExport.goto(`chrome-extension://${extensionId}/options/options.html`, { waitUntil: 'networkidle0' });
+  // We need to restore the word first (it was soft deleted; exportAll includes deleted entries)
+  // Re-add it via background message to ensure it's there for export
+  const addResult = await optionsForExport.evaluate(async () => {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({
+        type: 'WORDBOOK_ADD',
+        payload: { simplified: '学习', traditional: '學習', pinyin: 'xue2 xi2', definitions: ['study', 'learn'] }
+      }, resolve);
+    });
+  });
+  console.log('Re-added 学习:', JSON.stringify(addResult));
+
+  // Call the exported function that was attached to window
+  const csvContent = await optionsForExport.evaluate(async () => {
+    const fn = (window).exportWordbookCsv;
+    if (!fn) return '';
+    const result = await fn();
+    return result;
+  });
+  await optionsForExport.close();
+
+  if (typeof csvContent === 'string' && csvContent.includes('学习')) {
+    console.log('CSV export contains 学习');
+    pass(6);
+  } else {
+    fail(6, 'exported CSV does not contain 学习', (csvContent ?? '').slice(0, 300));
+  }
+
+  console.log('\nSTEP 3 (last): Disabled site (127.0.0.1) -> no popup (now re-ordering after new steps)');
   const optionsPageForSites = await browser.newPage();
   await optionsPageForSites.goto(`chrome-extension://${extensionId}/options/options.html`, {
     waitUntil: 'networkidle0'

@@ -7,6 +7,7 @@ import koMessages from '../../_locales/ko/messages.json';
 import thMessages from '../../_locales/th/messages.json';
 import viMessages from '../../_locales/vi/messages.json';
 import { SUPPORTED_UI_LANGS, type UiLanguage } from './settings';
+export type { UiLanguage };
 
 export interface LocaleMessageEntry {
   message: string;
