@@ -13,7 +13,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pdf-smoke.mjs",
-    "e2e:pdf": "node tests/e2e/pdf-smoke.mjs"
+    "e2e:pdf": "node tests/e2e/pdf-smoke.mjs",
+    "e2e:sync": "node tests/e2e/sync-smoke.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.306",
