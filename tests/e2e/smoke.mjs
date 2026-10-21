@@ -245,6 +245,8 @@ try {
   await sidepanelPage.goto(`chrome-extension://${extensionId}/sidepanel/sidepanel.html`, { waitUntil: 'networkidle0' });
   await new Promise((resolve) => setTimeout(resolve, 800));
 
+  await sidepanelPage.click('#wordbookTab');
+  await new Promise((resolve) => setTimeout(resolve, 300));
   const listText = await sidepanelPage.evaluate(() => document.getElementById('wordList')?.innerText ?? '');
   if (listText.includes('学习')) {
     console.log(`Sidepanel word list includes 学习`);
@@ -254,6 +256,8 @@ try {
   }
 
   // Search by pinyin
+  await sidepanelPage.click('#wordbookTab');
+  await new Promise((resolve) => setTimeout(resolve, 300));
   await sidepanelPage.focus('#search');
   await sidepanelPage.type('#search', 'xuexi');
   await new Promise((resolve) => setTimeout(resolve, 500));
@@ -521,6 +525,60 @@ try {
     } else {
       pass(8);
     }
+  }
+  });
+
+  await withStepTimeout(9, async () => {
+  console.log('\nSTEP 9: Sidepanel "This page" tab, responsive viewports (320px & 600px), tab switching & keyboard accessibility');
+  const sidepanelSmokePage = await browser.newPage();
+  await sidepanelSmokePage.goto(`chrome-extension://${extensionId}/sidepanel/sidepanel.html`, { waitUntil: 'networkidle0' });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  for (const width of [320, 600]) {
+    await sidepanelSmokePage.setViewport({ width, height: 700 });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const overflows = await sidepanelSmokePage.evaluate(() => {
+      return document.documentElement.scrollWidth > document.documentElement.clientWidth;
+    });
+    if (overflows) {
+      fail(9, `sidepanel overflowed horizontal scroll at width ${width}`);
+    }
+  }
+
+  // Check 3 tabs can be clicked & switched
+  for (const tabId of ['pageTab', 'wordbookTab', 'reviewTab']) {
+    await sidepanelSmokePage.click(`#${tabId}`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const selected = await sidepanelSmokePage.evaluate((id) => {
+      return document.getElementById(id)?.getAttribute('aria-selected');
+    }, tabId);
+    if (selected !== 'true') {
+      fail(9, `tab ${tabId} did not become selected on click`);
+    }
+  }
+
+  // Check keyboard accessibility with ArrowLeft / ArrowRight
+  await sidepanelSmokePage.focus('#pageTab');
+  await sidepanelSmokePage.keyboard.press('ArrowRight');
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const wordbookSelected = await sidepanelSmokePage.evaluate(() => {
+    return document.getElementById('wordbookTab')?.getAttribute('aria-selected');
+  });
+  if (wordbookSelected !== 'true') {
+    fail(9, 'ArrowRight keyboard navigation did not select wordbookTab');
+  }
+  pass(9);
+  await sidepanelSmokePage.close();
+  });
+
+  await withStepTimeout(10, async () => {
+  console.log('\nSTEP 10: Commands present in dist/manifest.json');
+  const manifestRaw = fs.readFileSync(path.join(distDir, 'manifest.json'), 'utf8');
+  const manifestJson = JSON.parse(manifestRaw);
+  if (manifestJson?.commands?.['open-side-panel']?.suggested_key) {
+    pass(10);
+  } else {
+    fail(10, 'open-side-panel command with suggested_key missing from dist/manifest.json');
   }
   });
 

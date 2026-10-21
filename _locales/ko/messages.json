@@ -250,5 +250,44 @@
   },
   "reviewUnscheduled": {
     "message": "예정 없음"
+  },
+  "commandOpenSidePanel": {
+    "message": "사이드바 열기"
+  },
+  "pageTab": {
+    "message": "현재 페이지"
+  },
+  "pageNoTitle": {
+    "message": "제목 없는 페이지"
+  },
+  "pageNoDomain": {
+    "message": "사이트 주소 없음"
+  },
+  "pageSavedCount": {
+    "message": "이 페이지에서 저장한 단어: {count}"
+  },
+  "pageNoWords": {
+    "message": "이 페이지에서 저장한 단어가 없습니다"
+  },
+  "pageUnavailable": {
+    "message": "이 페이지 주소를 읽을 수 없습니다"
+  },
+  "pageUnavailableShort": {
+    "message": "페이지 주소를 사용할 수 없음"
+  },
+  "siteEnabled": {
+    "message": "이 사이트에서 사용 중"
+  },
+  "siteDisabled": {
+    "message": "이 사이트에서 사용 안 함"
+  },
+  "openInSidebar": {
+    "message": "사이드바에서 보기"
+  },
+  "openInSidebarFailed": {
+    "message": "사이드바를 열 수 없습니다"
+  },
+  "privacyLink": {
+    "message": "개인정보 및 정보"
   }
 }

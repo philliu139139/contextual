@@ -43,7 +43,7 @@
 | D-09 | 删除记录与冲突副本保留多久？ | PRD 仅写“软删除保留短期”，未给天数 | 同步服务、IndexedDB 清理任务、隐私政策 | M5 同步实现前 | A：7 天；B：30 天；C：90 天；D：用户可配置；冲突副本单独保留 7/30 天 |
 | D-10 | WCAG 2.2 AA 是否作为 1.0 正式发布门槛？ | PRD 写“关键项通过”，未确认是硬门槛 | 验收清单、M7 发布检查、UI 组件 | M7 发布候选前 | A：全部 AA 作为硬门槛；B：仅关键路径 AA；C：作为目标但不阻断发布 |
 | D-11 | 商店权限披露按什么口径写？需要哪些可选权限与站点授权文案？ | 尚未形成披露清单 | `manifest.json`、商店列表、隐私政策、首次安装页 | M7 商店提交前；M1 先按最小权限实现 | A：全部站点最小可选权限；B：核心站点可选授权；C：按功能动态申请；是否单独披露 AI 数据传输 |
-| D-12 | PaddleOCR 是否达到 1.0 灰度门槛？云 OCR 备选只剩哪些？ | 门槛为 20 并发、≥95% 准确率、≤5 秒/页、≤$400/月；备选去掉 AWS | OCR 服务、M4 评估记录、成本开关 | M4 出口前 | A：达标，PaddleOCR 单路；B：不达标，GCP/Azure/阿里云择一；C：PaddleOCR + 云 OCR 混合；D：不进入 1.0 |
+| D-12 | PaddleOCR 是否达到 1.0 灰度门槛？云 OCR 备选只剩哪些？ | 门槛（待确认）：20 并发、≥95% 准确率、≤5 秒/页、≤$400/月；备选已去掉 AWS。`OCR_BACKEND_URL = null`、`SCANNED_PDF_OCR_ENABLED = false`；本机初测未达标且样本有缺陷，见 docs/OCR-EVAL.md | `src/core/ocr/`、`src/config/flags.ts`、OCR 服务 | M4 出口前（需复测） | A：达标，PaddleOCR 单路；B：不达标，GCP/Azure/阿里云择一；C：PaddleOCR + 云 OCR 混合；D：不进入 1.0 |
 | D-13 | ~~侧边栏采用原生 `chrome.sidePanel` 还是注入 iframe + `body` 边距？~~ **已定（2026-10-21，用户决定）：1.0 采用 Chrome 原生 `chrome.sidePanel`** | 已落地：原生 `sidePanel` | `src/sidepanel/`、`manifest.json` 的 `side_panel` | 已决定 | 选定 A。注入方案 B 不在 1.0 实现；已接受限制：扩展不能用代码控制宽度、`open()` 需用户手势 |
 | D-14 | ~~Anki 导出用 .txt 还是 .apkg？~~ **已定（2026-10-21，用户决定）：1.0 保持 .txt（Anki 文本导入格式）** | 已落地：.txt | `src/core/wordbook/anki.ts` | 已决定 | 选定 A；.apkg 以后再议 |
 

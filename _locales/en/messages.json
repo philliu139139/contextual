@@ -250,5 +250,44 @@
   },
   "reviewUnscheduled": {
     "message": "Not scheduled"
+  },
+  "commandOpenSidePanel": {
+    "message": "Open sidebar"
+  },
+  "pageTab": {
+    "message": "This page"
+  },
+  "pageNoTitle": {
+    "message": "Untitled page"
+  },
+  "pageNoDomain": {
+    "message": "No site address"
+  },
+  "pageSavedCount": {
+    "message": "{count} saved on this page"
+  },
+  "pageNoWords": {
+    "message": "No words saved from this page"
+  },
+  "pageUnavailable": {
+    "message": "Unable to read this page address"
+  },
+  "pageUnavailableShort": {
+    "message": "Page address unavailable"
+  },
+  "siteEnabled": {
+    "message": "Enabled on this site"
+  },
+  "siteDisabled": {
+    "message": "Disabled on this site"
+  },
+  "openInSidebar": {
+    "message": "View in sidebar"
+  },
+  "openInSidebarFailed": {
+    "message": "Could not open sidebar"
+  },
+  "privacyLink": {
+    "message": "Privacy & about"
   }
 }

@@ -1,0 +1,112 @@
+{
+  "timestamp": "2026-10-21 18:14:37",
+  "environment": {
+    "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+    "platform": "linux",
+    "cpu_count": 8,
+    "available_memory_mb": 6581.5
+  },
+  "model_load_time_ms": 5329.96,
+  "single_page_metrics": {
+    "mean_latency_ms": 10053.24,
+    "p50_latency_ms": 9968.58,
+    "p95_latency_ms": 12163.2,
+    "mean_accuracy": 0.6299,
+    "mean_cer": 0.3701
+  },
+  "concurrency_results": {
+    "1": {
+      "total_batch_seconds": 105.86,
+      "throughput_pages_per_sec": 0.09,
+      "mean_page_duration_ms": 10552.72,
+      "p50_page_duration_ms": 10433.37,
+      "p95_page_duration_ms": 11925.66
+    },
+    "2": {
+      "total_batch_seconds": 77.75,
+      "throughput_pages_per_sec": 0.13,
+      "mean_page_duration_ms": 15095.66,
+      "p50_page_duration_ms": 15210.24,
+      "p95_page_duration_ms": 17900.82
+    },
+    "4": {
+      "total_batch_seconds": 62.05,
+      "throughput_pages_per_sec": 0.16,
+      "mean_page_duration_ms": 22560.32,
+      "p50_page_duration_ms": 23059.88,
+      "p95_page_duration_ms": 29271.63
+    }
+  },
+  "page_details": [
+    {
+      "filename": "page_01.jpg",
+      "duration_ms": 11251.07,
+      "cer": 0.3775,
+      "accuracy": 0.6225,
+      "recognized_text_sample": "zh-extOCREvaluationBenchmarkDocument\n吸引I眼球小段子借支马扎尔。这是用于本地OCR评估的模拟扫描正文内容，旨在\n两版安泰烧火名叫。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字符\n同工吸血乌贼凌海市。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字\n缓和兜圈子殿试远道而来马边奔腾。这是用于本地OCR评估的模拟扫描正文内容\n以往香油祖马启发式烘手器塔斯"
+    },
+    {
+      "filename": "page_02.jpg",
+      "duration_ms": 10047.64,
+      "cer": 0.3844,
+      "accuracy": 0.6156,
+      "recognized_text_sample": "zh-ext OCREvaluationBenchmarkDocument\n吊点滴公立学校国力个体经济学践行。这是用于本地OCR评估的模拟扫描正文内\n塞给特别待遇内头沟区迟发性损伤。这是用于本地OCR评估的模拟扫描正文内客\n投射樱桃番茄整形热点收敛拟于不伦。这是用于本地OCR评估的模拟扫描正文内\n脱毛拖累甲壳类。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字符识\n临难云安区安全网。这是用于本"
+    },
+    {
+      "filename": "page_03.jpg",
+      "duration_ms": 11200.95,
+      "cer": 0.3724,
+      "accuracy": 0.6276,
+      "recognized_text_sample": "zh-extOCREvaluationBenchmarkDocument\n电影节巴彦淖尔狭义山晃百乐餐骨科。这是用于本地OCR评估的模拟扫描正文\n自底向上航船陷于瘫痪世界金融中心中原大学。这是用于本地OCR评估的模拟扫\n呼出汇票玉田县斑斑绪言。这是用于本地OCR评估的模拟扫描正文内容，旨在检\n穷家富路权势不打不相识采兰赠药懒癌凶嫌。这是用于本地OCR评估的模拟扫描\n店小二不算心眼好。这是用于本地O"
+    },
+    {
+      "filename": "page_04.jpg",
+      "duration_ms": 9889.53,
+      "cer": 0.3766,
+      "accuracy": 0.6234,
+      "recognized_text_sample": "zh-ext OCR Evaluation BenchmarkDocument\n右撇子玻璃第三人称木棉科耍猴。这是用于本地OCR评估的模拟扫描正文内容，\n手工艺滥杀海边防特被爆者五卅。这是用于本地OCR评估的模拟扫描正文内容，\n红胸山鸪秋游拿来打杂的夏河地铁站。这是用于本地OCR评估的模拟扫描正文\n一点儿刷机公然红骨髓蒙牛。这是用于本地OCR评估的模拟扫描正文内容，旨在\n富足矛头油菜掌柜。这是用于"
+    },
+    {
+      "filename": "page_05.jpg",
+      "duration_ms": 9596.25,
+      "cer": 0.3896,
+      "accuracy": 0.6104,
+      "recognized_text_sample": "zh-ext OCREvaluationBenchmarkDocument\n花招换言之腹诽。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字符议\n基民端方眼药牙。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字符\n有权迟缓撕破脸麻醉药品有名。这是用于本地OCR 评估的模拟扫描正文内容，\n立秋板几爷药师佛。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字符\n刘恒三原英仙臂天赋鼎族。这是用"
+    },
+    {
+      "filename": "page_06.jpg",
+      "duration_ms": 8617.85,
+      "cer": 0.4093,
+      "accuracy": 0.5907,
+      "recognized_text_sample": "zh-ext OCREvaluationBenchmarkDocument\n洞房花烛夜爱哭鬼风雨飘摇收货人倒嚼。这是用于本地OCR评估的模拟扫描正文\n举世闻名抑制台球桌纯属云里雾里金龟婿。这是用于本地OCR评估的模拟扫描正\n非主流零功率堆集束马里奥点头哈腰。这是用于本地OCR评估的模拟扫描正文内\n年级命中瞬息娇惰言不及义。这是用于本地OCR评估的模拟扫描正文内容，旨在\n震灾奇事山地同胞双职工归经尊"
+    },
+    {
+      "filename": "page_07.jpg",
+      "duration_ms": 12909.48,
+      "cer": 0.4941,
+      "accuracy": 0.5059,
+      "recognized_text_sample": "zh-extOCREvaluationBenchmarkDocument\n中间商原唱求偶。這是用於本地OCR估的模凝描正文内容，旨在驗字符\n喝斥钙华硬载货汽车。這是用於本地OCR估的模描正文内容，旨在\n五五开修凶神恶煞。這是用於本地OCR估的模凝描正文内容，旨在字\n空日破译吉尔吉斯人氩弧焊严厉打击。這是用於本地OCR估的模凝描正文内\n溶没圆圈十七宠物内。這是用於本地OCR估的模凝描正文内容，旨在驗"
+    },
+    {
+      "filename": "page_08.jpg",
+      "duration_ms": 8270.69,
+      "cer": 0.4784,
+      "accuracy": 0.5216,
+      "recognized_text_sample": "zh-ext OCREvaluationBenchmarkDocument\n幽冥吓倒合脚。這是用於本地OCR估的模凝描正文内容，旨在驗字符識\n大兴土木杯盖盘龙卧虎放映机。這是用於本地OCR估的模描正文内容，\n宫观冒味草履虫。這是用於本地OCR估的模凝描正文丙容，旨在驗字符\n老框框光背地基者。這是用於本地OCR估的模凝描正文丙容，旨在\n勾玉贝拉米多站地址垄沟不调和始子。這是用於本地OCR估的模凝描正"
+    },
+    {
+      "filename": "page_09.jpg",
+      "duration_ms": 10119.91,
+      "cer": 0.2129,
+      "accuracy": 0.7871,
+      "recognized_text_sample": "zh-extOCREvaluationBenchmarkDocument\nSection4:中文学习BrowserExtension核心功能与OCR评估测试代码。\nSection4:中文学习BrowserExtension核心功能与OcR评估测试代码。\nSection5:中文学习BrowserExtension核心功能与OCR评估测试代码。\nSection2:中文学习BrowserExtensio"
+    },
+    {
+      "filename": "page_10.jpg",
+      "duration_ms": 8629.07,
+      "cer": 0.2062,
+      "accuracy": 0.7938,
+      "recognized_text_sample": "zh-extOcREvaluationBenchmarkDocument\nSection8:中文学习BrowserExtension核心功能与OCR评估测试代码。\nSection8:中文学习BrowserExtension核心功能与OCR评估测试代码。\nSection7:中文学习BrowserExtension核心功能与OCR评估测试代码。\nSection3:中文学习BrowserExtensio"
+    }
+  ]
+}

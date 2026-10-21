@@ -10,7 +10,9 @@
     "activeTab",
     "alarms"
   ],
-  "optional_permissions": ["notifications"],
+  "optional_permissions": [
+    "notifications"
+  ],
   "action": {
     "default_popup": "popup/popup.html",
     "default_icon": {
@@ -32,9 +34,22 @@
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "commands": {
+    "open-side-panel": {
+      "suggested_key": {
+        "default": "Alt+Shift+Z",
+        "mac": "Alt+Shift+Z"
+      },
+      "description": "__MSG_commandOpenSidePanel__"
+    }
+  }
 }

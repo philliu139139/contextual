@@ -90,6 +90,16 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type !== 'GET_PAGE_INFO') return false;
+  sendResponse({
+    ok: true,
+    url: window.location.href,
+    title: document.title
+  });
+  return false;
+});
+
 document.addEventListener('mouseover', (e) => {
   if (!isCurrentSiteActive() || settingsCache.triggerMode !== 'hover') return;
   const target = e.target as HTMLElement;
@@ -229,6 +239,7 @@ function renderLookup(display: LookupDisplay): void {
   const displayWord = settingsCache.displayMode === 'traditional' ? primary.t : primary.s;
   const defs = primary.d.slice(0, 3).join('; ');
   const addLabel = t('wordbookAdd', lang);
+  const sidebarLabel = t('openInSidebar', lang);
   const ttsUnavailable = ttsAvailable === false;
 
   popupEl.innerHTML = `
@@ -236,6 +247,7 @@ function renderLookup(display: LookupDisplay): void {
       <span style="font-size: 18px; font-weight: bold; color: #3F6257;">${escapeHtml(displayWord)}</span>
       <div>
         <button id="wordbookBtn" style="background: transparent; color: #3F6257; border: 1px solid #3F6257; padding: 2px 7px; border-radius: 4px; cursor: pointer; font-size: 12px;" aria-label="${escapeHtml(addLabel)}">☆ ${escapeHtml(addLabel)}</button>
+        <button id="sidebarBtn" style="background: transparent; color: #3F6257; border: 1px solid #3F6257; padding: 2px 7px; border-radius: 4px; cursor: pointer; font-size: 12px;" aria-label="${escapeHtml(sidebarLabel)}">${escapeHtml(sidebarLabel)}</button>
         <button id="ttsBtn" style="background: #3F6257; color: white; border: none; padding: 2px 6px; border-radius: 4px; cursor: pointer; font-size: 12px;" aria-label="${escapeHtml(t('ttsSpeak', lang))}" ${ttsUnavailable ? 'disabled' : ''}>🔊</button>
         <button id="closeBtn" style="background: transparent; border: none; cursor: pointer; font-size: 14px; margin-left: 4px;" aria-label="${escapeHtml(t('close', lang))}">✕</button>
       </div>
@@ -262,11 +274,29 @@ function renderLookup(display: LookupDisplay): void {
     void refreshCollectedState(primary, wordbookButton, lang, token);
   }
 
+  popupEl.querySelector('#sidebarBtn')?.addEventListener('click', () => {
+    void openInSidebar(displayWord, lang);
+  });
+
   const left = Math.min(window.innerWidth - 360, Math.max(10, display.clientX + 10));
   const top = Math.min(window.innerHeight - 200, Math.max(10, display.clientY + 15));
   popupEl.style.left = `${left}px`;
   popupEl.style.top = `${top}px`;
   popupEl.style.display = 'block';
+}
+
+async function openInSidebar(word: string, lang: UserSettings['uiLang']): Promise<void> {
+  const button = popupEl.querySelector<HTMLButtonElement>('#sidebarBtn');
+  if (button) button.disabled = true;
+  try {
+    await sendRuntimeMessage({ type: 'FOCUS_WORD', word });
+    await sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' });
+  } catch {
+    if (button) {
+      button.disabled = false;
+      button.textContent = t('openInSidebarFailed', lang);
+    }
+  }
 }
 
 async function addToWordbook(

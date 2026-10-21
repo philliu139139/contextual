@@ -250,5 +250,44 @@
   },
   "reviewUnscheduled": {
     "message": "Nicht geplant"
+  },
+  "commandOpenSidePanel": {
+    "message": "Seitenleiste öffnen"
+  },
+  "pageTab": {
+    "message": "Diese Seite"
+  },
+  "pageNoTitle": {
+    "message": "Seite ohne Titel"
+  },
+  "pageNoDomain": {
+    "message": "Keine Website-Adresse"
+  },
+  "pageSavedCount": {
+    "message": "{count} auf dieser Seite gespeichert"
+  },
+  "pageNoWords": {
+    "message": "Keine Wörter von dieser Seite gespeichert"
+  },
+  "pageUnavailable": {
+    "message": "Die Adresse dieser Seite kann nicht gelesen werden"
+  },
+  "pageUnavailableShort": {
+    "message": "Seitenadresse nicht verfügbar"
+  },
+  "siteEnabled": {
+    "message": "Auf dieser Website aktiviert"
+  },
+  "siteDisabled": {
+    "message": "Auf dieser Website deaktiviert"
+  },
+  "openInSidebar": {
+    "message": "In Seitenleiste anzeigen"
+  },
+  "openInSidebarFailed": {
+    "message": "Seitenleiste konnte nicht geöffnet werden"
+  },
+  "privacyLink": {
+    "message": "Datenschutz und Über"
   }
 }

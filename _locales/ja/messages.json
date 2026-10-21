@@ -250,5 +250,44 @@
   },
   "reviewUnscheduled": {
     "message": "未設定"
+  },
+  "commandOpenSidePanel": {
+    "message": "サイドバーを開く"
+  },
+  "pageTab": {
+    "message": "このページ"
+  },
+  "pageNoTitle": {
+    "message": "タイトルなしのページ"
+  },
+  "pageNoDomain": {
+    "message": "サイトアドレスなし"
+  },
+  "pageSavedCount": {
+    "message": "このページの保存語数: {count}"
+  },
+  "pageNoWords": {
+    "message": "このページから保存した単語はありません"
+  },
+  "pageUnavailable": {
+    "message": "このページのアドレスを読み取れません"
+  },
+  "pageUnavailableShort": {
+    "message": "ページアドレスを取得できません"
+  },
+  "siteEnabled": {
+    "message": "このサイトで有効"
+  },
+  "siteDisabled": {
+    "message": "このサイトで無効"
+  },
+  "openInSidebar": {
+    "message": "サイドバーで表示"
+  },
+  "openInSidebarFailed": {
+    "message": "サイドバーを開けませんでした"
+  },
+  "privacyLink": {
+    "message": "プライバシーと概要"
   }
 }

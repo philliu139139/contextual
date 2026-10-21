@@ -250,5 +250,44 @@
   },
   "reviewUnscheduled": {
     "message": "Chưa lên lịch"
+  },
+  "commandOpenSidePanel": {
+    "message": "Mở thanh bên"
+  },
+  "pageTab": {
+    "message": "Trang này"
+  },
+  "pageNoTitle": {
+    "message": "Trang không có tiêu đề"
+  },
+  "pageNoDomain": {
+    "message": "Không có địa chỉ trang"
+  },
+  "pageSavedCount": {
+    "message": "Đã lưu {count} từ trên trang này"
+  },
+  "pageNoWords": {
+    "message": "Chưa lưu từ nào từ trang này"
+  },
+  "pageUnavailable": {
+    "message": "Không thể đọc địa chỉ của trang này"
+  },
+  "pageUnavailableShort": {
+    "message": "Không có địa chỉ trang"
+  },
+  "siteEnabled": {
+    "message": "Đang bật trên trang này"
+  },
+  "siteDisabled": {
+    "message": "Đang tắt trên trang này"
+  },
+  "openInSidebar": {
+    "message": "Xem trong thanh bên"
+  },
+  "openInSidebarFailed": {
+    "message": "Không thể mở thanh bên"
+  },
+  "privacyLink": {
+    "message": "Quyền riêng tư và giới thiệu"
   }
 }

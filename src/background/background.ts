@@ -235,6 +235,31 @@ async function getDictionary(): Promise<Dictionary> {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'OPEN_SIDE_PANEL') {
+    const tabId = sender.tab?.id;
+    if (tabId === undefined) {
+      sendResponse({ ok: false, error: 'No sender tab' });
+      return false;
+    }
+    chrome.sidePanel
+      .open({ tabId })
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => {
+        sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      });
+    return true;
+  }
+
+  if (message?.type === 'FOCUS_WORD') {
+    chrome.storage.session
+      .set({ sidepanelFocusWord: message.word })
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => {
+        sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      });
+    return true;
+  }
+
   if (message?.type === 'WORDBOOK_CHANGED') {
     broadcastWordbookChanged();
     void refreshReviewState(false);
@@ -313,6 +338,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
     return true;
   }
+});
+
+// Guarded: chrome.commands is undefined if the manifest has no "commands" key; an unguarded call would kill the SW.
+chrome.commands?.onCommand.addListener((command, tab) => {
+  if (command !== 'open-side-panel') return;
+  const windowId = tab?.windowId;
+  if (windowId === undefined) {
+    chrome.windows.getLastFocused({ windowTypes: ['normal'] }, (window) => {
+      void chrome.runtime.lastError;
+      if (window?.id !== undefined) {
+        chrome.sidePanel.open({ windowId: window.id }).catch(() => {
+          // The shortcut can fail if Chrome does not grant the user gesture.
+        });
+      }
+    });
+    return;
+  }
+  chrome.sidePanel.open({ windowId }).catch(() => {
+    // Shortcut opening is best-effort and must not break the service worker.
+  });
 });
 
 void initializeReviewState();

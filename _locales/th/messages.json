@@ -250,5 +250,44 @@
   },
   "reviewUnscheduled": {
     "message": "ยังไม่กำหนด"
+  },
+  "commandOpenSidePanel": {
+    "message": "เปิดแถบด้านข้าง"
+  },
+  "pageTab": {
+    "message": "หน้านี้"
+  },
+  "pageNoTitle": {
+    "message": "หน้าไม่มีชื่อ"
+  },
+  "pageNoDomain": {
+    "message": "ไม่มีที่อยู่เว็บไซต์"
+  },
+  "pageSavedCount": {
+    "message": "บันทึกแล้ว {count} คำในหน้านี้"
+  },
+  "pageNoWords": {
+    "message": "ยังไม่มีคำที่บันทึกจากหน้านี้"
+  },
+  "pageUnavailable": {
+    "message": "ไม่สามารถอ่านที่อยู่ของหน้านี้ได้"
+  },
+  "pageUnavailableShort": {
+    "message": "ไม่มีที่อยู่หน้า"
+  },
+  "siteEnabled": {
+    "message": "เปิดใช้งานบนเว็บไซต์นี้"
+  },
+  "siteDisabled": {
+    "message": "ปิดใช้งานบนเว็บไซต์นี้"
+  },
+  "openInSidebar": {
+    "message": "ดูในแถบด้านข้าง"
+  },
+  "openInSidebarFailed": {
+    "message": "ไม่สามารถเปิดแถบด้านข้างได้"
+  },
+  "privacyLink": {
+    "message": "ความเป็นส่วนตัวและเกี่ยวกับ"
   }
 }
