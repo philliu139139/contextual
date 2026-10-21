@@ -14,7 +14,7 @@ const OUT_GZ = path.join(OUT_DIR, "cedict.json.gz");
 function main() {
   const checkOnly = process.argv.includes("--check-only");
   if (checkOnly) {
-    if (fs.existsSync(OUT_JSON) || fs.existsSync(OUT_GZ)) {
+    if (fs.existsSync(OUT_JSON)) {
       console.log("Dictionary artifacts exist.");
       process.exit(0);
     } else {
@@ -60,8 +60,8 @@ function main() {
 
   const jsonStr = JSON.stringify(entries);
   fs.writeFileSync(OUT_JSON, jsonStr, "utf-8");
-  const gzipped = zlib.gzipSync(jsonStr);
-  fs.writeFileSync(OUT_GZ, gzipped);
+  // No .gz copy is shipped: extension packages are already zip-compressed.
+  if (fs.existsSync(OUT_GZ)) fs.rmSync(OUT_GZ);
 
   console.log("Successfully built dictionary:", entries.length, "entries.");
 }

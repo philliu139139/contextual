@@ -25,3 +25,6 @@ Chinese learning browser extension (Manifest V3).
 
 ## Renaming Guide
 To rename `zh-ext`, update `PRODUCT_CODENAME` in `src/config/flags.ts`, manifest `__MSG_extName__`, and package name.
+
+## E2E Testing
+- Run end-to-end smoke tests: `npm run e2e` (requires `npm run build` first).
