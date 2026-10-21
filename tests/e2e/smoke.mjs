@@ -7,6 +7,13 @@ import path from 'node:path';
 const chromePath = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const distDir = path.resolve('dist');
 const fixturePath = path.resolve('tests/e2e/fixture.html');
+const STEP_TIMEOUT_MS = 20000;
+const GLOBAL_TIMEOUT_MS = 150000;
+
+const globalTimeout = setTimeout(() => {
+  console.error(`FAIL: e2e script exceeded ${GLOBAL_TIMEOUT_MS / 1000} seconds`);
+  process.exit(1);
+}, GLOBAL_TIMEOUT_MS);
 
 if (!fs.existsSync(path.join(distDir, 'manifest.json'))) {
   console.error('FAIL: dist/manifest.json not found. Please run "npm run build" first.');
@@ -97,6 +104,22 @@ async function hoverUntilPopupContains(page, predicate, _timeoutMs) {
   await new Promise((resolve) => setTimeout(resolve, 800));
   const text = await getPopupText(page);
   return predicate(text) ? text : null;
+}
+
+async function withStepTimeout(step, fn) {
+  let timer;
+  try {
+    return await Promise.race([
+      fn(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`STEP ${step} exceeded ${STEP_TIMEOUT_MS / 1000} seconds`));
+        }, STEP_TIMEOUT_MS);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 try {
@@ -286,6 +309,221 @@ try {
     fail(6, 'exported CSV does not contain 学习', (csvContent ?? '').slice(0, 300));
   }
 
+  await withStepTimeout(7, async () => {
+  console.log('\nSTEP 7: Add 天气 to wordbook, set nextReviewAt in past, refresh badge, assert badge count');
+  const optionsForPinyin = await browser.newPage();
+  await optionsForPinyin.goto(`chrome-extension://${extensionId}/options/options.html`, { waitUntil: 'networkidle0' });
+  await optionsForPinyin.evaluate(async () => { await chrome.storage.sync.set({ phoneticType: 'pinyin' }); });
+  await optionsForPinyin.close();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+
+  await page.bringToFront();
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('#zh-ext-host', { timeout: 10000 });
+
+  const getTianQiBox = async (p) => {
+    return p.evaluate(() => {
+      const textNode = document.getElementById('t')?.firstChild;
+      if (!textNode) throw new Error('Fixture text node not found');
+      const range = document.createRange();
+      range.setStart(textNode, 10);
+      range.setEnd(textNode, 11);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+  };
+
+  const tqBox = await getTianQiBox(page);
+  await page.mouse.move(600, 600);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await page.mouse.move(tqBox.x, tqBox.y);
+
+  if (!(await waitForPopup(page, 5000))) {
+    fail(7, 'popup did not appear for 天气', await getPopupText(page));
+  } else {
+    const clickedAdd = await page.evaluate(() => {
+      const host = document.querySelector('#zh-ext-host');
+      const popup = host?.shadowRoot?.querySelector('#zh-ext-popup');
+      const btn = popup?.querySelector('#wordbookBtn');
+      if (btn) { btn.click(); return true; }
+      return false;
+    });
+    if (!clickedAdd) {
+      fail(7, 'wordbookBtn not found in popup for 天气');
+    } else {
+      let savedText = null;
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        savedText = await page.evaluate(() => {
+          const host = document.querySelector('#zh-ext-host');
+          const popup = host?.shadowRoot?.querySelector('#zh-ext-popup');
+          const btn = popup?.querySelector('#wordbookBtn');
+          return btn?.textContent ?? '';
+        });
+        if (savedText && savedText.includes('★')) break;
+        savedText = null;
+      }
+      if (!savedText || !savedText.includes('★')) {
+        fail(7, 'wordbook button did not change to saved state for 天气', savedText ?? '(empty)');
+      } else {
+        const optionsForBadge = await browser.newPage();
+        await optionsForBadge.goto(`chrome-extension://${extensionId}/options/options.html`, { waitUntil: 'networkidle0' });
+
+        const badgeInfo = await optionsForBadge.evaluate(async () => {
+          const wordsData = await new Promise((resolve, reject) => {
+            const request = indexedDB.open('zh-ext');
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              const db = request.result;
+              const tx = db.transaction('words', 'readwrite');
+              const store = tx.objectStore('words');
+              const getAllReq = store.getAll();
+              getAllReq.onsuccess = () => {
+                const words = getAllReq.result;
+                for (const w of words) {
+                  if (w.simplified === '天气') {
+                    w.nextReviewAt = Date.now() - 1000;
+                    store.put(w);
+                  }
+                }
+                tx.oncomplete = () => resolve(words.map(w => ({
+                  simplified: w.simplified,
+                  nextReviewAt: w.nextReviewAt,
+                  deletedAt: w.deletedAt
+                })));
+              };
+              getAllReq.onerror = () => reject(getAllReq.error);
+            };
+          });
+
+          const now = Date.now();
+          const expectedDue = wordsData.filter((w) =>
+            (w.deletedAt === null || w.deletedAt === undefined) &&
+            !w.paused &&
+            typeof w.nextReviewAt === 'number' &&
+            w.nextReviewAt <= now
+          ).length;
+
+          await new Promise((resolve) => {
+            chrome.runtime.sendMessage({ type: 'REVIEW_REFRESH_BADGE' }, resolve);
+          });
+          const badgeText = await chrome.action.getBadgeText({});
+          return { badgeText, words: wordsData, expectedDue };
+        });
+        await optionsForBadge.close();
+
+        console.log(`Badge text after refresh: ${JSON.stringify(badgeInfo.badgeText)} (expected due: ${badgeInfo.expectedDue})`);
+        const badgeNum = parseInt(badgeInfo.badgeText || '0', 10);
+        if (badgeNum === badgeInfo.expectedDue && badgeNum >= 1) {
+          pass(7);
+        } else {
+          fail(7, `expected badge text to equal due count ${badgeInfo.expectedDue} and be >= 1, got ${JSON.stringify(badgeInfo.badgeText)}`, JSON.stringify(badgeInfo.words));
+        }
+      }
+    }
+  }
+  });
+
+  await withStepTimeout(8, async () => {
+  console.log('\nSTEP 8: Review 天气 and verify scheduling/badge');
+  const sidepanelReviewPage = await browser.newPage();
+  await sidepanelReviewPage.goto(`chrome-extension://${extensionId}/sidepanel/sidepanel.html`, { waitUntil: 'networkidle0' });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  await sidepanelReviewPage.click('#reviewTab');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  try {
+    await sidepanelReviewPage.waitForFunction(() => {
+      const el = document.getElementById('reviewDueCount');
+      const val = parseInt(el?.textContent ?? '0', 10);
+      return val >= 1;
+    }, { timeout: 10000 });
+  } catch {
+    const dueText = await sidepanelReviewPage.evaluate(() => document.getElementById('reviewDueCount')?.innerText);
+    fail(8, `reviewDueCount did not reach >= 1 (got ${dueText})`);
+  }
+
+  await sidepanelReviewPage.click('#reviewStart');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  const frontText = await sidepanelReviewPage.evaluate(() => document.getElementById('reviewFrontText')?.innerText ?? '');
+  if (!frontText.includes('天气')) {
+    fail(8, `expected review front text to include 天气, got ${JSON.stringify(frontText)}`);
+  }
+
+  await sidepanelReviewPage.click('#reviewShowAnswer');
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  const phoneticText = await sidepanelReviewPage.evaluate(() => document.getElementById('reviewPhonetic')?.innerText ?? '');
+  if (!/tiān|tian/i.test(phoneticText)) {
+    fail(8, `expected reviewPhonetic to contain tiān qì, got ${JSON.stringify(phoneticText)}`);
+  }
+
+  await sidepanelReviewPage.click('[data-grade="remembered"]');
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
+  try {
+    await sidepanelReviewPage.waitForFunction(() => {
+      const el = document.getElementById('reviewComplete');
+      return el && !el.hidden && window.getComputedStyle(el).display !== 'none';
+    }, { timeout: 10000 });
+  } catch {
+    fail(8, 'reviewComplete did not become visible after grading');
+  }
+
+  await sidepanelReviewPage.close();
+
+  const verifyPage = await browser.newPage();
+  await verifyPage.goto(`chrome-extension://${extensionId}/options/options.html`, { waitUntil: 'networkidle0' });
+
+  const reviewResult = await verifyPage.evaluate(async () => {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('zh-ext');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('words', 'readonly');
+        const store = tx.objectStore('words');
+        const getAllReq = store.getAll();
+        getAllReq.onsuccess = () => {
+          const words = getAllReq.result;
+          const word = words.find(w => w.simplified === '天气');
+          resolve({
+            found: !!word,
+            reviewStage: word?.reviewStage,
+            nextReviewAt: word?.nextReviewAt,
+            now: Date.now()
+          });
+        };
+        getAllReq.onerror = () => reject(getAllReq.error);
+      };
+    });
+  });
+
+  const badgeTextAfterReview = await verifyPage.evaluate(async () => {
+    return await chrome.action.getBadgeText({});
+  });
+  await verifyPage.close();
+
+  if (!reviewResult.found) {
+    fail(8, 'Word 天气 not found in IndexedDB after review');
+  } else if (reviewResult.reviewStage !== 1) {
+    fail(8, `expected reviewStage === 1, got ${reviewResult.reviewStage}`);
+  } else {
+    const expectedTime = reviewResult.now + 30 * 60 * 1000;
+    const diff = Math.abs((reviewResult.nextReviewAt ?? 0) - expectedTime);
+    const toleranceMs = 2 * 60 * 1000;
+    if (diff > toleranceMs) {
+      fail(8, `nextReviewAt ${reviewResult.nextReviewAt} is outside ±2 min of expected 30m (${expectedTime}, diff=${diff}ms)`);
+    } else if (badgeTextAfterReview !== '') {
+      fail(8, `expected badge text to be "", got ${JSON.stringify(badgeTextAfterReview)}`);
+    } else {
+      pass(8);
+    }
+  }
+  });
+
   console.log('\nSTEP 3 (last): Disabled site (127.0.0.1) -> no popup (now re-ordering after new steps)');
   const optionsPageForSites = await browser.newPage();
   await optionsPageForSites.goto(`chrome-extension://${extensionId}/options/options.html`, {
@@ -324,5 +562,7 @@ try {
   if (userDataDir) fs.rmSync(userDataDir, { recursive: true, force: true });
 }
 
+clearTimeout(globalTimeout);
 if (failed) process.exit(1);
 console.log('\nALL E2E SMOKE TESTS PASSED');
+process.exit(0);
