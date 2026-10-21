@@ -14,7 +14,10 @@
     .file-button { display: inline-block; }
     .help { color: #5C5852; font-size: 13px; }
     .status { color: #3F6257; font-size: 14px; }
+    .warning { color: #8A4B3F; font-size: 13px; }
     .errors { color: #8A4B3F; font-size: 13px; padding-left: 20px; }
+    .time-range { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .time-range label { margin-bottom: 0; }
     .attribution { font-size: 12px; color: #5C5852; margin-top: 24px; text-align: center; border-top: 1px solid #D5CFC5; padding-top: 12px; }
   </style>
 </head>
@@ -63,6 +66,34 @@
     <label>
       <input type="checkbox" id="toneColors"> <span data-i18n="useToneColors">Use Tone Colors</span>
     </label>
+  </div>
+
+  <div class="section" id="reviewRemindersSection">
+    <h3 data-i18n="reviewRemindersTitle">Review reminders</h3>
+    <label>
+      <input type="checkbox" id="reviewNotificationsEnabled">
+      <span data-i18n="reviewNotificationsLabel">Notify me when words are due</span>
+    </label>
+    <p class="help" data-i18n="reviewNotificationsHelp">Chrome may ask for notification permission when you enable this.</p>
+    <div class="time-range">
+      <label>
+        <span data-i18n="quietHoursStartLabel">Start</span>
+        <input type="time" id="quietHoursStart" value="22:00">
+      </label>
+      <label>
+        <span data-i18n="quietHoursEndLabel">End</span>
+        <input type="time" id="quietHoursEnd" value="08:00">
+      </label>
+    </div>
+    <p class="help" data-i18n="quietHoursHelp">Reminders are paused during these local hours. Ranges may cross midnight.</p>
+    <label>
+      <span data-i18n="reviewFrontModeLabel">Review card front</span>
+      <select id="reviewFrontMode">
+        <option value="word" data-i18n="reviewFrontWord">Word</option>
+        <option value="cloze" data-i18n="reviewFrontCloze">Example sentence (cloze)</option>
+      </select>
+    </label>
+    <p id="reviewPermissionStatus" class="warning" role="status" aria-live="polite"></p>
   </div>
 
   <div class="section">

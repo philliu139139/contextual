@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "Keine Importfehler"
+  },
+  "reviewRemindersTitle": {
+    "message": "Lernerinnerungen"
+  },
+  "reviewNotificationsLabel": {
+    "message": "Benachrichtigen, wenn Wörter fällig sind"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome kann beim Aktivieren nach der Berechtigung für Benachrichtigungen fragen."
+  },
+  "quietHoursLabel": {
+    "message": "Ruhezeiten"
+  },
+  "quietHoursStartLabel": {
+    "message": "Beginn"
+  },
+  "quietHoursEndLabel": {
+    "message": "Ende"
+  },
+  "quietHoursHelp": {
+    "message": "Erinnerungen pausieren während dieser lokalen Uhrzeiten. Der Zeitraum darf über Mitternacht gehen."
+  },
+  "reviewFrontModeLabel": {
+    "message": "Vorderseite der Lernkarte"
+  },
+  "reviewFrontWord": {
+    "message": "Wort"
+  },
+  "reviewFrontCloze": {
+    "message": "Beispielsatz (Lückentext)"
+  },
+  "notificationPermissionDenied": {
+    "message": "Die Benachrichtigungsberechtigung wurde nicht erteilt. Lernerinnerungen bleiben ausgeschaltet."
+  },
+  "reviewNotificationTitle": {
+    "message": "Lernerinnerung"
+  },
+  "reviewNotificationBody": {
+    "message": "{count} Wörter sind zur Wiederholung fällig."
   }
 }

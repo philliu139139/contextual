@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "Sin errores de importación"
+  },
+  "reviewRemindersTitle": {
+    "message": "Recordatorios de repaso"
+  },
+  "reviewNotificationsLabel": {
+    "message": "Notificarme cuando haya palabras pendientes"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome puede solicitar permiso para enviar notificaciones al activar esta opción."
+  },
+  "quietHoursLabel": {
+    "message": "Horas de silencio"
+  },
+  "quietHoursStartLabel": {
+    "message": "Inicio"
+  },
+  "quietHoursEndLabel": {
+    "message": "Fin"
+  },
+  "quietHoursHelp": {
+    "message": "Los recordatorios se pausan durante estas horas locales. El intervalo puede cruzar la medianoche."
+  },
+  "reviewFrontModeLabel": {
+    "message": "Cara frontal de la tarjeta"
+  },
+  "reviewFrontWord": {
+    "message": "Palabra"
+  },
+  "reviewFrontCloze": {
+    "message": "Frase de ejemplo (con hueco)"
+  },
+  "notificationPermissionDenied": {
+    "message": "No se concedió permiso para enviar notificaciones. Los recordatorios de repaso siguen desactivados."
+  },
+  "reviewNotificationTitle": {
+    "message": "Recordatorio de repaso"
+  },
+  "reviewNotificationBody": {
+    "message": "Tienes {count} palabras pendientes de repaso."
   }
 }

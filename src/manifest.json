@@ -7,8 +7,10 @@
   "permissions": [
     "storage",
     "sidePanel",
-    "activeTab"
+    "activeTab",
+    "alarms"
   ],
+  "optional_permissions": ["notifications"],
   "action": {
     "default_popup": "popup/popup.html",
     "default_icon": {

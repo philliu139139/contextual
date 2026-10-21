@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "No import errors"
+  },
+  "reviewRemindersTitle": {
+    "message": "Review reminders"
+  },
+  "reviewNotificationsLabel": {
+    "message": "Notify me when words are due"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome may ask for notification permission when you enable this."
+  },
+  "quietHoursLabel": {
+    "message": "Quiet hours"
+  },
+  "quietHoursStartLabel": {
+    "message": "Start"
+  },
+  "quietHoursEndLabel": {
+    "message": "End"
+  },
+  "quietHoursHelp": {
+    "message": "Reminders are paused during these local hours. Ranges may cross midnight."
+  },
+  "reviewFrontModeLabel": {
+    "message": "Review card front"
+  },
+  "reviewFrontWord": {
+    "message": "Word"
+  },
+  "reviewFrontCloze": {
+    "message": "Example sentence (cloze)"
+  },
+  "notificationPermissionDenied": {
+    "message": "Notification permission was not granted. Review reminders stay off."
+  },
+  "reviewNotificationTitle": {
+    "message": "Review reminder"
+  },
+  "reviewNotificationBody": {
+    "message": "You have {count} words due for review."
   }
 }

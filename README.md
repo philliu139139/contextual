@@ -21,6 +21,8 @@ Chinese learning browser extension (Manifest V3).
 - `storage`: saves user settings and vocabulary book.
 - `sidePanel`: powers the study sidebar.
 - `activeTab`: inspects the current active tab when activated.
+- `alarms`: runs the periodic review check and schedules the next review reminder.
+- `notifications` (optional): requested at runtime only when you enable review reminders.
 - `<all_urls>` (content scripts): enables hover/click word lookup on web pages (skipped on restricted or sensitive pages).
 
 ## Renaming Guide

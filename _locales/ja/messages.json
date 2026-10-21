@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "読み込みエラーはありません"
+  },
+  "reviewRemindersTitle": {
+    "message": "復習リマインダー"
+  },
+  "reviewNotificationsLabel": {
+    "message": "復習時期になったら通知する"
+  },
+  "reviewNotificationsHelp": {
+    "message": "有効にするとChromeが通知の許可を求める場合があります。"
+  },
+  "quietHoursLabel": {
+    "message": "通知しない時間帯"
+  },
+  "quietHoursStartLabel": {
+    "message": "開始"
+  },
+  "quietHoursEndLabel": {
+    "message": "終了"
+  },
+  "quietHoursHelp": {
+    "message": "この地域時刻の間は通知を停止します。日付をまたぐ時間帯も指定できます。"
+  },
+  "reviewFrontModeLabel": {
+    "message": "復習カードの表面"
+  },
+  "reviewFrontWord": {
+    "message": "単語"
+  },
+  "reviewFrontCloze": {
+    "message": "例文（穴埋め）"
+  },
+  "notificationPermissionDenied": {
+    "message": "通知が許可されませんでした。復習リマインダーはオフのままです。"
+  },
+  "reviewNotificationTitle": {
+    "message": "復習リマインダー"
+  },
+  "reviewNotificationBody": {
+    "message": "復習する単語が{count}件あります。"
   }
 }

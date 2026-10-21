@@ -11,6 +11,10 @@ export interface UserSettings {
   toneColors: boolean;
   uiLang: UiLanguage;
   disabledSites: string[];
+  reviewNotificationsEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  reviewFrontMode: 'word' | 'cloze';
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -21,7 +25,11 @@ export const DEFAULT_SETTINGS: UserSettings = {
   phoneticType: 'pinyin',
   toneColors: true,
   uiLang: 'en',
-  disabledSites: []
+  disabledSites: [],
+  reviewNotificationsEnabled: false,
+  quietHoursStart: '22:00',
+  quietHoursEnd: '08:00',
+  reviewFrontMode: 'word'
 };
 
 function mergeWithDefaults(items: Partial<UserSettings> = {}): UserSettings {
@@ -100,4 +108,23 @@ export function hostnameMatchesSite(hostname: string, site: string): boolean {
 export function isSiteEnabled(settings: UserSettings, hostname: string): boolean {
   if (!settings.enabled) return false;
   return !settings.disabledSites.some((site) => hostnameMatchesSite(hostname, site));
+}
+
+function parseTimeOfDay(value: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function isInQuietHours(now: Date, start: string, end: string): boolean {
+  const startMinutes = parseTimeOfDay(start);
+  const endMinutes = parseTimeOfDay(end);
+  if (startMinutes === null || endMinutes === null) return false;
+
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  if (startMinutes === endMinutes) return true;
+  if (startMinutes < endMinutes) {
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes;
+  }
+  return currentMinutes >= startMinutes || currentMinutes < endMinutes;
 }

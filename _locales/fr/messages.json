@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "Aucune erreur d’importation"
+  },
+  "reviewRemindersTitle": {
+    "message": "Rappels de révision"
+  },
+  "reviewNotificationsLabel": {
+    "message": "Me notifier lorsque des mots sont à réviser"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome peut demander l’autorisation d’envoyer des notifications lorsque vous activez cette option."
+  },
+  "quietHoursLabel": {
+    "message": "Heures calmes"
+  },
+  "quietHoursStartLabel": {
+    "message": "Début"
+  },
+  "quietHoursEndLabel": {
+    "message": "Fin"
+  },
+  "quietHoursHelp": {
+    "message": "Les rappels sont suspendus pendant ces heures locales. La plage peut chevaucher minuit."
+  },
+  "reviewFrontModeLabel": {
+    "message": "Face avant de la carte"
+  },
+  "reviewFrontWord": {
+    "message": "Mot"
+  },
+  "reviewFrontCloze": {
+    "message": "Phrase d’exemple (texte à trous)"
+  },
+  "notificationPermissionDenied": {
+    "message": "L’autorisation de notification n’a pas été accordée. Les rappels de révision restent désactivés."
+  },
+  "reviewNotificationTitle": {
+    "message": "Rappel de révision"
+  },
+  "reviewNotificationBody": {
+    "message": "Vous avez {count} mots à réviser."
   }
 }

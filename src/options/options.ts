@@ -83,6 +83,24 @@ function renderText() {
   document.title = t('settingsTitle', lang);
 }
 
+function requestNotificationPermission(): Promise<boolean> {
+  return new Promise((resolve) => {
+    chrome.permissions.request({ permissions: ['notifications'] }, (granted) => {
+      void chrome.runtime.lastError;
+      resolve(Boolean(granted));
+    });
+  });
+}
+
+function removeNotificationPermission(): Promise<boolean> {
+  return new Promise((resolve) => {
+    chrome.permissions.remove({ permissions: ['notifications'] }, (removed) => {
+      void chrome.runtime.lastError;
+      resolve(Boolean(removed));
+    });
+  });
+}
+
 function renderDisabledSites(sites: string[], removeLabel: string) {
   const disabledSitesList = document.getElementById('disabledSitesList') as HTMLElement;
   disabledSitesList.innerHTML = '';
@@ -114,6 +132,15 @@ async function init() {
   const displayMode = document.getElementById('displayMode') as HTMLSelectElement;
   const phoneticType = document.getElementById('phoneticType') as HTMLSelectElement;
   const toneColors = document.getElementById('toneColors') as HTMLInputElement;
+  const reviewNotificationsEnabled = document.getElementById(
+    'reviewNotificationsEnabled'
+  ) as HTMLInputElement;
+  const quietHoursStart = document.getElementById('quietHoursStart') as HTMLInputElement;
+  const quietHoursEnd = document.getElementById('quietHoursEnd') as HTMLInputElement;
+  const reviewFrontMode = document.getElementById('reviewFrontMode') as HTMLSelectElement;
+  const reviewPermissionStatus = document.getElementById(
+    'reviewPermissionStatus'
+  ) as HTMLElement;
   const disabledSitesList = document.getElementById('disabledSitesList') as HTMLElement;
   const newDisabledSite = document.getElementById('newDisabledSite') as HTMLInputElement;
   const addSiteBtn = document.getElementById('addSite');
@@ -129,6 +156,10 @@ async function init() {
   displayMode.value = settings.displayMode;
   phoneticType.value = settings.phoneticType;
   toneColors.checked = settings.toneColors;
+  reviewNotificationsEnabled.checked = settings.reviewNotificationsEnabled;
+  quietHoursStart.value = settings.quietHoursStart;
+  quietHoursEnd.value = settings.quietHoursEnd;
+  reviewFrontMode.value = settings.reviewFrontMode;
 
   renderText();
   renderDisabledSites(settings.disabledSites, t('removeSite', resolveUiLanguage(settings.uiLang)));
@@ -166,6 +197,54 @@ async function init() {
   displayMode.addEventListener('change', update);
   phoneticType.addEventListener('change', update);
   toneColors.addEventListener('change', update);
+  reviewNotificationsEnabled.addEventListener('change', () => {
+    // Permission requests must happen directly in the user gesture callback.
+    if (reviewNotificationsEnabled.checked) {
+      chrome.permissions.request({ permissions: ['notifications'] }, (granted) => {
+        void chrome.runtime.lastError;
+        if (!granted) {
+          reviewNotificationsEnabled.checked = false;
+          settings = { ...settings, reviewNotificationsEnabled: false };
+          void saveSettings({ reviewNotificationsEnabled: false });
+          reviewPermissionStatus.textContent = t(
+            'notificationPermissionDenied',
+            resolveUiLanguage(settings.uiLang)
+          );
+          return;
+        }
+        reviewPermissionStatus.textContent = '';
+        settings = { ...settings, reviewNotificationsEnabled: true };
+        void saveSettings({ reviewNotificationsEnabled: true });
+      });
+      return;
+    }
+
+    reviewPermissionStatus.textContent = '';
+    settings = { ...settings, reviewNotificationsEnabled: false };
+    void saveSettings({ reviewNotificationsEnabled: false }).then(() => {
+      chrome.permissions.remove({ permissions: ['notifications'] }, () => {
+        void chrome.runtime.lastError;
+      });
+    });
+  });
+  const updateReminderSettings = () => {
+    const nextStart = quietHoursStart.value || '22:00';
+    const nextEnd = quietHoursEnd.value || '08:00';
+    settings = {
+      ...settings,
+      quietHoursStart: nextStart,
+      quietHoursEnd: nextEnd,
+      reviewFrontMode: reviewFrontMode.value as UserSettings['reviewFrontMode']
+    };
+    void saveSettings({
+      quietHoursStart: nextStart,
+      quietHoursEnd: nextEnd,
+      reviewFrontMode: settings.reviewFrontMode
+    });
+  };
+  quietHoursStart.addEventListener('change', updateReminderSettings);
+  quietHoursEnd.addEventListener('change', updateReminderSettings);
+  reviewFrontMode.addEventListener('change', updateReminderSettings);
   exportCsvBtn?.addEventListener('click', () => void exportWordbookCsv());
   exportAnkiBtn?.addEventListener('click', () => void exportWordbookAnki());
   importCsvInput?.addEventListener('change', () => {

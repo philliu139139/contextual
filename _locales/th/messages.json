@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "ไม่มีข้อผิดพลาดในการนำเข้า"
+  },
+  "reviewRemindersTitle": {
+    "message": "การเตือนทบทวน"
+  },
+  "reviewNotificationsLabel": {
+    "message": "แจ้งเตือนเมื่อมีคำที่ถึงกำหนดทบทวน"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome อาจขออนุญาตส่งการแจ้งเตือนเมื่อคุณเปิดตัวเลือกนี้"
+  },
+  "quietHoursLabel": {
+    "message": "ช่วงเวลาห้ามรบกวน"
+  },
+  "quietHoursStartLabel": {
+    "message": "เริ่ม"
+  },
+  "quietHoursEndLabel": {
+    "message": "สิ้นสุด"
+  },
+  "quietHoursHelp": {
+    "message": "การแจ้งเตือนจะหยุดชั่วคราวในช่วงเวลาท้องถิ่นนี้ โดยช่วงเวลาอาจข้ามเที่ยงคืนได้"
+  },
+  "reviewFrontModeLabel": {
+    "message": "ด้านหน้าบัตรทบทวน"
+  },
+  "reviewFrontWord": {
+    "message": "คำศัพท์"
+  },
+  "reviewFrontCloze": {
+    "message": "ประโยคตัวอย่าง (เติมคำในช่องว่าง)"
+  },
+  "notificationPermissionDenied": {
+    "message": "ไม่ได้รับอนุญาตให้ส่งการแจ้งเตือน การเตือนทบทวนจะยังคงปิดอยู่"
+  },
+  "reviewNotificationTitle": {
+    "message": "เตือนทบทวน"
+  },
+  "reviewNotificationBody": {
+    "message": "มีคำที่ต้องทบทวน {count} คำ"
   }
 }

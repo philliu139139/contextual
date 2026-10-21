@@ -142,5 +142,44 @@
   },
   "importNoErrors": {
     "message": "Không có lỗi nhập"
+  },
+  "reviewRemindersTitle": {
+    "message": "Nhắc ôn tập"
+  },
+  "reviewNotificationsLabel": {
+    "message": "Thông báo khi có từ đến hạn"
+  },
+  "reviewNotificationsHelp": {
+    "message": "Chrome có thể yêu cầu quyền thông báo khi bạn bật tùy chọn này."
+  },
+  "quietHoursLabel": {
+    "message": "Giờ yên tĩnh"
+  },
+  "quietHoursStartLabel": {
+    "message": "Bắt đầu"
+  },
+  "quietHoursEndLabel": {
+    "message": "Kết thúc"
+  },
+  "quietHoursHelp": {
+    "message": "Nhắc nhở sẽ tạm dừng trong khoảng giờ địa phương này. Khoảng thời gian có thể qua nửa đêm."
+  },
+  "reviewFrontModeLabel": {
+    "message": "Mặt trước thẻ ôn tập"
+  },
+  "reviewFrontWord": {
+    "message": "Từ"
+  },
+  "reviewFrontCloze": {
+    "message": "Câu ví dụ (điền khuyết)"
+  },
+  "notificationPermissionDenied": {
+    "message": "Quyền thông báo chưa được cấp. Nhắc ôn tập vẫn tắt."
+  },
+  "reviewNotificationTitle": {
+    "message": "Nhắc ôn tập"
+  },
+  "reviewNotificationBody": {
+    "message": "Bạn có {count} từ cần ôn tập."
   }
 }
