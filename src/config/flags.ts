@@ -1,0 +1,12 @@
+/**
+ * PENDING DECISION, see docs/DECISIONS-PENDING.md
+ */
+export const PRODUCT_CODENAME = 'zh-ext';
+export const FREE_QUOTA_WINDOW_HOURS = 5;
+export const FREE_QUOTA_LOOKUPS_PER_WINDOW: number | null = null; // M1 unlimited
+export const PRICING_PLAN = 'tbd';
+export const AI_PROVIDER_REGION = 'tbd';
+export const TELEMETRY_DEFAULT_ENABLED = false;
+export const CRASH_REPORTS_DEFAULT_ENABLED = false;
+export const LOGIN_PROVIDERS = ['email', 'google'] as const;
+export const TTS_PROVIDER = 'browser';

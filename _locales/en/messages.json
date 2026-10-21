@@ -1,0 +1,17 @@
+{
+  "extName": {
+    "message": "zh-ext (working title)"
+  },
+  "extDesc": {
+    "message": "Chinese learning browser extension"
+  },
+  "reviewSoon": {
+    "message": "Vocabulary & Review Coming Soon"
+  },
+  "settingsTitle": {
+    "message": "zh-ext Settings"
+  },
+  "aboutAttribution": {
+    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+  }
+}
