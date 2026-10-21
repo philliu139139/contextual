@@ -1,0 +1,52 @@
+Loaded 10 sample pages for mobile model.
+Models: PP-OCRv5_mobile_det, PP-OCRv5_mobile_rec
+Available memory: 6508.3 MB
+[33mChecking connectivity to the model hosters, this may take a while. To bypass this check, set `DISABLE_MODEL_SOURCE_CHECK` to `True`.[0m
+/workspace/zh-ext/tools/ocr-eval/.venv/lib/python3.13/site-packages/paddle/utils/cpp_extension/extension_utils.py:712: UserWarning: No ccache found. Please be aware that recompiling all source files may be required. You can download and install ccache from: https://github.com/ccache/ccache/blob/master/doc/INSTALL.md
+  warnings.warn(warning_message)
+[32mCreating model: ('PP-OCRv5_mobile_det', None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/tmp/.paddlex/official_models/PP-OCRv5_mobile_det`.[0m
+[32mCreating model: ('PP-OCRv5_mobile_rec', None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/tmp/.paddlex/official_models/PP-OCRv5_mobile_rec`.[0m
+Model load time: 99530.91 ms
+Running concurrency benchmark with workers=1...
+Running OCR on page_01.jpg...
+Running OCR on page_02.jpg...
+Running OCR on page_03.jpg...
+Running OCR on page_04.jpg...
+Running OCR on page_05.jpg...
+Running OCR on page_06.jpg...
+Running OCR on page_07.jpg...
+Running OCR on page_08.jpg...
+Running OCR on page_09.jpg...
+Running OCR on page_10.jpg...
+workers=1: 71.42s, 0.1400 pages/s
+Running concurrency benchmark with workers=2...
+[33mChecking connectivity to the model hosters, this may take a while. To bypass this check, set `DISABLE_MODEL_SOURCE_CHECK` to `True`.[0m
+[33mChecking connectivity to the model hosters, this may take a while. To bypass this check, set `DISABLE_MODEL_SOURCE_CHECK` to `True`.[0m
+/workspace/zh-ext/tools/ocr-eval/.venv/lib/python3.13/site-packages/paddle/utils/cpp_extension/extension_utils.py:712: UserWarning: No ccache found. Please be aware that recompiling all source files may be required. You can download and install ccache from: https://github.com/ccache/ccache/blob/master/doc/INSTALL.md
+  warnings.warn(warning_message)
+/workspace/zh-ext/tools/ocr-eval/.venv/lib/python3.13/site-packages/paddle/utils/cpp_extension/extension_utils.py:712: UserWarning: No ccache found. Please be aware that recompiling all source files may be required. You can download and install ccache from: https://github.com/ccache/ccache/blob/master/doc/INSTALL.md
+  warnings.warn(warning_message)
+[32mCreating model: ('PP-OCRv5_mobile_det', None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/tmp/.paddlex/official_models/PP-OCRv5_mobile_det`.[0m
+[32mCreating model: ('PP-OCRv5_mobile_det', None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/tmp/.paddlex/official_models/PP-OCRv5_mobile_det`.[0m
+[32mCreating model: ('PP-OCRv5_mobile_rec', None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/tmp/.paddlex/official_models/PP-OCRv5_mobile_rec`.[0m
+[32mCreating model: ('PP-OCRv5_mobile_rec', None)[0m
+[32mModel files already exist. Using cached files. To redownload, please delete the directory manually: `/tmp/.paddlex/official_models/PP-OCRv5_mobile_rec`.[0m
+Finished page_02.jpg in 9472.59 ms
+Finished page_01.jpg in 11245.34 ms
+Finished page_03.jpg in 7853.38 ms
+Finished page_04.jpg in 11566.06 ms
+Finished page_05.jpg in 13081.13 ms
+Finished page_06.jpg in 11371.27 ms
+Finished page_07.jpg in 10166.16 ms
+Finished page_08.jpg in 10761.14 ms
+Finished page_09.jpg in 6502.14 ms
+Finished page_10.jpg in 5195.13 ms
+workers=2: 56.12s, 0.1782 pages/s
+Saved evaluation JSON to results/2026-10-21-mobile.json
+Accuracy: 95.32% raw, 99.17% without whitespace/punctuation
+Latency: p50 7145.60 ms, p95 9802.15 ms

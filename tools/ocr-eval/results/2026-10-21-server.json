@@ -1,0 +1,140 @@
+{
+  "timestamp": "2026-10-21 18:57:29",
+  "model": "server",
+  "model_names": {
+    "text_detection_model_name": "PP-OCRv5_server_det",
+    "text_recognition_model_name": "PP-OCRv5_server_rec"
+  },
+  "text_recognition_batch_size": 1,
+  "text_detection_limit_side_len": 960,
+  "text_detection_limit_type": "max",
+  "environment": {
+    "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+    "platform": "linux",
+    "cpu_count": 8,
+    "available_memory_mb": 6596.2,
+    "mkldnn_enabled": false,
+    "text_recognition_batch_size": 1,
+    "worker_model_isolation": "one PaddleOCR instance per process"
+  },
+  "cer_normalization": "remove all whitespace and Unicode punctuation (unicodedata.category starts with P)",
+  "model_load_time_ms": 6016.59,
+  "single_page_metrics": {
+    "mean_latency_ms": 14485.02,
+    "p50_latency_ms": 14679.8,
+    "p95_latency_ms": 16561.28,
+    "mean_accuracy": 0.944,
+    "mean_cer": 0.056,
+    "mean_normalized_accuracy": 0.9918,
+    "mean_normalized_cer": 0.0082
+  },
+  "concurrency_results": {
+    "1": {
+      "workers": 1,
+      "page_count": 10,
+      "total_batch_seconds": 144.86,
+      "throughput_pages_per_sec": 0.069,
+      "mean_page_duration_ms": 14485.02,
+      "p50_page_duration_ms": 14679.8,
+      "p95_page_duration_ms": 16561.28,
+      "mean_accuracy": 0.944,
+      "mean_cer": 0.056,
+      "mean_normalized_accuracy": 0.9918,
+      "mean_normalized_cer": 0.0082,
+      "model_worker": "server",
+      "model_load_included_in_batch_wall_time": false
+    }
+  },
+  "page_details": [
+    {
+      "filename": "page_01.jpg",
+      "duration_ms": 16152.65,
+      "cer": 0.0342,
+      "accuracy": 0.9658,
+      "normalized_cer": 0.0,
+      "normalized_accuracy": 1.0,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n统治上阵朱祁镇橘红拉长华尔滋。这是用于本地OCR评估的模拟扫描正文内\n容，旨在检验字符识别率与排版恢复能力。\n炽烈业绩横幅标语一下。这是用于本地OCR评估的模拟扫描正文内容，旨在\n检验字符识别率与排版恢复能力。\n不许俏皮话说也奇怪旧名。这是用于本地OCR评估的模拟扫描正文内容，旨\n在检验字符识别率与排版恢复能力。\n印"
+    },
+    {
+      "filename": "page_02.jpg",
+      "duration_ms": 14709.83,
+      "cer": 0.0364,
+      "accuracy": 0.9636,
+      "normalized_cer": 0.0022,
+      "normalized_accuracy": 0.9978,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n饕餮村庄水富市。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字\n符识别率与排版恢复能力。\n蛱蝶不差呛到提要。这是用于本地OCR评估的模拟扫描正文内容，旨在检验\n字符识别率与排版恢复能力。\n蒲城县游轮隆林腐败翼城县。这是用于本地OCR评估的模拟扫描正文内容，\n旨在检验字符识别率与排版恢复能力。\n顺次儿茶素起亚。这"
+    },
+    {
+      "filename": "page_03.jpg",
+      "duration_ms": 14649.76,
+      "cer": 0.0364,
+      "accuracy": 0.9636,
+      "normalized_cer": 0.0046,
+      "normalized_accuracy": 0.9954,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n安葬压台戏唧啾台湾叶鼻蝠逆回音腿。这是用于本地OCR评估的模拟扫描\n正文内容，旨在检验字符识别率与排版恢复能力。\n男低音教辅坦言竹茹投篮机魅力。这是用于本地OCR评估的模拟扫描正文内\n容，旨在检验字符识别率与排版恢复能力。\n家伙荧光笔羟氯喹畏畏缩缩替餐赛特。这是用于本地OCR评估的模拟扫描正\n文内容，旨在检验字符识别"
+    },
+    {
+      "filename": "page_04.jpg",
+      "duration_ms": 15132.7,
+      "cer": 0.0355,
+      "accuracy": 0.9645,
+      "normalized_cer": 0.0,
+      "normalized_accuracy": 1.0,
+      "recognized_text_sample": "zh-extOCR Evaluation Benchmark Document\n长耳鸮词性标注轧空苯丙胺。这是用于本地OCR评估的模拟扫描正文内容，\n旨在检验字符识别率与排版恢复能力。\n反作用复兴区伊斯兰堡异丁苯丙酸。这是用于本地OCR评估的模拟扫描正文\n内容，旨在检验字符识别率与排版恢复能力。\n豆角儿小打小闹鸟机。这是用于本地OCR评估的模拟扫描正文内容，旨在检\n验字符识别率与排版恢复能力。\n加"
+    },
+    {
+      "filename": "page_05.jpg",
+      "duration_ms": 16895.61,
+      "cer": 0.0326,
+      "accuracy": 0.9674,
+      "normalized_cer": 0.0,
+      "normalized_accuracy": 1.0,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n育水小滴三点水提起精神自下而上。这是用于本地OCR评估的模拟扫描正文\n内容，旨在检验字符识别率与排版恢复能力。\n偷猎者免息南高加索反冲力厚积薄发三番两次。这是用于本地OCR评估的模\n拟扫描正文内容，旨在检验字符识别率与排版恢复能力。\n硅质均质博取听见。这是用于本地OCR评估的模拟扫描正文内容，旨在检验\n字符识别率与排"
+    },
+    {
+      "filename": "page_06.jpg",
+      "duration_ms": 14105.44,
+      "cer": 0.0374,
+      "accuracy": 0.9626,
+      "normalized_cer": 0.0039,
+      "normalized_accuracy": 0.9961,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n懑然占卜开斋节。这是用于本地OCR评估的模拟扫描正文内容，旨在检验字\n符识别率与排版恢复能力。\n解锁以假乱真架子第一作者。这是用于本地OCR评估的模拟扫描正文内容，\n旨在检验字符识别率与排版恢复能力。\n恐怖电影积淀鸟禽纺织娘出色。这是用于本地OCR评估的模拟扫描正文内容\n，旨在检验字符识别率与排版恢复能力。\n窝相左寄"
+    },
+    {
+      "filename": "page_07.jpg",
+      "duration_ms": 14349.75,
+      "cer": 0.0712,
+      "accuracy": 0.9288,
+      "normalized_cer": 0.0429,
+      "normalized_accuracy": 0.9571,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n生态城市横折外食心力交瘁结果。這是用於本地OCR评估的模擬掃描正文内\n容，旨在檢驗字符識別率與排版恢復能力。\n全网六枝特区电磁脉冲得瑟则已回访。這是用於本地OCR评估的模擬掃描正\n文內容，旨在檢驗字符識別率與排版恢復能力。\n罪该万死鉴此俸恤碳化断档。這是用於本地OCR评估的模擬掃描正文内容，\n旨在檢驗字符識別率與排版"
+    },
+    {
+      "filename": "page_08.jpg",
+      "duration_ms": 15171.34,
+      "cer": 0.0573,
+      "accuracy": 0.9427,
+      "normalized_cer": 0.0286,
+      "normalized_accuracy": 0.9714,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\n文山线爪机协议书划十字可劲儿放得下。這是用於本地OCR评估的模擬掃描\n正文內容，旨在檢驗字符識別率與排版恢復能力。\n车马外孙子沙丽罗生门牌戏。這是用於本地OCR评估的模擬掃描正文内容，\n旨在檢驗字符識別率與排版恢復能力。\n多党选举关系网安息香散曲平快车模因。這是用於本地OCR评估的模擬掃描\n正文內容，旨在檢驗字符識別"
+    },
+    {
+      "filename": "page_09.jpg",
+      "duration_ms": 11556.29,
+      "cer": 0.1083,
+      "accuracy": 0.8917,
+      "normalized_cer": 0.0,
+      "normalized_accuracy": 1.0,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\nSection1:中文学习Browser Extension核心功能与OCR评估测试代码。\nSection5:中文学习Browser Extension核心功能与OCR评估测试代码。\nSection9:中文学习Browser Extension核心功能与OCR评估测试代码。\nSection8:中文学习Browser "
+    },
+    {
+      "filename": "page_10.jpg",
+      "duration_ms": 12126.84,
+      "cer": 0.1103,
+      "accuracy": 0.8897,
+      "normalized_cer": 0.0,
+      "normalized_accuracy": 1.0,
+      "recognized_text_sample": "zh-ext OCR Evaluation Benchmark Document\nSection2:中文学习Browser Extension核心功能与OCR评估测试代码。\nSection4:中文学习Browser Extension核心功能与OCR评估测试代码。\nSection10:中文学习Browser Extension核心功能与OCR评估测试代码。\nSection10:中文学习Browse"
+    }
+  ]
+}
