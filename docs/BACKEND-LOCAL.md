@@ -109,10 +109,11 @@ Cleanup behavior is covered directly in the integration tests.
 
 ## Go-Live Resource Checklist
 
-Production API host TODO: replace `BACKEND_URL` in `src/config/flags.ts` and
-narrow the broad optional host patterns in `src/manifest.json` to the final API
-origin before store submission. Those extension files are outside this backend
-task's edit scope.
+Production API host TODO: set `BACKEND_URL` in `src/config/flags.ts` and add the
+final API origin to `optional_host_permissions` in `src/manifest.json`; drop the
+`localhost:8787` dev entries from the store build. (The broad `https://*/*` /
+`http://*/*` optional patterns are used by the PDF reader and are requested per
+origin at runtime; they are not for sync.)
 
 1. Cloudflare account with Workers enabled.
 2. Production D1 database created with `wrangler d1 create`; replace the
@@ -130,5 +131,12 @@ task's edit scope.
 8. Review `ALLOWED_ORIGINS` and set only the production web origins that need
    CORS. Chrome extension origins are allowed by the `chrome-extension://`
    scheme rule.
+
+9. Published Chrome Web Store extension ID (fixed via the manifest `key`): needed
+   for the Google OAuth redirect URI `https://<extension-id>.chromiumapp.org/`
+   and to pin CORS to that one `chrome-extension://<id>` origin instead of the
+   current dev-time `chrome-extension://*` rule.
+10. Privacy policy URL (Chrome Web Store listing; see `CHROMEWEBSTORE.md`) covering
+    account email, synced wordbook/review data, retention (D-09) and deletion.
 
 Do not run remote Wrangler commands as part of local development.
