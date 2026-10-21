@@ -259,9 +259,27 @@ async function handleSyncMessage(message: any): Promise<any> {
       const backend = await syncService.backendUrl();
       if (!backend) return { ok: false, error: 'backend_unavailable' };
       const origin = new URL(backend).origin;
-      const hostGranted = await requestSyncPermission(origin);
-      const identityGranted = await requestIdentityPermission();
-      return { ok: hostGranted && identityGranted, hostGranted, identityGranted };
+      const hostGranted = await new Promise<boolean>((resolve) => {
+        if (!chrome.permissions?.contains) {
+          resolve(false);
+          return;
+        }
+        chrome.permissions.contains({ origins: [`${origin}/*`] }, (granted) => {
+          void chrome.runtime.lastError;
+          resolve(Boolean(granted));
+        });
+      });
+      const identityGranted = await new Promise<boolean>((resolve) => {
+        if (!chrome.permissions?.contains) {
+          resolve(false);
+          return;
+        }
+        chrome.permissions.contains({ permissions: ['identity'] }, (granted) => {
+          void chrome.runtime.lastError;
+          resolve(Boolean(granted));
+        });
+      });
+      return { ok: hostGranted, hostGranted, identityGranted };
     }
     case 'SYNC_START_EMAIL':
       return syncService.startEmail(String(message.email ?? ''));
@@ -325,6 +343,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (tabId === undefined) {
       sendResponse({ ok: false, error: 'No sender tab' });
       return false;
+    }
+    if (typeof message.focusWord === 'string') {
+      void chrome.storage.session.set({ sidepanelFocusWord: message.focusWord });
     }
     chrome.sidePanel
       .open({ tabId })

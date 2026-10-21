@@ -105,6 +105,7 @@ async function importWordbookCsv(file: File): Promise<void> {
 
 function renderText() {
   const lang = resolveUiLanguage(settings.uiLang);
+  document.documentElement.lang = lang;
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
     const key = element.dataset.i18n;
     if (key) element.textContent = t(key, lang);
@@ -278,17 +279,6 @@ async function init() {
       syncSignedIn.hidden = true;
     }
   };
-  const requestSyncPermissions = async () => {
-    const result = await sendRuntimeMessage<{
-      ok: boolean;
-      hostGranted?: boolean;
-      identityGranted?: boolean;
-    }>({ type: 'SYNC_REQUEST_PERMISSION' });
-    if (!result.hostGranted) {
-      syncEmailStatus.textContent = t('syncPermissionDenied', lang());
-    }
-    return Boolean(result.hostGranted);
-  };
 
   syncSendCode.addEventListener('click', async () => {
     const email = syncEmail.value.trim();
@@ -296,7 +286,19 @@ async function init() {
       syncEmailStatus.textContent = t('syncEmailRequired', lang());
       return;
     }
-    if (!(await requestSyncPermissions())) return;
+    const backendUrl = currentSync?.backendUrl;
+    if (backendUrl) {
+      const granted = await new Promise<boolean>((resolve) => {
+        chrome.permissions.request({ origins: [`${new URL(backendUrl).origin}/*`] }, (granted) => {
+          void chrome.runtime.lastError;
+          resolve(Boolean(granted));
+        });
+      });
+      if (!granted) {
+        syncEmailStatus.textContent = t('syncPermissionDenied', lang());
+        return;
+      }
+    }
     syncSendCode.disabled = true;
     syncEmailStatus.textContent = t('syncSendingCode', lang());
     try {
@@ -330,7 +332,25 @@ async function init() {
   });
   syncGoogle.addEventListener('click', async () => {
     if (!currentSync?.googleConfigured) return;
-    if (!(await requestSyncPermissions())) return;
+    const backendUrl = currentSync?.backendUrl;
+    if (backendUrl) {
+      const granted = await new Promise<boolean>((resolve) => {
+        chrome.permissions.request(
+          {
+            origins: [`${new URL(backendUrl).origin}/*`],
+            permissions: ['identity']
+          },
+          (granted) => {
+            void chrome.runtime.lastError;
+            resolve(Boolean(granted));
+          }
+        );
+      });
+      if (!granted) {
+        syncEmailStatus.textContent = t('syncPermissionDenied', lang());
+        return;
+      }
+    }
     syncGoogle.disabled = true;
     try {
       await sendRuntimeMessage({ type: 'SYNC_VERIFY_GOOGLE' });

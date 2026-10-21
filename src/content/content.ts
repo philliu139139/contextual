@@ -356,8 +356,7 @@ async function openInSidebar(word: string, lang: UserSettings['uiLang']): Promis
   const button = popupEl.querySelector<HTMLButtonElement>('#sidebarBtn');
   if (button) button.disabled = true;
   try {
-    await sendRuntimeMessage({ type: 'FOCUS_WORD', word });
-    await sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL' });
+    await sendRuntimeMessage({ type: 'OPEN_SIDE_PANEL', focusWord: word });
   } catch {
     if (button) {
       button.disabled = false;
