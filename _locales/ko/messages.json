@@ -289,5 +289,56 @@
   },
   "privacyLink": {
     "message": "개인정보 및 정보"
+  },
+  "openPdfReader": {
+    "message": "zh-ext 리더에서 PDF 열기"
+  },
+  "pdfReaderTitle": {
+    "message": "zh-ext로 PDF 읽기"
+  },
+  "pdfReaderHelp": {
+    "message": "웹 주소 또는 로컬 파일에서 PDF를 여세요. 중국어 위에 마우스를 올리면 단어를 찾아볼 수 있습니다."
+  },
+  "pdfOpenLocal": {
+    "message": "로컬 PDF 열기"
+  },
+  "pdfZoom": {
+    "message": "확대/축소"
+  },
+  "pdfFitWidth": {
+    "message": "너비에 맞추기"
+  },
+  "pdfLoading": {
+    "message": "PDF 불러오는 중…"
+  },
+  "pdfLoadFailed": {
+    "message": "이 PDF를 열 수 없습니다."
+  },
+  "pdfRenderFailed": {
+    "message": "이 페이지를 표시할 수 없습니다."
+  },
+  "pdfPermissionDenied": {
+    "message": "PDF 접근 권한이 허용되지 않았습니다. 파일을 다운로드한 뒤 로컬에서 여세요."
+  },
+  "pdfInvalidUrl": {
+    "message": "PDF 주소는 http:// 또는 https://로 시작해야 합니다."
+  },
+  "pdfNoText": {
+    "message": "이 페이지에는 선택할 수 있는 텍스트가 없습니다(스캔 페이지). OCR은 아직 제공되지 않습니다."
+  },
+  "subtitleTitle": {
+    "message": "동영상 자막"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "동영상 자막의 단어 찾기"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "자막에 마우스를 올리는 동안 동영상 일시정지"
+  },
+  "pdfOpenRemote": {
+    "message": "원격 PDF 열기"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "이 PDF 출처에 대한 접근을 허용하려면 클릭하거나, 파일을 다운로드해 로컬 파일로 여세요."
   }
 }

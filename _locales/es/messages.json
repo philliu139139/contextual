@@ -289,5 +289,56 @@
   },
   "privacyLink": {
     "message": "Privacidad y Acerca de"
+  },
+  "openPdfReader": {
+    "message": "Abrir PDF en el lector zh-ext"
+  },
+  "pdfReaderTitle": {
+    "message": "Lee PDF con zh-ext"
+  },
+  "pdfReaderHelp": {
+    "message": "Abre un PDF desde una dirección web o elige un archivo local. Pasa el cursor sobre el texto chino para consultar palabras."
+  },
+  "pdfOpenLocal": {
+    "message": "Abrir PDF local"
+  },
+  "pdfZoom": {
+    "message": "Zoom"
+  },
+  "pdfFitWidth": {
+    "message": "Ajustar al ancho"
+  },
+  "pdfLoading": {
+    "message": "Cargando PDF…"
+  },
+  "pdfLoadFailed": {
+    "message": "No se pudo abrir este PDF."
+  },
+  "pdfRenderFailed": {
+    "message": "No se pudo mostrar esta página."
+  },
+  "pdfPermissionDenied": {
+    "message": "No se concedió acceso al PDF. Descarga el archivo y ábrelo localmente."
+  },
+  "pdfInvalidUrl": {
+    "message": "La dirección del PDF debe empezar por http:// o https://."
+  },
+  "pdfNoText": {
+    "message": "Esta página no tiene texto seleccionable (página escaneada). El OCR aún no está disponible."
+  },
+  "subtitleTitle": {
+    "message": "Subtítulos de vídeo"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "Buscar palabras en los subtítulos del vídeo"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "Pausar el vídeo al pasar el cursor sobre los subtítulos"
+  },
+  "pdfOpenRemote": {
+    "message": "Abrir PDF remoto"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "Haz clic para permitir el acceso a este origen del PDF, o descárgalo y abre un archivo local."
   }
 }

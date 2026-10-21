@@ -7,6 +7,7 @@ import path from 'node:path';
 const chromePath = process.env.CHROME_PATH || '/usr/bin/google-chrome';
 const distDir = path.resolve('dist');
 const fixturePath = path.resolve('tests/e2e/fixture.html');
+const videoFixturePath = path.resolve('tests/e2e/fixture-video.html');
 const STEP_TIMEOUT_MS = 20000;
 const GLOBAL_TIMEOUT_MS = 150000;
 
@@ -20,9 +21,10 @@ if (!fs.existsSync(path.join(distDir, 'manifest.json'))) {
   process.exit(1);
 }
 
-const server = http.createServer((_req, res) => {
+const server = http.createServer((req, res) => {
+  const body = req.url === '/video' ? fs.readFileSync(videoFixturePath) : fs.readFileSync(fixturePath);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end(fs.readFileSync(fixturePath));
+  res.end(body);
 });
 
 await new Promise((resolve, reject) => {
@@ -580,6 +582,91 @@ try {
   } else {
     fail(10, 'open-side-panel command with suggested_key missing from dist/manifest.json');
   }
+  });
+
+  await withStepTimeout(11, async () => {
+    console.log('\nSTEP 11: YouTube-style subtitle lookup pauses and resumes video');
+    const videoPage = await browser.newPage();
+    await videoPage.setViewport({ width: 1280, height: 800 });
+    await videoPage.goto(`${fixtureUrl}video`, { waitUntil: 'networkidle0' });
+    await videoPage.waitForSelector('#zh-ext-host', { timeout: 10000 });
+    await videoPage.waitForFunction(() => {
+      const video = document.getElementById('video');
+      return video && !video.paused;
+    }, { timeout: 5000 }).catch(() => {});
+
+    const captionBox = await videoPage.evaluate(() => {
+      const node = document.getElementById('captionText')?.firstChild;
+      if (!node) throw new Error('caption text not found');
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.setEnd(node, 5);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    await videoPage.mouse.move(20, 20);
+    await videoPage.mouse.move(captionBox.x, captionBox.y);
+    if (!(await waitForPopup(videoPage, 5000))) {
+      fail(11, 'popup did not appear for YouTube-style subtitle', await getPopupText(videoPage));
+    } else {
+      const popupText = await getPopupText(videoPage);
+      const paused = await videoPage.evaluate(() => {
+        return { pauses: window.__videoPauses, paused: document.getElementById('video').paused };
+      });
+      if (!/xué\s*xí/i.test(popupText)) {
+        fail(11, `expected xué xí, got ${JSON.stringify(popupText)}`);
+      } else if (paused.pauses < 1 || !paused.paused) {
+        fail(11, `video was not paused: ${JSON.stringify(paused)}`, popupText);
+      } else {
+        await videoPage.mouse.move(20, 20);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        const resumed = await videoPage.evaluate(() => {
+          return { plays: window.__videoPlays, paused: document.getElementById('video').paused };
+        });
+        if (resumed.plays < 1 || resumed.paused) {
+          fail(11, `video did not resume: ${JSON.stringify(resumed)}`, popupText);
+        } else {
+          pass(11);
+        }
+      }
+    }
+    await videoPage.close();
+  });
+
+  await withStepTimeout(12, async () => {
+    console.log('\nSTEP 12: Netflix-style subtitle lookup');
+    const netflixPage = await browser.newPage();
+    await netflixPage.setViewport({ width: 1280, height: 800 });
+    await netflixPage.goto(`${fixtureUrl}video`, { waitUntil: 'networkidle0' });
+    await netflixPage.waitForSelector('#zh-ext-host', { timeout: 10000 });
+    await netflixPage.evaluate(() => {
+      const windowContainer = document.querySelector('.ytp-caption-window-container');
+      windowContainer.className = 'player-timedtext';
+      const text = document.getElementById('captionText');
+      text.className = 'player-timedtext-text-container';
+    });
+    const captionBox = await netflixPage.evaluate(() => {
+      const node = document.getElementById('captionText')?.firstChild;
+      if (!node) throw new Error('caption text not found');
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.setEnd(node, 5);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    await netflixPage.mouse.move(20, 20);
+    await netflixPage.mouse.move(captionBox.x, captionBox.y);
+    if (!(await waitForPopup(netflixPage, 5000))) {
+      fail(12, 'popup did not appear for Netflix-style subtitle', await getPopupText(netflixPage));
+    } else {
+      const popupText = await getPopupText(netflixPage);
+      if (/xué\s*xí/i.test(popupText)) {
+        pass(12);
+      } else {
+        fail(12, `expected xué xí, got ${JSON.stringify(popupText)}`);
+      }
+    }
+    await netflixPage.close();
   });
 
   console.log('\nSTEP 3 (last): Disabled site (127.0.0.1) -> no popup (now re-ordering after new steps)');

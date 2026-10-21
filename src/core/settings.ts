@@ -15,6 +15,8 @@ export interface UserSettings {
   quietHoursStart: string;
   quietHoursEnd: string;
   reviewFrontMode: 'word' | 'cloze';
+  subtitleLookupEnabled: boolean;
+  subtitlePauseOnHover: boolean;
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -29,7 +31,9 @@ export const DEFAULT_SETTINGS: UserSettings = {
   reviewNotificationsEnabled: false,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',
-  reviewFrontMode: 'word'
+  reviewFrontMode: 'word',
+  subtitleLookupEnabled: true,
+  subtitlePauseOnHover: true
 };
 
 function mergeWithDefaults(items: Partial<UserSettings> = {}): UserSettings {
@@ -108,6 +112,18 @@ export function hostnameMatchesSite(hostname: string, site: string): boolean {
 export function isSiteEnabled(settings: UserSettings, hostname: string): boolean {
   if (!settings.enabled) return false;
   return !settings.disabledSites.some((site) => hostnameMatchesSite(hostname, site));
+}
+
+export function isSiteEnabledForUrl(settings: UserSettings, url: string): boolean {
+  if (!settings.enabled) return false;
+  try {
+    const parsed = new URL(url);
+    // Extension pages are owned by zh-ext and cannot meaningfully be added to the site blocklist.
+    if (parsed.protocol === 'chrome-extension:') return true;
+    return isSiteEnabled(settings, parsed.hostname);
+  } catch {
+    return isSiteEnabled(settings, '');
+  }
 }
 
 function parseTimeOfDay(value: string): number | null {

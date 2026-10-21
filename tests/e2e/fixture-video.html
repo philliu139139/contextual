@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Subtitle E2E Fixture</title>
+  <style>
+    body { margin: 0; background: #111; }
+    #stage { position: relative; width: 960px; height: 540px; margin: 40px auto; background: #222; }
+    video { width: 100%; height: 100%; display: block; }
+    #captions {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 70px;
+      text-align: center;
+      color: white;
+      font: 42px/1.4 sans-serif;
+      pointer-events: none;
+    }
+    .ytp-caption-segment, .player-timedtext-text-container {
+      display: inline-block;
+      padding: 4px 12px;
+      background: rgba(0, 0, 0, 0.75);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <video id="video" muted autoplay playsinline loop></video>
+    <div id="captions" class="ytp-caption-window-container">
+      <span id="captionText" class="ytp-caption-segment">我们一起学习中文</span>
+    </div>
+  </div>
+  <script>
+    window.__videoPauses = 0;
+    window.__videoPlays = 0;
+    const video = document.getElementById('video');
+    video.addEventListener('pause', () => { window.__videoPauses += 1; });
+    video.addEventListener('play', () => { window.__videoPlays += 1; });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 960;
+    canvas.height = 540;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#24332e';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    video.srcObject = canvas.captureStream(10);
+    video.play().catch(() => {});
+  </script>
+</body>
+</html>

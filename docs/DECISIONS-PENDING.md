@@ -23,6 +23,8 @@
 | `LOGIN_PROVIDERS` | `['email', 'google']` | 1.0 登录方式 | 已确认 |
 | `TTS_PROVIDER` | `'browser'` | 首选 TTS 供应商 id（`browser`/`cosyvoice`/`azure`） | 临时值 |
 | `TTS_ALLOW_DEV_ONLY` | `true` | 是否允许仅限开发的浏览器语音；上架前必须改为 `false` | 待确认（D-08） |
+| `OCR_BACKEND_URL` | `null` | 扫描版 PDF OCR 后端地址（自建后端，扩展内不放 key） | 待确认（D-12） |
+| `SCANNED_PDF_OCR_ENABLED` | `false` | 是否开放扫描版 PDF OCR | 待确认（D-12） |
 
 注意：`TTS_PROVIDER = 'browser'` 只用于 M1 交互占位。PRD 1.4 明确正式产品不使用浏览器内置语音，因此公开发布前必须替换，不能把该值当作最终方案。
 

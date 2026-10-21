@@ -289,5 +289,56 @@
   },
   "privacyLink": {
     "message": "Confidentialité et à propos"
+  },
+  "openPdfReader": {
+    "message": "Ouvrir le PDF dans le lecteur zh-ext"
+  },
+  "pdfReaderTitle": {
+    "message": "Lire des PDF avec zh-ext"
+  },
+  "pdfReaderHelp": {
+    "message": "Ouvrez un PDF depuis une adresse web ou choisissez un fichier local. Survolez le texte chinois pour consulter les mots."
+  },
+  "pdfOpenLocal": {
+    "message": "Ouvrir un PDF local"
+  },
+  "pdfZoom": {
+    "message": "Zoom"
+  },
+  "pdfFitWidth": {
+    "message": "Ajuster à la largeur"
+  },
+  "pdfLoading": {
+    "message": "Chargement du PDF…"
+  },
+  "pdfLoadFailed": {
+    "message": "Impossible d’ouvrir ce PDF."
+  },
+  "pdfRenderFailed": {
+    "message": "Impossible d’afficher cette page."
+  },
+  "pdfPermissionDenied": {
+    "message": "L’accès au PDF n’a pas été accordé. Téléchargez le fichier et ouvrez-le localement."
+  },
+  "pdfInvalidUrl": {
+    "message": "L’adresse du PDF doit commencer par http:// ou https://."
+  },
+  "pdfNoText": {
+    "message": "Cette page ne contient pas de texte sélectionnable (page numérisée). L’OCR n’est pas encore disponible."
+  },
+  "subtitleTitle": {
+    "message": "Sous-titres vidéo"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "Rechercher des mots dans les sous-titres vidéo"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "Mettre la vidéo en pause en survolant les sous-titres"
+  },
+  "pdfOpenRemote": {
+    "message": "Ouvrir un PDF distant"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "Cliquez pour autoriser l’accès à cette origine du PDF, ou téléchargez-le et ouvrez un fichier local."
   }
 }

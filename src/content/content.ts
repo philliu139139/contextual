@@ -2,13 +2,15 @@ import { pinyinToToneMarks, pinyinToZhuyin } from '../core/phonetic';
 import {
   DEFAULT_SETTINGS,
   getSettings,
-  isSiteEnabled,
+  isSiteEnabledForUrl,
   onSettingsChanged,
   type UserSettings
 } from '../core/settings';
 import { speakText } from '../core/tts';
 import { selectProvider } from '../core/tts/registry';
 import { resolveUiLanguage, t } from '../core/i18n';
+import { createSubtitleController, type SubtitleController } from './subtitles/controller';
+import { subtitleAdapters } from './subtitles';
 
 console.log('zh-ext content script loaded.');
 
@@ -17,6 +19,7 @@ let settingsReady = false;
 let currentLookup: LookupDisplay | null = null;
 let renderToken = 0;
 let ttsAvailable: boolean | null = null;
+let subtitleController: SubtitleController | null = null;
 
 interface LookupDisplay {
   primary: { s: string; t: string; p: string; d: string[] };
@@ -24,6 +27,7 @@ interface LookupDisplay {
   textInfo: { text: string; node: Node; offset: number };
   clientX: number;
   clientY: number;
+  source?: 'page' | 'subtitle';
 }
 
 // Create Shadow DOM popup container
@@ -53,15 +57,16 @@ popupEl.style.zIndex = '2147483647';
 
 shadow.appendChild(popupEl);
 
-let hoverTimer: any = null;
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
 let currentHighlightedWord: HTMLElement | null = null;
 
 function isCurrentSiteActive(): boolean {
-  return settingsReady && isSiteEnabled(settingsCache, window.location.hostname);
+  return settingsReady && isSiteEnabledForUrl(settingsCache, window.location.href);
 }
 
 function hidePopup() {
-  clearTimeout(hoverTimer);
+  if (hoverTimer) clearTimeout(hoverTimer);
+  hoverTimer = null;
   renderToken += 1;
   currentLookup = null;
   popupEl.style.display = 'none';
@@ -71,11 +76,17 @@ function hidePopup() {
   }
 }
 
+function isPopupEvent(event: MouseEvent): boolean {
+  const target = event.target;
+  return target instanceof Node && (target === host || host.contains(target));
+}
+
 function applySettings(nextSettings: UserSettings) {
   settingsCache = nextSettings;
   settingsReady = true;
   if (!isCurrentSiteActive()) {
     hidePopup();
+    subtitleController?.hide();
   } else if (currentLookup && popupEl.style.display !== 'none') {
     renderLookup(currentLookup);
   }
@@ -83,6 +94,25 @@ function applySettings(nextSettings: UserSettings) {
 
 void getSettings().then(applySettings);
 onSettingsChanged(applySettings);
+
+subtitleController = createSubtitleController({
+  adapters: subtitleAdapters,
+  isEnabled: () =>
+    isCurrentSiteActive() && settingsCache.subtitleLookupEnabled,
+  shouldPause: () => settingsCache.subtitlePauseOnHover,
+  isPopupTarget: isPopupEvent,
+  onShow: (hit, clientX, clientY) => {
+    lookupAndShow(
+      { text: hit.node.nodeValue ?? '', node: hit.node, offset: hit.offset },
+      clientX,
+      clientY,
+      'subtitle'
+    );
+  },
+  onLeave: () => {
+    hidePopup();
+  }
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -108,15 +138,17 @@ document.addEventListener('mouseover', (e) => {
   const textNode = getChineseTextAtEvent(e);
   if (!textNode) return;
 
-  clearTimeout(hoverTimer);
+  if (hoverTimer) clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
     lookupAndShow(textNode, e.clientX, e.clientY);
+    hoverTimer = null;
   }, settingsCache.hoverDelay);
 });
 
 document.addEventListener('mouseout', (e) => {
   if (settingsCache.triggerMode === 'hover') {
-    clearTimeout(hoverTimer);
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = null;
   }
 });
 
@@ -146,11 +178,15 @@ function getChineseTextAtEvent(e: MouseEvent): { text: string; node: Node; offse
     }
   }
 
-  if (!range || !range.startContainer) return null;
-  const node = range.startContainer;
-  if (node.nodeType !== Node.TEXT_NODE) return null;
+  let node = range?.startContainer;
+  let offset = range?.startOffset ?? 0;
+  if (!node || node.nodeType !== Node.TEXT_NODE) {
+    const fallback = getTextFromTextLayer(e.clientX, e.clientY);
+    if (!fallback) return null;
+    node = fallback.node;
+    offset = fallback.offset;
+  }
   const text = node.nodeValue ?? '';
-  const offset = range.startOffset;
 
   // Check if character around offset is Chinese
   if (offset < text.length && /[\u4e00-\u9fa5]/.test(text[offset])) {
@@ -158,6 +194,34 @@ function getChineseTextAtEvent(e: MouseEvent): { text: string; node: Node; offse
   }
   if (offset > 0 && /[\u4e00-\u9fa5]/.test(text[offset - 1])) {
     return { text, node, offset: offset - 1 };
+  }
+  return null;
+}
+
+function getTextFromTextLayer(clientX: number, clientY: number): { node: Node; offset: number } | null {
+  const spans = document.querySelectorAll<HTMLElement>('.textLayer span');
+  for (const span of spans) {
+    const textNode = span.firstChild;
+    if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
+    const text = textNode.nodeValue ?? '';
+    if (!text) continue;
+    for (let offset = 0; offset < text.length; offset += 1) {
+      if (!/[\u4e00-\u9fa5]/.test(text[offset])) continue;
+      const range = document.createRange();
+      range.setStart(textNode, offset);
+      range.setEnd(textNode, offset + 1);
+      const rect = range.getBoundingClientRect();
+      if (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom
+      ) {
+        return { node: textNode, offset };
+      }
+    }
   }
   return null;
 }
@@ -283,6 +347,9 @@ function renderLookup(display: LookupDisplay): void {
   popupEl.style.left = `${left}px`;
   popupEl.style.top = `${top}px`;
   popupEl.style.display = 'block';
+  if (display.source === 'subtitle') {
+    popupEl.style.top = `${Math.max(10, display.clientY - popupEl.offsetHeight - 12)}px`;
+  }
 }
 
 async function openInSidebar(word: string, lang: UserSettings['uiLang']): Promise<void> {
@@ -305,6 +372,8 @@ async function addToWordbook(
   lang: UserSettings['uiLang']
 ): Promise<void> {
   const { primary, textInfo } = display;
+  const pdfSourceUrl = document.documentElement.dataset.pdfSourceUrl;
+  const pdfSourceTitle = document.documentElement.dataset.pdfSourceTitle;
   button.disabled = true;
   try {
     await sendRuntimeMessage({
@@ -314,8 +383,8 @@ async function addToWordbook(
         traditional: primary.t,
         pinyin: primary.p,
         definitions: primary.d,
-        sourceUrl: window.location.href,
-        sourceTitle: document.title,
+        sourceUrl: pdfSourceUrl || window.location.href,
+        sourceTitle: pdfSourceTitle || document.title,
         contextSentence: findContextSentence(textInfo)
       }
     });
@@ -327,7 +396,12 @@ async function addToWordbook(
   }
 }
 
-function lookupAndShow(textInfo: { text: string; node: Node; offset: number }, clientX: number, clientY: number) {
+function lookupAndShow(
+  textInfo: { text: string; node: Node; offset: number },
+  clientX: number,
+  clientY: number,
+  source: 'page' | 'subtitle' = 'page'
+) {
   if (!isCurrentSiteActive()) return;
   const subText = textInfo.text.slice(textInfo.offset);
   chrome.runtime.sendMessage({ type: 'MATCH_TEXT', text: subText, index: 0 }, (response) => {
@@ -347,7 +421,8 @@ function lookupAndShow(textInfo: { text: string; node: Node; offset: number }, c
       match: response.match,
       textInfo,
       clientX,
-      clientY
+      clientY,
+      source
     };
     renderLookup(currentLookup);
   });

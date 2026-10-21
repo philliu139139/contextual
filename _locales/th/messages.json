@@ -289,5 +289,56 @@
   },
   "privacyLink": {
     "message": "ความเป็นส่วนตัวและเกี่ยวกับ"
+  },
+  "openPdfReader": {
+    "message": "เปิด PDF ในตัวอ่าน zh-ext"
+  },
+  "pdfReaderTitle": {
+    "message": "อ่าน PDF ด้วย zh-ext"
+  },
+  "pdfReaderHelp": {
+    "message": "เปิด PDF จากที่อยู่เว็บหรือเลือกไฟล์ในเครื่อง วางเมาส์เหนือข้อความภาษาจีนเพื่อค้นหาคำ"
+  },
+  "pdfOpenLocal": {
+    "message": "เปิด PDF ในเครื่อง"
+  },
+  "pdfZoom": {
+    "message": "ซูม"
+  },
+  "pdfFitWidth": {
+    "message": "พอดีความกว้าง"
+  },
+  "pdfLoading": {
+    "message": "กำลังโหลด PDF…"
+  },
+  "pdfLoadFailed": {
+    "message": "ไม่สามารถเปิด PDF นี้ได้"
+  },
+  "pdfRenderFailed": {
+    "message": "ไม่สามารถแสดงหน้านี้ได้"
+  },
+  "pdfPermissionDenied": {
+    "message": "ไม่ได้รับอนุญาตให้เข้าถึง PDF โปรดดาวน์โหลดไฟล์แล้วเปิดในเครื่องแทน"
+  },
+  "pdfInvalidUrl": {
+    "message": "ที่อยู่ PDF ต้องขึ้นต้นด้วย http:// หรือ https://"
+  },
+  "pdfNoText": {
+    "message": "หน้านี้ไม่มีข้อความที่เลือกได้ (หน้ารูปภาพสแกน) OCR ยังไม่พร้อมใช้งาน"
+  },
+  "subtitleTitle": {
+    "message": "คำบรรยายวิดีโอ"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "ค้นหาคำในคำบรรยายวิดีโอ"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "หยุดวิดีโอชั่วคราวขณะชี้เมาส์ที่คำบรรยาย"
+  },
+  "pdfOpenRemote": {
+    "message": "เปิด PDF จากระยะไกล"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "คลิกเพื่ออนุญาตการเข้าถึงต้นทาง PDF นี้ หรือดาวน์โหลดแล้วเปิดไฟล์ในเครื่อง"
   }
 }

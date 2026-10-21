@@ -24,6 +24,8 @@ async function init() {
   const siteToggle = document.getElementById('siteToggle') as HTMLInputElement;
   const openOptionsBtn = document.getElementById('openOptions');
   const openSidebarBtn = document.getElementById('openSidebar');
+  const openPdfReaderBtn = document.getElementById('openPdfReader');
+  const popupStatus = document.getElementById('popupStatus');
 
   globalToggle.checked = settings.enabled;
 
@@ -72,6 +74,41 @@ async function init() {
       if (window.id === undefined) return;
       void chrome.sidePanel.open({ windowId: window.id });
     });
+  });
+
+  openPdfReaderBtn?.addEventListener('click', async () => {
+    let viewerUrl = chrome.runtime.getURL('pdf/viewer.html');
+    let pdfUrl: URL | null = null;
+    try {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      const currentUrl = tabs[0]?.url;
+      if (currentUrl) {
+        const parsed = new URL(currentUrl);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          const isPdf = parsed.pathname.toLowerCase().endsWith('.pdf');
+          if (isPdf) pdfUrl = parsed;
+        }
+      }
+    } catch {
+      // Opening an empty reader still lets the user choose a local PDF.
+    }
+    if (pdfUrl) {
+      try {
+        const origin = `${pdfUrl.origin}/*`;
+        const granted = await chrome.permissions.contains({ origins: [origin] })
+          || await chrome.permissions.request({ origins: [origin] });
+        if (granted) {
+          viewerUrl += `?file=${encodeURIComponent(pdfUrl.href)}`;
+        } else {
+          viewerUrl += '?permission=denied';
+          if (popupStatus) popupStatus.textContent = t('pdfPermissionDenied', settings.uiLang);
+        }
+      } catch {
+        viewerUrl += '?permission=denied';
+        if (popupStatus) popupStatus.textContent = t('pdfPermissionDenied', settings.uiLang);
+      }
+    }
+    await chrome.tabs.create({ url: viewerUrl });
   });
 }
 

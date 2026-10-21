@@ -289,5 +289,56 @@
   },
   "privacyLink": {
     "message": "プライバシーと概要"
+  },
+  "openPdfReader": {
+    "message": "zh-ext リーダーで PDF を開く"
+  },
+  "pdfReaderTitle": {
+    "message": "zh-ext で PDF を読む"
+  },
+  "pdfReaderHelp": {
+    "message": "Web アドレスまたはローカルファイルから PDF を開けます。中国語にカーソルを合わせると単語を調べられます。"
+  },
+  "pdfOpenLocal": {
+    "message": "ローカル PDF を開く"
+  },
+  "pdfZoom": {
+    "message": "ズーム"
+  },
+  "pdfFitWidth": {
+    "message": "幅に合わせる"
+  },
+  "pdfLoading": {
+    "message": "PDF を読み込み中…"
+  },
+  "pdfLoadFailed": {
+    "message": "この PDF を開けませんでした。"
+  },
+  "pdfRenderFailed": {
+    "message": "このページを表示できませんでした。"
+  },
+  "pdfPermissionDenied": {
+    "message": "PDF へのアクセスが許可されませんでした。ファイルをダウンロードしてローカルで開いてください。"
+  },
+  "pdfInvalidUrl": {
+    "message": "PDF アドレスは http:// または https:// で始まる必要があります。"
+  },
+  "pdfNoText": {
+    "message": "このページには選択可能なテキストがありません（スキャンページ）。OCR はまだ利用できません。"
+  },
+  "subtitleTitle": {
+    "message": "動画の字幕"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "動画の字幕内の単語を調べる"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "字幕にカーソルを合わせている間、動画を一時停止する"
+  },
+  "pdfOpenRemote": {
+    "message": "リモート PDF を開く"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "この PDF の配信元へのアクセスを許可するにはクリックしてください。またはダウンロードしてローカルファイルを開いてください。"
   }
 }

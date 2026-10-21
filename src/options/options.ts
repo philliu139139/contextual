@@ -132,6 +132,10 @@ async function init() {
   const displayMode = document.getElementById('displayMode') as HTMLSelectElement;
   const phoneticType = document.getElementById('phoneticType') as HTMLSelectElement;
   const toneColors = document.getElementById('toneColors') as HTMLInputElement;
+  const subtitleLookupEnabled = document.getElementById(
+    'subtitleLookupEnabled'
+  ) as HTMLInputElement;
+  const subtitlePauseOnHover = document.getElementById('subtitlePauseOnHover') as HTMLInputElement;
   const reviewNotificationsEnabled = document.getElementById(
     'reviewNotificationsEnabled'
   ) as HTMLInputElement;
@@ -156,6 +160,8 @@ async function init() {
   displayMode.value = settings.displayMode;
   phoneticType.value = settings.phoneticType;
   toneColors.checked = settings.toneColors;
+  subtitleLookupEnabled.checked = settings.subtitleLookupEnabled;
+  subtitlePauseOnHover.checked = settings.subtitlePauseOnHover;
   reviewNotificationsEnabled.checked = settings.reviewNotificationsEnabled;
   quietHoursStart.value = settings.quietHoursStart;
   quietHoursEnd.value = settings.quietHoursEnd;
@@ -197,6 +203,19 @@ async function init() {
   displayMode.addEventListener('change', update);
   phoneticType.addEventListener('change', update);
   toneColors.addEventListener('change', update);
+  const updateSubtitleSettings = () => {
+    settings = {
+      ...settings,
+      subtitleLookupEnabled: subtitleLookupEnabled.checked,
+      subtitlePauseOnHover: subtitlePauseOnHover.checked
+    };
+    void saveSettings({
+      subtitleLookupEnabled: subtitleLookupEnabled.checked,
+      subtitlePauseOnHover: subtitlePauseOnHover.checked
+    });
+  };
+  subtitleLookupEnabled.addEventListener('change', updateSubtitleSettings);
+  subtitlePauseOnHover.addEventListener('change', updateSubtitleSettings);
   reviewNotificationsEnabled.addEventListener('change', () => {
     // Permission requests must happen directly in the user gesture callback.
     if (reviewNotificationsEnabled.checked) {

@@ -54,6 +54,11 @@ if (manifest) {
   checkFile(manifest.options_ui?.page, 'options_ui.page');
   checkFile(manifest.side_panel?.default_path, 'side_panel.default_path');
   checkFile(manifest.background?.service_worker, 'background.service_worker');
+  checkFile('pdf/viewer.html', 'pdf.viewer');
+  checkFile('pdf/pdf.worker.min.mjs', 'pdf.worker');
+  if (!existsSync(join(distDir, 'pdf/cmaps'))) {
+    fail('pdf.cmaps: missing dist/pdf/cmaps');
+  }
 
   const contentScripts = Array.isArray(manifest.content_scripts) ? manifest.content_scripts : [];
   if (contentScripts.length === 0) {
@@ -95,6 +100,7 @@ if (manifest) {
   checkHtmlAssets(manifest.action?.default_popup, 'action.default_popup');
   checkHtmlAssets(manifest.options_ui?.page, 'options_ui.page');
   checkHtmlAssets(manifest.side_panel?.default_path, 'side_panel.default_path');
+  checkHtmlAssets('pdf/viewer.html', 'pdf.viewer');
 }
 
 if (errors.length > 0) {

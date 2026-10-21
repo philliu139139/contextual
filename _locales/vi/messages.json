@@ -289,5 +289,56 @@
   },
   "privacyLink": {
     "message": "Quyền riêng tư và giới thiệu"
+  },
+  "openPdfReader": {
+    "message": "Mở PDF trong trình đọc zh-ext"
+  },
+  "pdfReaderTitle": {
+    "message": "Đọc PDF với zh-ext"
+  },
+  "pdfReaderHelp": {
+    "message": "Mở PDF từ địa chỉ web hoặc chọn tệp cục bộ. Di chuột qua chữ Trung để tra từ."
+  },
+  "pdfOpenLocal": {
+    "message": "Mở PDF cục bộ"
+  },
+  "pdfZoom": {
+    "message": "Thu phóng"
+  },
+  "pdfFitWidth": {
+    "message": "Vừa chiều rộng"
+  },
+  "pdfLoading": {
+    "message": "Đang tải PDF…"
+  },
+  "pdfLoadFailed": {
+    "message": "Không thể mở PDF này."
+  },
+  "pdfRenderFailed": {
+    "message": "Không thể hiển thị trang này."
+  },
+  "pdfPermissionDenied": {
+    "message": "Quyền truy cập PDF chưa được cấp. Hãy tải tệp xuống và mở cục bộ."
+  },
+  "pdfInvalidUrl": {
+    "message": "Địa chỉ PDF phải bắt đầu bằng http:// hoặc https://."
+  },
+  "pdfNoText": {
+    "message": "Trang này không có văn bản có thể chọn (trang quét). OCR chưa được hỗ trợ."
+  },
+  "subtitleTitle": {
+    "message": "Phụ đề video"
+  },
+  "subtitleLookupEnabledLabel": {
+    "message": "Tra từ trong phụ đề video"
+  },
+  "subtitlePauseOnHoverLabel": {
+    "message": "Tạm dừng video khi di chuột qua phụ đề"
+  },
+  "pdfOpenRemote": {
+    "message": "Mở PDF từ xa"
+  },
+  "pdfRemoteNeedsAccess": {
+    "message": "Nhấp để cho phép truy cập nguồn PDF này, hoặc tải xuống rồi mở tệp cục bộ."
   }
 }

@@ -8,3 +8,17 @@
 - Version bundled: 2026-10-19 (data/raw/cedict_1_0_ts_utf-8_mdbg.txt.gz, 125,303 entries)
 - Changes made: converted to a compact JSON format by scripts/build-dict.mjs; entries are not edited.
 - Generated dictionary data files distributed with this extension also fall under CC BY-SA 4.0.
+
+## PDF.js (pdfjs-dist)
+- Version bundled: 6.4.299
+- License: Apache License 2.0 (verified with `npm view pdfjs-dist license`)
+- Copyright: Copyright 2012 Mozilla Foundation and contributors
+- Source: https://github.com/mozilla/pdf.js
+- License text: https://www.apache.org/licenses/LICENSE-2.0
+- Bundled files: pdf.js library, `pdf.worker.min.mjs`, predefined CMap data, standard font data, and WebAssembly image decoders.
+
+The predefined Adobe CMap files are Copyright 1990-2009 Adobe Systems Incorporated and are distributed under the BSD 3-Clause license included at `pdfjs-dist/cmaps/LICENSE`.
+
+The standard font files include Liberation fonts (Copyright 2007-2011 Red Hat, Inc., GPLv2 with font exception) and Foxit PDFium fonts (Copyright 2014 PDFium Authors, BSD 3-Clause). Their full license texts are bundled under `pdf/standard_fonts/`.
+
+The WebAssembly image decoders include PDFium/Mozilla components under Apache-2.0, BSD, and MIT licenses; full notices are bundled under `pdf/wasm/`.

@@ -4,6 +4,7 @@ import {
   hostnameMatchesSite,
   isInQuietHours,
   isSiteEnabled,
+  isSiteEnabledForUrl,
   normalizeHostname
 } from '../src/core/settings';
 
@@ -16,6 +17,8 @@ describe('Settings and Site Toggle Logic', () => {
     expect(DEFAULT_SETTINGS.quietHoursStart).toBe('22:00');
     expect(DEFAULT_SETTINGS.quietHoursEnd).toBe('08:00');
     expect(DEFAULT_SETTINGS.reviewFrontMode).toBe('word');
+    expect(DEFAULT_SETTINGS.subtitleLookupEnabled).toBe(true);
+    expect(DEFAULT_SETTINGS.subtitlePauseOnHover).toBe(true);
   });
 
   test('normalizeHostname trims dots and normalizes casing', () => {
@@ -36,6 +39,14 @@ describe('Settings and Site Toggle Logic', () => {
 
     const disabledGlobal = { ...settings, enabled: false };
     expect(isSiteEnabled(disabledGlobal, 'google.com')).toBe(false);
+  });
+
+  test('isSiteEnabledForUrl keeps extension pages enabled and honors blocked web origins', () => {
+    const settings = { ...DEFAULT_SETTINGS, disabledSites: ['example.com'] };
+    expect(isSiteEnabledForUrl(settings, 'chrome-extension://abc/pdf/viewer.html')).toBe(true);
+    expect(isSiteEnabledForUrl(settings, 'https://example.com/doc.pdf')).toBe(false);
+    expect(isSiteEnabledForUrl(settings, 'https://other.test/doc.pdf')).toBe(true);
+    expect(isSiteEnabledForUrl({ ...settings, enabled: false }, 'chrome-extension://abc/pdf/viewer.html')).toBe(false);
   });
 
   test('isInQuietHours handles same-day and overnight ranges', () => {
