@@ -5,8 +5,11 @@
   "type": "module",
   "scripts": {
     "build:dict": "node scripts/build-dict.mjs",
-    "prebuild": "node scripts/build-dict.mjs --check-only || npm run build:dict",
+    "build:icons": "node scripts/make-icons.mjs",
+    "prebuild": "node scripts/make-icons.mjs && (node scripts/build-dict.mjs --check-only || npm run build:dict)",
     "build": "vite build",
+    "postbuild": "node scripts/verify-dist.mjs",
+    "verify": "node scripts/verify-dist.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
