@@ -294,3 +294,32 @@ describe('API errors', () => {
     await expect(api.startEmail('a@b.c')).rejects.toMatchObject({ status: 429, code: 'rate_limited' });
   });
 });
+
+describe('pull cursor (regression: never start pull from the push response cursor)', () => {
+  let repo: WordbookRepository;
+  beforeEach(async () => {
+    repo = await freshRepository();
+  });
+
+  it('first login on an empty device pulls from the beginning, not from the push head cursor', async () => {
+    const pull = vi.fn(async (): Promise<PullResponse> => ({
+      words: [word({ id: 'history-1', deviceId: 'device-b' })],
+      reviewLogs: [],
+      cursor: 'c-head',
+      hasMore: false
+    }));
+    const storage = createMemoryStorage({ syncFirstLoginDone: false });
+    const result = await runSync(context(fakeApi({ pull }), repo, storage), storage);
+    expect(pull.mock.calls[0][1]).toBe('');
+    expect(result.pulled).toBe(1);
+    expect(await repo.get('history-1')).toBeTruthy();
+  });
+
+  it('later syncs pull from the stored cursor so other devices\' changes are not skipped', async () => {
+    await repo.add({ simplified: '四', pinyin: 'si4', deviceId: 'device-a' });
+    const pull = vi.fn(async (): Promise<PullResponse> => ({ words: [], reviewLogs: [], cursor: 'c9', hasMore: false }));
+    const storage = createMemoryStorage({ syncFirstLoginDone: true, syncCursor: 'c5' });
+    await runSync(context(fakeApi({ pull }), repo, storage), storage);
+    expect(pull.mock.calls[0][1]).toBe('c5');
+  });
+});

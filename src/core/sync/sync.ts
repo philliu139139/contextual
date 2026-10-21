@@ -152,8 +152,10 @@ export async function runSync(
     const firstLogin = values[FIRST_LOGIN_KEY] !== true;
     const cursor = typeof values[CURSOR_KEY] === 'string' ? (values[CURSOR_KEY] as string) : '';
     const pushed = await pushPending(context, firstLogin);
-    // The push response cursor is after our own writes; do not re-import our echo.
-    const pull = await pullAll(context, storage, pushed.cursor ?? (firstLogin ? '' : cursor));
+    // Always pull from our own stored cursor, never from the push response cursor: the push cursor is the
+    // server head, so starting there would skip other devices' changes (and all history on first login).
+    // Our own echoed records merge as LWW no-ops and are not re-marked as locally modified.
+    const pull = await pullAll(context, storage, firstLogin ? '' : cursor);
     if (firstLogin) await storage.set({ [FIRST_LOGIN_KEY]: true });
     const status: SyncStatus = {
       state: 'idle',
