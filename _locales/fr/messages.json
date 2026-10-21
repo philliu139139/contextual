@@ -3,15 +3,78 @@
     "message": "zh-ext (working title)"
   },
   "extDesc": {
-    "message": "Chinese learning browser extension"
+    "message": "Extension de navigateur pour apprendre le chinois"
   },
   "reviewSoon": {
-    "message": "Vocabulary & Review Coming Soon"
+    "message": "Vocabulaire et révision bientôt disponibles"
   },
   "settingsTitle": {
     "message": "zh-ext Settings"
   },
   "aboutAttribution": {
-    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+    "message": "Données de dictionnaire basées sur CC-CEDICT (CC BY-SA 4.0)"
+  },
+  "enableExtension": {
+    "message": "Activer l'extension"
+  },
+  "enableCurrentSite": {
+    "message": "Activer sur le site actuel"
+  },
+  "openOptions": {
+    "message": "Ouvrir les options"
+  },
+  "openSidebar": {
+    "message": "Ouvrir le panneau latéral"
+  },
+  "sidebarTitle": {
+    "message": "Panneau latéral zh-ext"
+  },
+  "uiLangLabel": {
+    "message": "Langue de l'interface :"
+  },
+  "triggerModeLabel": {
+    "message": "Mode de déclenchement :"
+  },
+  "hoverDelayLabel": {
+    "message": "Délai de survol (ms) :"
+  },
+  "displayModeLabel": {
+    "message": "Mode d'affichage :"
+  },
+  "phoneticTypeLabel": {
+    "message": "Type phonétique :"
+  },
+  "useToneColors": {
+    "message": "Utiliser les couleurs de tons"
+  },
+  "disabledSitesTitle": {
+    "message": "Sites désactivés"
+  },
+  "addSite": {
+    "message": "Ajouter un site"
+  },
+  "removeSite": {
+    "message": "Supprimer"
+  },
+  "triggerHover": {
+    "message": "Survol"
+  },
+  "triggerClick": {
+    "message": "Clic"
+  },
+  "displaySimplified": {
+    "message": "Simplifié"
+  },
+  "displayTraditional": {
+    "message": "Traditionnel"
+  },
+  "phoneticPinyin": {
+    "message": "Pinyin"
+  },
+  "phoneticZhuyin": {
+    "message": "Zhuyin"
+  },
+  "phoneticOff": {
+    "message": "Désactivé"
   }
 }

@@ -50,13 +50,13 @@ export default defineConfig({
   plugins: [extensionAssetsPlugin()],
   build: {
     outDir: 'dist',
+    emptyOutDir: true,
     rollupOptions: {
       input: {
         popup: resolve(rootDir, 'src/popup/popup.html'),
         options: resolve(rootDir, 'src/options/options.html'),
         sidepanel: resolve(rootDir, 'src/sidepanel/sidepanel.html'),
-        background: resolve(rootDir, 'src/background/background.ts'),
-        content: resolve(rootDir, 'src/content/content.ts')
+        background: resolve(rootDir, 'src/background/background.ts')
       },
       output: {
         entryFileNames: '[name].js',

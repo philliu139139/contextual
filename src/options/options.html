@@ -13,10 +13,10 @@
   </style>
 </head>
 <body>
-  <h1>zh-ext Options</h1>
+  <h1 data-i18n="settingsTitle">zh-ext Settings</h1>
   <div class="section">
     <label>
-      UI Language:
+      <span data-i18n="uiLangLabel">UI Language:</span>
       <select id="uiLang">
         <option value="en">English</option>
         <option value="ja">日本語</option>
@@ -29,44 +29,44 @@
       </select>
     </label>
     <label>
-      Trigger Mode:
+      <span data-i18n="triggerModeLabel">Trigger Mode:</span>
       <select id="triggerMode">
-        <option value="hover">Hover</option>
-        <option value="click">Click</option>
+        <option value="hover" data-i18n="triggerHover">Hover</option>
+        <option value="click" data-i18n="triggerClick">Click</option>
       </select>
     </label>
     <label>
-      Hover Delay (ms):
+      <span data-i18n="hoverDelayLabel">Hover Delay (ms):</span>
       <input type="number" id="hoverDelay" min="0" max="2000" step="50">
     </label>
     <label>
-      Display Mode:
+      <span data-i18n="displayModeLabel">Display Mode:</span>
       <select id="displayMode">
-        <option value="simplified">Simplified</option>
-        <option value="traditional">Traditional</option>
+        <option value="simplified" data-i18n="displaySimplified">Simplified</option>
+        <option value="traditional" data-i18n="displayTraditional">Traditional</option>
       </select>
     </label>
     <label>
-      Phonetic Type:
+      <span data-i18n="phoneticTypeLabel">Phonetic Type:</span>
       <select id="phoneticType">
-        <option value="pinyin">Pinyin</option>
-        <option value="zhuyin">Zhuyin</option>
-        <option value="off">Off</option>
+        <option value="pinyin" data-i18n="phoneticPinyin">Pinyin</option>
+        <option value="zhuyin" data-i18n="phoneticZhuyin">Zhuyin</option>
+        <option value="off" data-i18n="phoneticOff">Off</option>
       </select>
     </label>
     <label>
-      <input type="checkbox" id="toneColors"> Use Tone Colors
+      <input type="checkbox" id="toneColors"> <span data-i18n="useToneColors">Use Tone Colors</span>
     </label>
   </div>
 
   <div class="section">
-    <h3>Disabled Sites</h3>
+    <h3 data-i18n="disabledSitesTitle">Disabled Sites</h3>
     <div id="disabledSitesList"></div>
     <input type="text" id="newDisabledSite" placeholder="example.com">
-    <button id="addSite">Add Site</button>
+    <button id="addSite" data-i18n="addSite">Add Site</button>
   </div>
 
-  <div class="attribution">
+  <div class="attribution" data-i18n="aboutAttribution">
     Dictionary data based on <a href="https://www.mdbg.net/chinese/dictionary?page=cc-cedict" target="_blank">CC-CEDICT</a> (CC BY-SA 4.0).
   </div>
 

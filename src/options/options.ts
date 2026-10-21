@@ -1,7 +1,47 @@
-import { getSettings, saveSettings } from '../core/settings';
+import { resolveUiLanguage, t } from '../core/i18n';
+import {
+  getSettings,
+  normalizeHostname,
+  onSettingsChanged,
+  saveSettings,
+  type UserSettings
+} from '../core/settings';
+
+let settings: UserSettings;
+
+function renderText() {
+  const lang = resolveUiLanguage(settings.uiLang);
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
+    const key = element.dataset.i18n;
+    if (key) element.textContent = t(key, lang);
+  });
+  document.title = t('settingsTitle', lang);
+}
+
+function renderDisabledSites(sites: string[], removeLabel: string) {
+  const disabledSitesList = document.getElementById('disabledSitesList') as HTMLElement;
+  disabledSitesList.innerHTML = '';
+  sites.forEach((site) => {
+    const div = document.createElement('div');
+    div.style.display = 'flex';
+    div.style.justifyContent = 'space-between';
+    div.style.marginBottom = '4px';
+    const siteName = document.createElement('span');
+    siteName.textContent = site;
+    const removeButton = document.createElement('button');
+    removeButton.textContent = removeLabel;
+    removeButton.addEventListener('click', async () => {
+      const updated = sites.filter((item) => item !== site);
+      settings = { ...settings, disabledSites: updated };
+      await saveSettings({ disabledSites: updated });
+    });
+    div.append(siteName, removeButton);
+    disabledSitesList.appendChild(div);
+  });
+}
 
 async function init() {
-  const settings = await getSettings();
+  settings = await getSettings();
 
   const uiLang = document.getElementById('uiLang') as HTMLSelectElement;
   const triggerMode = document.getElementById('triggerMode') as HTMLSelectElement;
@@ -20,34 +60,34 @@ async function init() {
   phoneticType.value = settings.phoneticType;
   toneColors.checked = settings.toneColors;
 
-  function renderDisabledSites(sites: string[]) {
-    disabledSitesList.innerHTML = '';
-    sites.forEach((site) => {
-      const div = document.createElement('div');
-      div.style.display = 'flex';
-      div.style.justifyContent = 'space-between';
-      div.style.marginBottom = '4px';
-      div.innerHTML = `<span>${site}</span> <button data-site="${site}">Remove</button>`;
-      div.querySelector('button')?.addEventListener('click', async () => {
-        const updated = sites.filter((s) => s !== site);
-        await saveSettings({ disabledSites: updated });
-        renderDisabledSites(updated);
-      });
-      disabledSitesList.appendChild(div);
-    });
-  }
-
-  renderDisabledSites(settings.disabledSites);
+  renderText();
+  renderDisabledSites(settings.disabledSites, t('removeSite', resolveUiLanguage(settings.uiLang)));
+  onSettingsChanged((nextSettings) => {
+    settings = nextSettings;
+    uiLang.value = settings.uiLang;
+    renderText();
+    renderDisabledSites(settings.disabledSites, t('removeSite', resolveUiLanguage(settings.uiLang)));
+  });
 
   const update = async () => {
-    await saveSettings({
-      uiLang: uiLang.value,
-      triggerMode: triggerMode.value as any,
+    settings = {
+      ...settings,
+      uiLang: uiLang.value as UserSettings['uiLang'],
+      triggerMode: triggerMode.value as UserSettings['triggerMode'],
       hoverDelay: Number(hoverDelay.value),
-      displayMode: displayMode.value as any,
-      phoneticType: phoneticType.value as any,
+      displayMode: displayMode.value as UserSettings['displayMode'],
+      phoneticType: phoneticType.value as UserSettings['phoneticType'],
+      toneColors: toneColors.checked
+    };
+    await saveSettings({
+      uiLang: settings.uiLang,
+      triggerMode: settings.triggerMode,
+      hoverDelay: settings.hoverDelay,
+      displayMode: settings.displayMode,
+      phoneticType: settings.phoneticType,
       toneColors: toneColors.checked
     });
+    renderText();
   };
 
   uiLang.addEventListener('change', update);
@@ -58,13 +98,12 @@ async function init() {
   toneColors.addEventListener('change', update);
 
   addSiteBtn?.addEventListener('click', async () => {
-    const val = newDisabledSite.value.trim();
+    const val = normalizeHostname(newDisabledSite.value);
     if (val && !settings.disabledSites.includes(val)) {
       const updated = [...settings.disabledSites, val];
+      settings = { ...settings, disabledSites: updated };
       await saveSettings({ disabledSites: updated });
-      settings.disabledSites = updated;
       newDisabledSite.value = '';
-      renderDisabledSites(updated);
     }
   });
 }

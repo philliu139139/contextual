@@ -1,5 +1,10 @@
 import { describe, test, expect } from 'vitest';
-import { DEFAULT_SETTINGS, isSiteEnabled } from '../src/core/settings';
+import {
+  DEFAULT_SETTINGS,
+  hostnameMatchesSite,
+  isSiteEnabled,
+  normalizeHostname
+} from '../src/core/settings';
 
 describe('Settings and Site Toggle Logic', () => {
   test('default settings are correct', () => {
@@ -8,13 +13,23 @@ describe('Settings and Site Toggle Logic', () => {
     expect(DEFAULT_SETTINGS.hoverDelay).toBe(300);
   });
 
-  test('isSiteEnabled checks global and disabled sites list', () => {
+  test('normalizeHostname trims dots and normalizes casing', () => {
+    expect(normalizeHostname('  .Sub.Example.COM. ')).toBe('sub.example.com');
+  });
+
+  test('hostnameMatchesSite matches exact hostnames and subdomains', () => {
+    expect(hostnameMatchesSite('example.com', 'example.com')).toBe(true);
+    expect(hostnameMatchesSite('news.example.com', 'example.com')).toBe(true);
+    expect(hostnameMatchesSite('badexample.com', 'example.com')).toBe(false);
+  });
+
+  test('isSiteEnabled checks settings and disabled sites list pure function', () => {
     const settings = { ...DEFAULT_SETTINGS, disabledSites: ['example.com'] };
-    expect(isSiteEnabled('https://example.com/page', settings)).toBe(false);
-    expect(isSiteEnabled('https://sub.example.com/page', settings)).toBe(false);
-    expect(isSiteEnabled('https://google.com/', settings)).toBe(true);
+    expect(isSiteEnabled(settings, 'example.com')).toBe(false);
+    expect(isSiteEnabled(settings, 'sub.example.com')).toBe(false);
+    expect(isSiteEnabled(settings, 'google.com')).toBe(true);
 
     const disabledGlobal = { ...settings, enabled: false };
-    expect(isSiteEnabled('https://google.com/', disabledGlobal)).toBe(false);
+    expect(isSiteEnabled(disabledGlobal, 'google.com')).toBe(false);
   });
 });

@@ -1,29 +1,17 @@
 import { pinyinToToneMarks, pinyinToZhuyin } from '../core/phonetic';
+import {
+  DEFAULT_SETTINGS,
+  getSettings,
+  isSiteEnabled,
+  onSettingsChanged,
+  type UserSettings
+} from '../core/settings';
 import { speakText } from '../core/tts';
 
 console.log('zh-ext content script loaded.');
 
-let settingsCache = {
-  enabled: true,
-  triggerMode: 'hover' as 'hover' | 'click',
-  hoverDelay: 300,
-  displayMode: 'simplified' as 'simplified' | 'traditional',
-  phoneticType: 'pinyin' as 'pinyin' | 'zhuyin' | 'off',
-  toneColors: true,
-  disabledSites: [] as string[]
-};
-
-// Load settings initially
-if (typeof chrome !== 'undefined' && chrome.storage) {
-  chrome.storage.sync.get(settingsCache, (items) => {
-    settingsCache = { ...settingsCache, ...items };
-  });
-  chrome.storage.onChanged.addListener((changes) => {
-    for (const [key, { newValue }] of Object.entries(changes)) {
-      (settingsCache as any)[key] = newValue;
-    }
-  });
-}
+let settingsCache: UserSettings = { ...DEFAULT_SETTINGS };
+let settingsReady = false;
 
 // Create Shadow DOM popup container
 const host = document.createElement('div');
@@ -55,13 +43,29 @@ shadow.appendChild(popupEl);
 let hoverTimer: any = null;
 let currentHighlightedWord: HTMLElement | null = null;
 
+function isCurrentSiteActive(): boolean {
+  return settingsReady && isSiteEnabled(settingsCache, window.location.hostname);
+}
+
 function hidePopup() {
+  clearTimeout(hoverTimer);
   popupEl.style.display = 'none';
   if (currentHighlightedWord) {
     currentHighlightedWord.style.background = '';
     currentHighlightedWord = null;
   }
 }
+
+function applySettings(nextSettings: UserSettings) {
+  settingsCache = nextSettings;
+  settingsReady = true;
+  if (!isCurrentSiteActive()) {
+    hidePopup();
+  }
+}
+
+void getSettings().then(applySettings);
+onSettingsChanged(applySettings);
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -70,7 +74,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('mouseover', (e) => {
-  if (!settingsCache.enabled || settingsCache.triggerMode !== 'hover') return;
+  if (!isCurrentSiteActive() || settingsCache.triggerMode !== 'hover') return;
   const target = e.target as HTMLElement;
   if (!target || target.shadowRoot || target.closest('#zh-ext-host')) return;
 
@@ -90,7 +94,7 @@ document.addEventListener('mouseout', (e) => {
 });
 
 document.addEventListener('click', (e) => {
-  if (!settingsCache.enabled || settingsCache.triggerMode !== 'click') return;
+  if (!isCurrentSiteActive() || settingsCache.triggerMode !== 'click') return;
   const target = e.target as HTMLElement;
   if (!target || target.shadowRoot || target.closest('#zh-ext-host')) return;
 
@@ -132,8 +136,13 @@ function getChineseTextAtEvent(e: MouseEvent): { text: string; node: Node; offse
 }
 
 function lookupAndShow(textInfo: { text: string; node: Node; offset: number }, clientX: number, clientY: number) {
+  if (!isCurrentSiteActive()) return;
   const subText = textInfo.text.slice(textInfo.offset);
   chrome.runtime.sendMessage({ type: 'MATCH_TEXT', text: subText, index: 0 }, (response) => {
+    if (!isCurrentSiteActive()) {
+      hidePopup();
+      return;
+    }
     if (!response || !response.match || !response.entries || response.entries.length === 0) {
       return;
     }

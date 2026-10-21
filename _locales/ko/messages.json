@@ -3,15 +3,78 @@
     "message": "zh-ext (working title)"
   },
   "extDesc": {
-    "message": "Chinese learning browser extension"
+    "message": "중국어 학습 브라우저 확장 프로그램"
   },
   "reviewSoon": {
-    "message": "Vocabulary & Review Coming Soon"
+    "message": "어휘 및 복습 곧 제공"
   },
   "settingsTitle": {
     "message": "zh-ext Settings"
   },
   "aboutAttribution": {
-    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+    "message": "CC-CEDICT(CC BY-SA 4.0) 기반 사전 데이터"
+  },
+  "enableExtension": {
+    "message": "확장 프로그램 사용"
+  },
+  "enableCurrentSite": {
+    "message": "현재 사이트에서 사용"
+  },
+  "openOptions": {
+    "message": "설정 열기"
+  },
+  "openSidebar": {
+    "message": "사이드바 열기"
+  },
+  "sidebarTitle": {
+    "message": "zh-ext 사이드바"
+  },
+  "uiLangLabel": {
+    "message": "UI 언어:"
+  },
+  "triggerModeLabel": {
+    "message": "실행 방식:"
+  },
+  "hoverDelayLabel": {
+    "message": "호버 지연 (ms):"
+  },
+  "displayModeLabel": {
+    "message": "표시 모드:"
+  },
+  "phoneticTypeLabel": {
+    "message": "발음 표기:"
+  },
+  "useToneColors": {
+    "message": "성조 색상 사용"
+  },
+  "disabledSitesTitle": {
+    "message": "비활성화된 사이트"
+  },
+  "addSite": {
+    "message": "사이트 추가"
+  },
+  "removeSite": {
+    "message": "삭제"
+  },
+  "triggerHover": {
+    "message": "호버"
+  },
+  "triggerClick": {
+    "message": "클릭"
+  },
+  "displaySimplified": {
+    "message": "간체"
+  },
+  "displayTraditional": {
+    "message": "번체"
+  },
+  "phoneticPinyin": {
+    "message": "병음"
+  },
+  "phoneticZhuyin": {
+    "message": "주음"
+  },
+  "phoneticOff": {
+    "message": "끔"
   }
 }

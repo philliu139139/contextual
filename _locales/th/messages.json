@@ -3,15 +3,78 @@
     "message": "zh-ext (working title)"
   },
   "extDesc": {
-    "message": "Chinese learning browser extension"
+    "message": "ส่วนขยายเบราว์เซอร์สำหรับเรียนภาษาจีน"
   },
   "reviewSoon": {
-    "message": "Vocabulary & Review Coming Soon"
+    "message": "คำศัพท์และการทบทวนเร็ว ๆ นี้"
   },
   "settingsTitle": {
     "message": "zh-ext Settings"
   },
   "aboutAttribution": {
-    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+    "message": "ข้อมูลพจนานุกรมอ้างอิงจาก CC-CEDICT (CC BY-SA 4.0)"
+  },
+  "enableExtension": {
+    "message": "เปิดใช้งานส่วนขยาย"
+  },
+  "enableCurrentSite": {
+    "message": "เปิดใช้งานในเว็บไซต์นี้"
+  },
+  "openOptions": {
+    "message": "เปิดการตั้งค่า"
+  },
+  "openSidebar": {
+    "message": "เปิดแถบด้านข้าง"
+  },
+  "sidebarTitle": {
+    "message": "แถบด้านข้าง zh-ext"
+  },
+  "uiLangLabel": {
+    "message": "ภาษาของส่วนติดต่อผู้ใช้:"
+  },
+  "triggerModeLabel": {
+    "message": "โหมดการเรียกใช้:"
+  },
+  "hoverDelayLabel": {
+    "message": "การหน่วงเวลาเมื่อวางเมาส์ (มิลลิวินาที):"
+  },
+  "displayModeLabel": {
+    "message": "โหมดการแสดงผล:"
+  },
+  "phoneticTypeLabel": {
+    "message": "รูปแบบสัทอักษร:"
+  },
+  "useToneColors": {
+    "message": "ใช้สีตามวรรณยุกต์"
+  },
+  "disabledSitesTitle": {
+    "message": "เว็บไซต์ที่ปิดใช้งาน"
+  },
+  "addSite": {
+    "message": "เพิ่มเว็บไซต์"
+  },
+  "removeSite": {
+    "message": "ลบ"
+  },
+  "triggerHover": {
+    "message": "วางเมาส์"
+  },
+  "triggerClick": {
+    "message": "คลิก"
+  },
+  "displaySimplified": {
+    "message": "ตัวย่อ"
+  },
+  "displayTraditional": {
+    "message": "ตัวเต็ม"
+  },
+  "phoneticPinyin": {
+    "message": "พินอิน"
+  },
+  "phoneticZhuyin": {
+    "message": "จู้อิน"
+  },
+  "phoneticOff": {
+    "message": "ปิด"
   }
 }

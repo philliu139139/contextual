@@ -3,15 +3,78 @@
     "message": "zh-ext (working title)"
   },
   "extDesc": {
-    "message": "Chinese learning browser extension"
+    "message": "Tiện ích trình duyệt học tiếng Trung"
   },
   "reviewSoon": {
-    "message": "Vocabulary & Review Coming Soon"
+    "message": "Từ vựng và ôn tập sắp ra mắt"
   },
   "settingsTitle": {
     "message": "zh-ext Settings"
   },
   "aboutAttribution": {
-    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+    "message": "Dữ liệu từ điển dựa trên CC-CEDICT (CC BY-SA 4.0)"
+  },
+  "enableExtension": {
+    "message": "Bật tiện ích"
+  },
+  "enableCurrentSite": {
+    "message": "Bật trên trang này"
+  },
+  "openOptions": {
+    "message": "Mở cài đặt"
+  },
+  "openSidebar": {
+    "message": "Mở thanh bên"
+  },
+  "sidebarTitle": {
+    "message": "Thanh bên zh-ext"
+  },
+  "uiLangLabel": {
+    "message": "Ngôn ngữ giao diện:"
+  },
+  "triggerModeLabel": {
+    "message": "Chế độ kích hoạt:"
+  },
+  "hoverDelayLabel": {
+    "message": "Độ trễ di chuột (ms):"
+  },
+  "displayModeLabel": {
+    "message": "Chế độ hiển thị:"
+  },
+  "phoneticTypeLabel": {
+    "message": "Kiểu phiên âm:"
+  },
+  "useToneColors": {
+    "message": "Dùng màu theo thanh điệu"
+  },
+  "disabledSitesTitle": {
+    "message": "Các trang bị tắt"
+  },
+  "addSite": {
+    "message": "Thêm trang"
+  },
+  "removeSite": {
+    "message": "Xóa"
+  },
+  "triggerHover": {
+    "message": "Di chuột"
+  },
+  "triggerClick": {
+    "message": "Nhấp"
+  },
+  "displaySimplified": {
+    "message": "Giản thể"
+  },
+  "displayTraditional": {
+    "message": "Phồn thể"
+  },
+  "phoneticPinyin": {
+    "message": "Bính âm"
+  },
+  "phoneticZhuyin": {
+    "message": "Chú âm"
+  },
+  "phoneticOff": {
+    "message": "Tắt"
   }
 }

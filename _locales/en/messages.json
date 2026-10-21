@@ -13,5 +13,68 @@
   },
   "aboutAttribution": {
     "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+  },
+  "enableExtension": {
+    "message": "Enable Extension"
+  },
+  "enableCurrentSite": {
+    "message": "Enable on Current Site"
+  },
+  "openOptions": {
+    "message": "Open Options"
+  },
+  "openSidebar": {
+    "message": "Open Sidebar"
+  },
+  "sidebarTitle": {
+    "message": "zh-ext Sidebar"
+  },
+  "uiLangLabel": {
+    "message": "UI Language:"
+  },
+  "triggerModeLabel": {
+    "message": "Trigger Mode:"
+  },
+  "hoverDelayLabel": {
+    "message": "Hover Delay (ms):"
+  },
+  "displayModeLabel": {
+    "message": "Display Mode:"
+  },
+  "phoneticTypeLabel": {
+    "message": "Phonetic Type:"
+  },
+  "useToneColors": {
+    "message": "Use Tone Colors"
+  },
+  "disabledSitesTitle": {
+    "message": "Disabled Sites"
+  },
+  "addSite": {
+    "message": "Add Site"
+  },
+  "removeSite": {
+    "message": "Remove"
+  },
+  "triggerHover": {
+    "message": "Hover"
+  },
+  "triggerClick": {
+    "message": "Click"
+  },
+  "displaySimplified": {
+    "message": "Simplified"
+  },
+  "displayTraditional": {
+    "message": "Traditional"
+  },
+  "phoneticPinyin": {
+    "message": "Pinyin"
+  },
+  "phoneticZhuyin": {
+    "message": "Zhuyin"
+  },
+  "phoneticOff": {
+    "message": "Off"
   }
 }

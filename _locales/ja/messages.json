@@ -3,15 +3,78 @@
     "message": "zh-ext (working title)"
   },
   "extDesc": {
-    "message": "Chinese learning browser extension"
+    "message": "中国語学習ブラウザ拡張機能"
   },
   "reviewSoon": {
-    "message": "Vocabulary & Review Coming Soon"
+    "message": "語彙と復習は近日公開"
   },
   "settingsTitle": {
     "message": "zh-ext Settings"
   },
   "aboutAttribution": {
-    "message": "Dictionary data based on CC-CEDICT (CC BY-SA 4.0)"
+    "message": "CC-CEDICT (CC BY-SA 4.0) に基づく辞書データ"
+  },
+  "enableExtension": {
+    "message": "拡張機能を有効化"
+  },
+  "enableCurrentSite": {
+    "message": "現在のサイトで有効化"
+  },
+  "openOptions": {
+    "message": "設定を開く"
+  },
+  "openSidebar": {
+    "message": "サイドバーを開く"
+  },
+  "sidebarTitle": {
+    "message": "zh-ext サイドバー"
+  },
+  "uiLangLabel": {
+    "message": "UI言語:"
+  },
+  "triggerModeLabel": {
+    "message": "起動方法:"
+  },
+  "hoverDelayLabel": {
+    "message": "ホバー遅延 (ms):"
+  },
+  "displayModeLabel": {
+    "message": "表示形式:"
+  },
+  "phoneticTypeLabel": {
+    "message": "発音表記:"
+  },
+  "useToneColors": {
+    "message": "声調カラーを使用"
+  },
+  "disabledSitesTitle": {
+    "message": "無効なサイト"
+  },
+  "addSite": {
+    "message": "サイトを追加"
+  },
+  "removeSite": {
+    "message": "削除"
+  },
+  "triggerHover": {
+    "message": "ホバー"
+  },
+  "triggerClick": {
+    "message": "クリック"
+  },
+  "displaySimplified": {
+    "message": "簡体字"
+  },
+  "displayTraditional": {
+    "message": "繁体字"
+  },
+  "phoneticPinyin": {
+    "message": "ピンイン"
+  },
+  "phoneticZhuyin": {
+    "message": "注音"
+  },
+  "phoneticOff": {
+    "message": "オフ"
   }
 }
