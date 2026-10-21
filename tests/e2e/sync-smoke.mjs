@@ -371,6 +371,8 @@ try {
 
   // Step 8: Delete Cloud Data, assert server pull empty while A local words remain
   await withTimeout(async () => {
+    const oldToken = await instA.page.evaluate(async (k) => (await chrome.storage.local.get(k))[k]?.token, 'syncSession');
+    if (!oldToken) throw new Error('No session token in A before delete');
     await instA.page.evaluate(async () => {
       return new Promise((resolve) => {
         chrome.runtime.sendMessage({ type: 'SYNC_DELETE_ACCOUNT' }, (res) => resolve(res));
@@ -386,6 +388,9 @@ try {
     if (!Array.isArray(wordsAAfterDeleteCloud) || wordsAAfterDeleteCloud.length === 0) {
       throw new Error('A local words should remain after deleting cloud data');
     }
+    const meAfter = await fetch(`${backendUrl}/v1/me`, { headers: { Authorization: `Bearer ${oldToken}` } });
+    console.log('GET /v1/me with old token after delete:', meAfter.status);
+    if (meAfter.status !== 401) throw new Error(`Expected 401 after account deletion, got ${meAfter.status}`);
     pass(8, 'Delete Cloud Data & Local Retention');
   }, STEP_TIMEOUT_MS, 'Delete Cloud Data');
 
