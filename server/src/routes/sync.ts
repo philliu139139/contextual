@@ -97,9 +97,8 @@ export async function pushSync(request: Request, env: Env): Promise<Response> {
     let word: WordRecord;
     try {
       word = parseWord(raw);
-      if (word.deviceId !== deviceId) {
-        throw new ApiError(400, "invalid_record", "word.deviceId must match request deviceId");
-      }
+      // word.deviceId is the record's last-writer id (LWW tiebreak), not necessarily the pushing device:
+      // records pulled from other devices, imported, or created before sign-in keep their own deviceId.
       if (seenWordIds.has(word.id)) {
         throw new ApiError(400, "invalid_record", "Duplicate word id in batch");
       }
@@ -137,9 +136,7 @@ export async function pushSync(request: Request, env: Env): Promise<Response> {
     let log: ReviewLogRecord;
     try {
       log = parseReviewLog(raw);
-      if (log.deviceId !== deviceId) {
-        throw new ApiError(400, "invalid_record", "reviewLog.deviceId must match request deviceId");
-      }
+      // reviewLog.deviceId is the device that recorded the review; first-login uploads include logs from others.
       if (seenLogIds.has(log.id)) continue;
       seenLogIds.add(log.id);
     } catch {

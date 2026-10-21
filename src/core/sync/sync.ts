@@ -91,8 +91,9 @@ async function pushPending(
     const rejected = new Set(result.rejected.map((item) => item.id));
     acceptedWords.push(...wordBatch.filter((word) => !rejected.has(word.id)));
     acceptedLogs.push(...logBatch);
+    // Do not persist the push cursor: it is the server head and would make the next pull skip
+    // other devices' changes. Only pullAll advances the stored cursor.
     cursor = result.cursor;
-    if (cursor) await context.storage.set({ [CURSOR_KEY]: cursor });
     wordOffset += wordBatch.length;
     logOffset += logBatch.length;
   }

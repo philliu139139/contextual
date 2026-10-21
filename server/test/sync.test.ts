@@ -46,6 +46,25 @@ function makeWord(id: string, overrides: Partial<WordRecord> = {}): WordRecord {
 }
 
 describe("sync push and pull", () => {
+  it("accepts records whose deviceId (last writer) differs from the pushing device", async () => {
+    const token = await createUser("carol@example.com");
+    const res = await request("/v1/sync/push", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        deviceId: "pushing-device",
+        words: [makeWord("from-other", { deviceId: "local" })],
+        reviewLogs: [
+          { id: "log-other", wordId: "from-other", grade: "remembered", fromStage: 0, toStage: 1, reviewedAt: 1_700_000_010_000, deviceId: "other-device" }
+        ]
+      })
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { accepted: number; rejected: unknown[] };
+    expect(body.rejected).toEqual([]);
+    expect(body.accepted).toBe(2);
+  });
+
   it("pushes and pulls records with server_seq pagination and isolation", async () => {
     const tokenA = await createUser("alice@example.com");
     const tokenB = await createUser("bob@example.com");
