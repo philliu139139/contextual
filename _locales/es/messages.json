@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "Tienes {count} palabras pendientes de repaso."
+  },
+  "reviewTab": {
+    "message": "Repaso"
+  },
+  "wordbookTab": {
+    "message": "Vocabulario"
+  },
+  "reviewDueToday": {
+    "message": "Para hoy"
+  },
+  "reviewOverdue": {
+    "message": "Atrasadas"
+  },
+  "reviewUpcoming": {
+    "message": "Próximas 24 horas"
+  },
+  "reviewStart": {
+    "message": "Empezar repaso"
+  },
+  "reviewExit": {
+    "message": "Salir"
+  },
+  "reviewShowAnswer": {
+    "message": "Mostrar respuesta"
+  },
+  "reviewGradeForgot": {
+    "message": "Olvidé"
+  },
+  "reviewGradeFuzzy": {
+    "message": "Dudé"
+  },
+  "reviewGradeRemembered": {
+    "message": "Recordé"
+  },
+  "reviewProgress": {
+    "message": "{done} hechas · {remaining} restantes"
+  },
+  "reviewReviewedCount": {
+    "message": "Repasadas: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "Olvidé: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "Dudé: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "Recordé: {count}"
+  },
+  "reviewNextDue": {
+    "message": "Próximo repaso: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "No hay repasos próximos"
+  },
+  "wordbookNextReview": {
+    "message": "Próximo repaso"
+  },
+  "wordbookProficiency": {
+    "message": "Dominio"
+  },
+  "wordbookPauseReview": {
+    "message": "Pausar repaso"
+  },
+  "wordbookResumeReview": {
+    "message": "Reanudar repaso"
+  },
+  "reviewUnscheduled": {
+    "message": "Sin programar"
   }
 }

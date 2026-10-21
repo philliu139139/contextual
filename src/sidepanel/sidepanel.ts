@@ -1,8 +1,10 @@
 import { resolveUiLanguage, t, type UiLanguage } from '../core/i18n';
 import { pinyinToToneMarks, pinyinToZhuyin } from '../core/phonetic';
+import { proficiency } from '../core/review/schedule';
 import { getSettings, onSettingsChanged, type UserSettings } from '../core/settings';
 import { WordbookRepository } from '../core/wordbook/repository';
 import type { WordEntry } from '../core/wordbook/schema';
+import { ReviewView } from './review-view';
 
 // Extension pages share the background repository's extension-origin IndexedDB.
 // Content scripts must continue to use WORDBOOK_* messages instead.
@@ -12,11 +14,23 @@ const emptyState = document.getElementById('emptyState') as HTMLElement;
 const searchInput = document.getElementById('search') as HTMLInputElement;
 const undoBar = document.getElementById('undoBar') as HTMLElement;
 const undoButton = document.getElementById('undoButton') as HTMLButtonElement;
+const wordbookView = document.getElementById('wordbookView') as HTMLElement;
+const reviewView = document.getElementById('reviewView') as HTMLElement;
+const reviewTab = document.getElementById('reviewTab') as HTMLButtonElement;
+const wordbookTab = document.getElementById('wordbookTab') as HTMLButtonElement;
 
 let settings: UserSettings | null = null;
 let lang: UiLanguage = 'en';
 let lastDeletedId: string | null = null;
 let loadToken = 0;
+
+function refreshBadge(): void {
+  chrome.runtime.sendMessage({ type: 'REVIEW_REFRESH_BADGE' }, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
+const review = new ReviewView(repository, refreshBadge);
 
 function renderText(): void {
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
@@ -28,6 +42,8 @@ function renderText(): void {
     if (key) element.setAttribute('placeholder', t(key, lang));
   });
   document.title = t('wordbookTitle', lang);
+  reviewTab.textContent = t('reviewTab', lang);
+  wordbookTab.textContent = t('wordbookTab', lang);
 }
 
 function phoneticFor(entry: WordEntry): string {
@@ -37,6 +53,15 @@ function phoneticFor(entry: WordEntry): string {
 }
 
 function formatAddedAt(timestamp: number): string {
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
+  } catch {
+    return new Date(timestamp).toLocaleString();
+  }
+}
+
+function formatReviewAt(timestamp: number | null): string {
+  if (timestamp === null) return t('reviewUnscheduled', lang);
   try {
     return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
   } catch {
@@ -87,7 +112,36 @@ function createWordCard(entry: WordEntry): HTMLElement {
   added.textContent = `${t('wordbookAddedAt', lang)}: ${formatAddedAt(entry.createdAt)}`;
   meta.append(sourceLabel, sourceLink, added);
   card.appendChild(meta);
+
+  const reviewMeta = document.createElement('div');
+  reviewMeta.className = 'review-meta';
+  const nextReview = document.createElement('span');
+  nextReview.textContent = `${t('wordbookNextReview', lang)}: ${formatReviewAt(entry.nextReviewAt)}`;
+  const stage = document.createElement('span');
+  stage.textContent = `${t('wordbookProficiency', lang)}: ${proficiency(entry)}%`;
+  const pauseButton = document.createElement('button');
+  pauseButton.className = 'pause';
+  pauseButton.textContent = entry.paused ? t('wordbookResumeReview', lang) : t('wordbookPauseReview', lang);
+  pauseButton.setAttribute('aria-label', pauseButton.textContent);
+  pauseButton.addEventListener('click', () => void togglePaused(entry));
+  reviewMeta.append(nextReview, stage, pauseButton);
+  card.appendChild(reviewMeta);
   return card;
+}
+
+async function togglePaused(entry: WordEntry): Promise<void> {
+  await repository.setPaused(entry.id, !entry.paused);
+  refreshBadge();
+  await loadEntries();
+}
+
+function showTab(tab: 'wordbook' | 'review'): void {
+  const isReview = tab === 'review';
+  wordbookView.hidden = isReview;
+  reviewView.hidden = !isReview;
+  wordbookTab.setAttribute('aria-selected', String(!isReview));
+  reviewTab.setAttribute('aria-selected', String(isReview));
+  if (isReview) void review.refreshStats();
 }
 
 async function loadEntries(): Promise<void> {
@@ -118,14 +172,21 @@ searchInput.addEventListener('input', () => {
   void loadEntries();
 });
 
+wordbookTab.addEventListener('click', () => showTab('wordbook'));
+reviewTab.addEventListener('click', () => showTab('review'));
+
 chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === 'WORDBOOK_CHANGED') void loadEntries();
+  if (message?.type === 'WORDBOOK_CHANGED') {
+    void loadEntries();
+    if (!reviewView.hidden) void review.refreshStats();
+  }
 });
 
 onSettingsChanged((nextSettings) => {
   settings = nextSettings;
   lang = resolveUiLanguage(nextSettings.uiLang);
   renderText();
+  review.applySettings(nextSettings, lang);
   void loadEntries();
 });
 
@@ -133,5 +194,8 @@ void getSettings().then((nextSettings) => {
   settings = nextSettings;
   lang = resolveUiLanguage(nextSettings.uiLang);
   renderText();
+  review.applySettings(nextSettings, lang);
+  showTab('wordbook');
+  void review.refreshStats();
   return loadEntries();
 });

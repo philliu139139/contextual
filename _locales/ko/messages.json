@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "복습할 단어가 {count}개 있습니다."
+  },
+  "reviewTab": {
+    "message": "복습"
+  },
+  "wordbookTab": {
+    "message": "단어장"
+  },
+  "reviewDueToday": {
+    "message": "오늘 복습"
+  },
+  "reviewOverdue": {
+    "message": "기한 지남"
+  },
+  "reviewUpcoming": {
+    "message": "향후 24시간"
+  },
+  "reviewStart": {
+    "message": "복습 시작"
+  },
+  "reviewExit": {
+    "message": "나가기"
+  },
+  "reviewShowAnswer": {
+    "message": "답 보기"
+  },
+  "reviewGradeForgot": {
+    "message": "잊음"
+  },
+  "reviewGradeFuzzy": {
+    "message": "가물가물"
+  },
+  "reviewGradeRemembered": {
+    "message": "기억함"
+  },
+  "reviewProgress": {
+    "message": "완료 {done} · 남음 {remaining}"
+  },
+  "reviewReviewedCount": {
+    "message": "복습 수: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "잊음: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "가물가물: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "기억함: {count}"
+  },
+  "reviewNextDue": {
+    "message": "다음 복습: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "예정된 복습 없음"
+  },
+  "wordbookNextReview": {
+    "message": "다음 복습"
+  },
+  "wordbookProficiency": {
+    "message": "숙련도"
+  },
+  "wordbookPauseReview": {
+    "message": "복습 일시중지"
+  },
+  "wordbookResumeReview": {
+    "message": "복습 재개"
+  },
+  "reviewUnscheduled": {
+    "message": "예정 없음"
   }
 }

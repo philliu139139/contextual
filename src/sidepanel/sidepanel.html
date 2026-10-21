@@ -20,17 +20,99 @@
     .empty { text-align: center; color: #777168; padding: 28px 8px; }
     .undo-bar { display: none; align-items: center; justify-content: space-between; background: #3F6257; color: white; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; font-size: 13px; }
     .undo-bar button { background: white; color: #3F6257; border: 0; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+    .tabs { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid #D5CFC5; }
+    .tab { border: 0; border-bottom: 3px solid transparent; background: transparent; color: #5C5852; font: inherit; font-weight: 600; padding: 8px 12px; cursor: pointer; }
+    .tab[aria-selected="true"] { border-bottom-color: #3F6257; color: #3F6257; }
+    .review-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stat { background: #FBF9F5; border: 1px solid #D5CFC5; border-radius: 8px; padding: 10px; }
+    .stat strong { display: block; font-size: 24px; color: #3F6257; }
+    .stat span { font-size: 12px; color: #5C5852; }
+    .review-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .review-toolbar label { font-size: 13px; }
+    .review-toolbar select { font: inherit; padding: 5px 7px; border: 1px solid #D5CFC5; border-radius: 5px; background: white; }
+    .primary { border: 0; border-radius: 6px; background: #3F6257; color: white; padding: 9px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+    .primary:disabled { background: #AAA49A; cursor: not-allowed; }
+    .session-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
+    .exit { border: 1px solid #9A5A4E; background: transparent; color: #8A4B3F; border-radius: 5px; padding: 5px 9px; cursor: pointer; }
+    .review-card { min-height: 190px; background: #FBF9F5; border: 1px solid #D5CFC5; border-radius: 10px; padding: 18px; display: grid; align-content: center; gap: 10px; text-align: center; }
+    .review-front { font-size: 28px; line-height: 1.35; font-weight: 700; color: #242321; overflow-wrap: anywhere; }
+    .review-back { display: grid; gap: 8px; }
+    .review-back[hidden], .review-grades[hidden], .answer[hidden] { display: none; }
+    .review-phonetic { color: #5C5852; }
+    .review-definitions { font-size: 15px; line-height: 1.45; }
+    .review-example { color: #5C5852; font-size: 13px; border-top: 1px solid #D5CFC5; padding-top: 8px; }
+    .tts { border: 1px solid #3F6257; background: white; color: #3F6257; border-radius: 5px; padding: 4px 8px; cursor: pointer; }
+    .tts:disabled { border-color: #AAA49A; color: #777168; cursor: not-allowed; }
+    .hint { color: #8A4B3F; font-size: 12px; }
+    .answer { margin-top: 10px; width: 100%; }
+    .review-grades { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 10px; }
+    .grade { border: 1px solid; border-radius: 7px; background: white; padding: 9px 5px; font: inherit; font-weight: 700; cursor: pointer; }
+    .grade-forgot { border-color: #9A5A4E; color: #8A4B3F; }
+    .grade-fuzzy { border-color: #9A7A32; color: #765D20; }
+    .grade-remembered { border-color: #3F6257; color: #3F6257; }
+    .complete { background: #FBF9F5; border: 1px solid #D5CFC5; border-radius: 10px; padding: 16px; line-height: 1.55; }
+    .review-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; border-top: 1px solid #E4DED4; margin-top: 8px; padding-top: 8px; color: #777168; font-size: 12px; }
+    .pause { margin-left: auto; border: 1px solid #3F6257; background: white; color: #3F6257; border-radius: 5px; padding: 3px 7px; cursor: pointer; }
   </style>
 </head>
 <body>
   <h2 data-i18n="sidebarTitle">zh-ext Sidebar</h2>
-  <div id="undoBar" class="undo-bar">
-    <span data-i18n="wordbookDeleted">Word deleted</span>
-    <button id="undoButton" data-i18n="wordbookUndo">Undo</button>
+  <div class="tabs" role="tablist">
+    <button id="wordbookTab" class="tab" role="tab" aria-selected="true">Wordbook</button>
+    <button id="reviewTab" class="tab" role="tab" aria-selected="false">Review</button>
   </div>
-  <input id="search" class="search" type="search" data-i18n-placeholder="wordbookSearch" placeholder="Search words">
-  <div id="wordList" class="word-list"></div>
-  <p id="emptyState" class="empty" data-i18n="wordbookEmpty" hidden>No saved words yet</p>
+  <section id="wordbookView" role="tabpanel">
+    <div id="undoBar" class="undo-bar">
+      <span data-i18n="wordbookDeleted">Word deleted</span>
+      <button id="undoButton" data-i18n="wordbookUndo">Undo</button>
+    </div>
+    <input id="search" class="search" type="search" data-i18n-placeholder="wordbookSearch" placeholder="Search words">
+    <div id="wordList" class="word-list"></div>
+    <p id="emptyState" class="empty" data-i18n="wordbookEmpty" hidden>No saved words yet</p>
+  </section>
+  <section id="reviewView" role="tabpanel" hidden>
+    <div id="reviewStats" class="review-stats">
+      <div class="stat"><strong id="reviewDueCount">0</strong><span data-i18n="reviewDueToday">Due today</span></div>
+      <div class="stat"><strong id="reviewOverdueCount">0</strong><span data-i18n="reviewOverdue">Overdue</span></div>
+      <div class="stat"><strong id="reviewUpcomingCount">0</strong><span data-i18n="reviewUpcoming">Next 24 hours</span></div>
+    </div>
+    <div id="reviewSetup">
+      <div class="review-toolbar">
+        <label for="reviewFrontMode" data-i18n="reviewFrontModeLabel">Card front</label>
+        <select id="reviewFrontMode">
+          <option value="word" data-i18n="reviewFrontWord">Word</option>
+          <option value="cloze" data-i18n="reviewFrontCloze">Example sentence (cloze)</option>
+        </select>
+      </div>
+      <button id="reviewStart" class="primary" data-i18n="reviewStart">Start review</button>
+    </div>
+    <div id="reviewSession" hidden>
+      <div class="session-bar">
+        <span id="reviewProgress"></span>
+        <button id="reviewExit" class="exit" data-i18n="reviewExit">Exit</button>
+      </div>
+      <div class="review-card">
+        <div id="reviewFrontText" class="review-front"></div>
+        <div id="reviewBack" class="review-back" hidden>
+          <div id="reviewPhonetic" class="review-phonetic"></div>
+          <div id="reviewDefinitions" class="review-definitions"></div>
+          <div id="reviewExample" class="review-example"></div>
+          <button id="reviewTts" class="tts" type="button" data-i18n="ttsSpeak">Pronounce</button>
+          <span id="reviewTtsHint" class="hint" hidden></span>
+        </div>
+      </div>
+      <button id="reviewShowAnswer" class="primary answer" data-i18n="reviewShowAnswer">Show answer</button>
+      <div id="reviewGrades" class="review-grades" hidden>
+        <button class="grade grade-forgot" data-grade="forgot" aria-label="Forgot">✕ <span data-i18n="reviewGradeForgot">Forgot</span> <kbd>1</kbd></button>
+        <button class="grade grade-fuzzy" data-grade="fuzzy" aria-label="Fuzzy">≈ <span data-i18n="reviewGradeFuzzy">Fuzzy</span> <kbd>2</kbd></button>
+        <button class="grade grade-remembered" data-grade="remembered" aria-label="Remembered">✓ <span data-i18n="reviewGradeRemembered">Remembered</span> <kbd>3</kbd></button>
+      </div>
+    </div>
+    <div id="reviewComplete" class="complete" hidden>
+      <div id="reviewCompleteSummary"></div>
+      <div id="reviewCompleteNextDue"></div>
+    </div>
+  </section>
   <script type="module" src="./sidepanel.ts"></script>
 </body>
 </html>

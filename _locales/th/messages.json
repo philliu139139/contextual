@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "มีคำที่ต้องทบทวน {count} คำ"
+  },
+  "reviewTab": {
+    "message": "ทบทวน"
+  },
+  "wordbookTab": {
+    "message": "คลังคำ"
+  },
+  "reviewDueToday": {
+    "message": "ครบกำหนดวันนี้"
+  },
+  "reviewOverdue": {
+    "message": "เกินกำหนด"
+  },
+  "reviewUpcoming": {
+    "message": "24 ชั่วโมงถัดไป"
+  },
+  "reviewStart": {
+    "message": "เริ่มทบทวน"
+  },
+  "reviewExit": {
+    "message": "ออก"
+  },
+  "reviewShowAnswer": {
+    "message": "แสดงคำตอบ"
+  },
+  "reviewGradeForgot": {
+    "message": "ลืม"
+  },
+  "reviewGradeFuzzy": {
+    "message": "ไม่แน่ใจ"
+  },
+  "reviewGradeRemembered": {
+    "message": "จำได้"
+  },
+  "reviewProgress": {
+    "message": "เสร็จ {done} · เหลือ {remaining}"
+  },
+  "reviewReviewedCount": {
+    "message": "ทบทวนแล้ว: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "ลืม: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "ไม่แน่ใจ: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "จำได้: {count}"
+  },
+  "reviewNextDue": {
+    "message": "ครบกำหนดถัดไป: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "ไม่มีการทบทวนถัดไป"
+  },
+  "wordbookNextReview": {
+    "message": "ทบทวนครั้งถัดไป"
+  },
+  "wordbookProficiency": {
+    "message": "ความชำนาญ"
+  },
+  "wordbookPauseReview": {
+    "message": "หยุดทบทวน"
+  },
+  "wordbookResumeReview": {
+    "message": "ทบทวนต่อ"
+  },
+  "reviewUnscheduled": {
+    "message": "ยังไม่กำหนด"
   }
 }

@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "{count} Wörter sind zur Wiederholung fällig."
+  },
+  "reviewTab": {
+    "message": "Wiederholen"
+  },
+  "wordbookTab": {
+    "message": "Wortliste"
+  },
+  "reviewDueToday": {
+    "message": "Heute fällig"
+  },
+  "reviewOverdue": {
+    "message": "Überfällig"
+  },
+  "reviewUpcoming": {
+    "message": "Nächste 24 Stunden"
+  },
+  "reviewStart": {
+    "message": "Wiederholen"
+  },
+  "reviewExit": {
+    "message": "Beenden"
+  },
+  "reviewShowAnswer": {
+    "message": "Antwort zeigen"
+  },
+  "reviewGradeForgot": {
+    "message": "Vergessen"
+  },
+  "reviewGradeFuzzy": {
+    "message": "Unsicher"
+  },
+  "reviewGradeRemembered": {
+    "message": "Gewusst"
+  },
+  "reviewProgress": {
+    "message": "{done} erledigt · {remaining} übrig"
+  },
+  "reviewReviewedCount": {
+    "message": "Wiederholt: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "Vergessen: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "Unsicher: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "Gewusst: {count}"
+  },
+  "reviewNextDue": {
+    "message": "Nächste Fälligkeit: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "Keine weiteren Wiederholungen"
+  },
+  "wordbookNextReview": {
+    "message": "Nächste Wiederholung"
+  },
+  "wordbookProficiency": {
+    "message": "Fortschritt"
+  },
+  "wordbookPauseReview": {
+    "message": "Pausieren"
+  },
+  "wordbookResumeReview": {
+    "message": "Fortsetzen"
+  },
+  "reviewUnscheduled": {
+    "message": "Nicht geplant"
   }
 }

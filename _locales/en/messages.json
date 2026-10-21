@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "You have {count} words due for review."
+  },
+  "reviewTab": {
+    "message": "Review"
+  },
+  "wordbookTab": {
+    "message": "Wordbook"
+  },
+  "reviewDueToday": {
+    "message": "Due today"
+  },
+  "reviewOverdue": {
+    "message": "Overdue"
+  },
+  "reviewUpcoming": {
+    "message": "Next 24 hours"
+  },
+  "reviewStart": {
+    "message": "Start review"
+  },
+  "reviewExit": {
+    "message": "Exit"
+  },
+  "reviewShowAnswer": {
+    "message": "Show answer"
+  },
+  "reviewGradeForgot": {
+    "message": "Forgot"
+  },
+  "reviewGradeFuzzy": {
+    "message": "Fuzzy"
+  },
+  "reviewGradeRemembered": {
+    "message": "Remembered"
+  },
+  "reviewProgress": {
+    "message": "{done} done · {remaining} remaining"
+  },
+  "reviewReviewedCount": {
+    "message": "Reviewed: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "Forgot: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "Fuzzy: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "Remembered: {count}"
+  },
+  "reviewNextDue": {
+    "message": "Next due: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "No upcoming reviews"
+  },
+  "wordbookNextReview": {
+    "message": "Next review"
+  },
+  "wordbookProficiency": {
+    "message": "Proficiency"
+  },
+  "wordbookPauseReview": {
+    "message": "Pause review"
+  },
+  "wordbookResumeReview": {
+    "message": "Resume review"
+  },
+  "reviewUnscheduled": {
+    "message": "Not scheduled"
   }
 }

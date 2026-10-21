@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "復習する単語が{count}件あります。"
+  },
+  "reviewTab": {
+    "message": "復習"
+  },
+  "wordbookTab": {
+    "message": "単語帳"
+  },
+  "reviewDueToday": {
+    "message": "今日の復習"
+  },
+  "reviewOverdue": {
+    "message": "期限切れ"
+  },
+  "reviewUpcoming": {
+    "message": "今後24時間"
+  },
+  "reviewStart": {
+    "message": "復習を始める"
+  },
+  "reviewExit": {
+    "message": "終了"
+  },
+  "reviewShowAnswer": {
+    "message": "答えを表示"
+  },
+  "reviewGradeForgot": {
+    "message": "忘れた"
+  },
+  "reviewGradeFuzzy": {
+    "message": "あいまい"
+  },
+  "reviewGradeRemembered": {
+    "message": "覚えた"
+  },
+  "reviewProgress": {
+    "message": "完了 {done} · 残り {remaining}"
+  },
+  "reviewReviewedCount": {
+    "message": "復習数: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "忘れた: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "あいまい: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "覚えた: {count}"
+  },
+  "reviewNextDue": {
+    "message": "次回: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "今後の復習はありません"
+  },
+  "wordbookNextReview": {
+    "message": "次回の復習"
+  },
+  "wordbookProficiency": {
+    "message": "習熟度"
+  },
+  "wordbookPauseReview": {
+    "message": "復習を一時停止"
+  },
+  "wordbookResumeReview": {
+    "message": "復習を再開"
+  },
+  "reviewUnscheduled": {
+    "message": "未設定"
   }
 }

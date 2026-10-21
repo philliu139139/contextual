@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "Bạn có {count} từ cần ôn tập."
+  },
+  "reviewTab": {
+    "message": "Ôn tập"
+  },
+  "wordbookTab": {
+    "message": "Sổ từ"
+  },
+  "reviewDueToday": {
+    "message": "Đến hạn hôm nay"
+  },
+  "reviewOverdue": {
+    "message": "Quá hạn"
+  },
+  "reviewUpcoming": {
+    "message": "24 giờ tới"
+  },
+  "reviewStart": {
+    "message": "Bắt đầu ôn tập"
+  },
+  "reviewExit": {
+    "message": "Thoát"
+  },
+  "reviewShowAnswer": {
+    "message": "Hiện đáp án"
+  },
+  "reviewGradeForgot": {
+    "message": "Quên"
+  },
+  "reviewGradeFuzzy": {
+    "message": "Mơ hồ"
+  },
+  "reviewGradeRemembered": {
+    "message": "Nhớ"
+  },
+  "reviewProgress": {
+    "message": "Đã xong {done} · còn {remaining}"
+  },
+  "reviewReviewedCount": {
+    "message": "Đã ôn: {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "Quên: {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "Mơ hồ: {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "Nhớ: {count}"
+  },
+  "reviewNextDue": {
+    "message": "Lần tới: {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "Không có lịch ôn tập"
+  },
+  "wordbookNextReview": {
+    "message": "Ôn tập tiếp theo"
+  },
+  "wordbookProficiency": {
+    "message": "Độ thành thạo"
+  },
+  "wordbookPauseReview": {
+    "message": "Tạm dừng ôn"
+  },
+  "wordbookResumeReview": {
+    "message": "Tiếp tục ôn"
+  },
+  "reviewUnscheduled": {
+    "message": "Chưa lên lịch"
   }
 }

@@ -181,5 +181,74 @@
   },
   "reviewNotificationBody": {
     "message": "Vous avez {count} mots à réviser."
+  },
+  "reviewTab": {
+    "message": "Révision"
+  },
+  "wordbookTab": {
+    "message": "Carnet"
+  },
+  "reviewDueToday": {
+    "message": "À réviser"
+  },
+  "reviewOverdue": {
+    "message": "En retard"
+  },
+  "reviewUpcoming": {
+    "message": "Prochaines 24 h"
+  },
+  "reviewStart": {
+    "message": "Commencer"
+  },
+  "reviewExit": {
+    "message": "Quitter"
+  },
+  "reviewShowAnswer": {
+    "message": "Afficher la réponse"
+  },
+  "reviewGradeForgot": {
+    "message": "Oublié"
+  },
+  "reviewGradeFuzzy": {
+    "message": "Hésitant"
+  },
+  "reviewGradeRemembered": {
+    "message": "Retenu"
+  },
+  "reviewProgress": {
+    "message": "{done} faites · {remaining} restantes"
+  },
+  "reviewReviewedCount": {
+    "message": "Révisées : {count}"
+  },
+  "reviewGradeForgotCount": {
+    "message": "Oublié : {count}"
+  },
+  "reviewGradeFuzzyCount": {
+    "message": "Hésitant : {count}"
+  },
+  "reviewGradeRememberedCount": {
+    "message": "Retenu : {count}"
+  },
+  "reviewNextDue": {
+    "message": "Prochaine révision : {time}"
+  },
+  "reviewNoUpcoming": {
+    "message": "Aucune révision à venir"
+  },
+  "wordbookNextReview": {
+    "message": "Prochaine révision"
+  },
+  "wordbookProficiency": {
+    "message": "Maîtrise"
+  },
+  "wordbookPauseReview": {
+    "message": "Suspendre"
+  },
+  "wordbookResumeReview": {
+    "message": "Reprendre"
+  },
+  "reviewUnscheduled": {
+    "message": "Non planifié"
   }
 }
