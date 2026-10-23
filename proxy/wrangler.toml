@@ -1,0 +1,20 @@
+name = "contextual-proxy"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "526dc8c1f4b84c01bc6b50b14e33201f"
+
+[vars]
+PROVIDER = "workers-ai"
+PROMPT_VERSION = "a22-v5"
+MODEL_VERSION = "@cf/zai-org/glm-4.7-flash"
+# Global budget guarding the shared free Workers AI allocation (10k neurons/day).
+DAILY_NEURON_CAP = "8000"
+DAILY_REQUEST_CAP = "1500"
+# Optional: EXTENSION_IDS = "id1,id2" pins CORS to specific extension ids.

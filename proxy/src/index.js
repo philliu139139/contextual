@@ -1,0 +1,424 @@
+import { aiSystem } from "./prompts.js";
+import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
+import { ALIGN_PROMPT_V4, alignChunked, normalizePairs } from "./align.js";
+
+const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
+const AI_DAILY_LIMIT = 10;
+const REQUESTS_PER_MINUTE = { align: 30, ai: 10 };
+const MAX_BODY_BYTES = 32 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...headers }
+  });
+}
+
+function allowedOrigin(origin, env) {
+  if (!origin) return false;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return env.ALLOW_LOCALHOST !== "0";
+  const m = /^chrome-extension:\/\/([a-p]{32})$/.exec(origin);
+  if (!m) return false;
+  // Optional pin: EXTENSION_IDS="id1,id2". Unset = any chrome-extension origin (unpacked ids vary per path).
+  const pins = String(env.EXTENSION_IDS || env.EXTENSION_ID || "").split(",").map((x) => x.trim()).filter(Boolean);
+  return pins.length === 0 || pins.includes(m[1]);
+}
+
+// ---- Global daily budget (protects the shared free Workers AI allocation) ----
+const DEFAULT_DAILY_NEURON_CAP = 8000;
+const DEFAULT_DAILY_REQUEST_CAP = 1500;
+const ESTIMATE_NEURONS = { align: 40, ai: 8 };
+function utcDay(now) { return new Date(now).toISOString().slice(0, 10); }
+function nextUtcMidnight(now) { const d = new Date(now); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString(); }
+function caps(env) {
+  return {
+    neurons: Number(env.DAILY_NEURON_CAP) > 0 ? Number(env.DAILY_NEURON_CAP) : DEFAULT_DAILY_NEURON_CAP,
+    requests: Number(env.DAILY_REQUEST_CAP) > 0 ? Number(env.DAILY_REQUEST_CAP) : DEFAULT_DAILY_REQUEST_CAP
+  };
+}
+const tripped = new Set(); // isolate-local: set when the KV counter can't be written (e.g. free-plan write limit)
+export function resetBudgetTripForTests() { tripped.clear(); }
+export async function budgetState(env, now) {
+  if (!env.CACHE) return { ok: true, neurons: 0, requests: 0 };
+  const day = utcDay(now);
+  if (tripped.has(day)) return { ok: false, tripped: true, day };
+  const raw = await env.CACHE.get(`global:${day}`, "json").catch(() => null);
+  const neurons = Number(raw?.neurons || 0), requests = Number(raw?.requests || 0);
+  const c = caps(env);
+  return { ok: neurons < c.neurons && requests < c.requests, neurons, requests, cap: c, day };
+}
+export async function chargeBudget(env, now, neurons) {
+  if (!env.CACHE) return true;
+  const day = utcDay(now);
+  const raw = await env.CACHE.get(`global:${day}`, "json").catch(() => null);
+  const next = { neurons: Number(raw?.neurons || 0) + Math.max(0, Number(neurons) || 0), requests: Number(raw?.requests || 0) + 1 };
+  try { await env.CACHE.put(`global:${day}`, JSON.stringify(next), { expirationTtl: 172800 }); return true; }
+  catch { tripped.add(day); return false; }
+}
+function dailyCapResponse(now) {
+  return json({ code: "daily_cap", message: "今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。", resetAt: nextUtcMidnight(now) }, 429, { "Retry-After": "3600" });
+}
+async function kvPut(env, key, value, opts) { try { await env.CACHE?.put(key, value, opts); return true; } catch { return false; } }
+
+function corsHeaders(origin) {
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Install-Id, X-Request-Id",
+    "Access-Control-Max-Age": "600",
+    "Vary": "Origin"
+  };
+}
+
+function error(code, status, message = "请求暂不可用") {
+  return json({ error: { code, message } }, status);
+}
+
+async function digest(value) {
+  const bytes = new TextEncoder().encode(value);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(hash)].map((n) => n.toString(16).padStart(2, "0")).join("");
+}
+
+function safeJsonText(value) {
+  let text = String(value ?? "").trim();
+  text = text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, "").trim();
+  text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  return text;
+}
+
+function parseModelJson(value) {
+  return JSON.parse(safeJsonText(value));
+}
+
+async function callModel(env, provider, system, input, usage = {}, opts = {}) {
+  if (provider === "mock") throw new Error("mock provider");
+  if (provider === "workers-ai") {
+    if (!env.AI || typeof env.AI.run !== "function") throw new Error("AI binding unavailable");
+    const run = env.AI.run(AI_MODEL, {
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: JSON.stringify(input) }
+      ],
+      max_tokens: opts.maxTokens || 2048,
+      ...(opts.temperature != null ? { temperature: opts.temperature } : {}),
+      ...(opts.frequencyPenalty != null ? { frequency_penalty: opts.frequencyPenalty } : {}),
+      chat_template_kwargs: { enable_thinking: false }
+    });
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("AI timeout")), 30000); });
+    const output = await Promise.race([run, timeout]).finally(() => clearTimeout(timer));
+    const neurons = Number(output?.usage?.neurons);
+    if (Number.isFinite(neurons)) usage.neurons = neurons;
+    if (typeof output === "string") return output;
+    return output?.choices?.[0]?.message?.content ?? output?.response ?? output?.result ?? "";
+  }
+  if (provider === "deepseek") {
+    if (!env.DEEPSEEK_API_KEY) throw new Error("DeepSeek key unavailable");
+    const model = env.DEEPSEEK_MODEL || "deepseek-chat";
+    const response = await fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.DEEPSEEK_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: JSON.stringify(input) }
+        ]
+      }),
+      signal: AbortSignal.timeout(20000),
+      redirect: "error"
+    });
+    if (!response.ok) throw new Error("DeepSeek request failed");
+    const payload = await response.json();
+    return payload?.choices?.[0]?.message?.content ?? "";
+  }
+  throw new Error("unknown provider");
+}
+
+export function degenerateAiText(text) {
+  if (typeof text !== "string" || !text.trim()) return true;
+  if (/```|\*thought\*|<think>|^\s*\/\//mu.test(text)) return true;
+  if (/(\b[\w']+\b)(?:[\s,，、]+\1\b){3,}/iu.test(text)) return true;
+  if (/(.{2,12}?)\1{3,}/u.test(text)) return true;
+  return false;
+}
+
+async function modelResult(env, system, input, opts = {}) {
+  const selected = ["workers-ai", "deepseek", "mock"].includes(env.PROVIDER) ? env.PROVIDER : "mock";
+  if (selected === "mock") return { raw: "", provider: "mock", mode: "mock" };
+  try {
+    const usage = {};
+    const raw = await callModel(env, selected, system, input, usage, opts);
+    return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null };
+  } catch {
+    return { raw: "", provider: "mock", mode: "mock" };
+  }
+}
+
+function validAlignInput(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  if (typeof data.paragraph !== "string" || data.paragraph.length < 1 || data.paragraph.length > 1200) return false;
+  if (!Array.isArray(data.tokens) || data.tokens.length < 1 || data.tokens.length > 1200) return false;
+  if (typeof data.lang !== "string" || data.lang.length > 24 || typeof data.target !== "string" || data.target.length > 24) return false;
+  const ids = new Set();
+  return data.tokens.every((token) => {
+    if (!token || typeof token.id !== "string" || !/^[\w:-]{1,64}$/u.test(token.id) || ids.has(token.id)) return false;
+    if (typeof token.t !== "string" || !token.t || token.t.length > 64 || !data.paragraph.includes(token.t)) return false;
+    ids.add(token.id);
+    return true;
+  });
+}
+
+function fallbackLinks(tokens) {
+  return tokens.map(({ id }) => ({ t: id, e: "", span: null, status: "待确认" }));
+}
+
+function normalizeAlign(raw, input) {
+  const fallback = { translation: "待确认", links: fallbackLinks(input.tokens), groups: [] };
+  let result;
+  try {
+    result = parseModelJson(raw);
+  } catch (err) {
+    if (input.__debug) console.log("align parse failed", String(err), String(raw).length, String(raw).slice(0, 300), "…", String(raw).slice(-300));
+    return fallback;
+  }
+  if (!result || typeof result.translation !== "string" || !result.translation.trim() || result.translation === "待确认" || result.translation.length > 12000 || !Array.isArray(result.links) || !Array.isArray(result.groups)) return fallback;
+
+  const translatedTokens = input.tokens.map((token, tokenIdx) => ({ tokenIdx, text: token.t, id: token.id }));
+  const validIds = new Set(input.tokens.map((token) => token.id));
+  const translation = result.translation;
+  const isWordChar = (ch) => !!ch && /[\p{L}\p{N}'’]/u.test(ch);
+  // Locate an English phrase in the translation on word boundaries, preferring the first match at or after `from`.
+  const locate = (phrase, from) => {
+    if (typeof phrase !== "string") return null;
+    const needle = phrase.trim();
+    if (!needle || needle.length > 400) return null;
+    const find = (start) => {
+      let i = translation.indexOf(needle, start);
+      while (i !== -1) {
+        if (!isWordChar(translation[i - 1]) && !isWordChar(translation[i + needle.length])) return i;
+        i = translation.indexOf(needle, i + 1);
+      }
+      return -1;
+    };
+    let at = find(Math.max(0, from));
+    if (at === -1) at = find(0);
+    return at === -1 ? null : [at, at + needle.length];
+  };
+  // Re-anchor model indexes by the echoed Chinese text: models often drift by one token.
+  const tokText = input.tokens.map((tok) => tok.t);
+  const reanchor = (idx, zh) => {
+    if (typeof zh !== "string" || !zh) return idx;
+    const sorted = [...idx].sort((x, y) => x - y);
+    const joined = (start, len) => tokText.slice(start, start + len).join("");
+    if (joined(sorted[0], sorted.length) === zh) return sorted;
+    for (let d = 1; d <= 3; d++) for (const start of [sorted[0] - d, sorted[0] + d]) {
+      if (start < 0 || start + sorted.length > tokText.length) continue;
+      if (joined(start, sorted.length) === zh) return sorted.map((_, k) => start + k);
+    }
+    return null;
+  };
+  const linkByToken = new Map();
+  let cursor = 0;
+  for (const link of result.links) {
+    if (!link || !Array.isArray(link.t) || !link.t.length) continue;
+    if (link.t.some((n) => !Number.isInteger(n) || n < 0 || n >= translatedTokens.length)) continue;
+    const anchored = reanchor(link.t, link.zh);
+    if (!anchored) continue;
+    link.t = anchored;
+    let entry;
+    if (link.e === "" || (Array.isArray(link.e) && !link.e.length)) entry = { e: "", span: null, status: "implicit" };
+    else {
+      const span = locate(link.e, cursor);
+      if (!span) continue;
+      cursor = span[1];
+      entry = { e: translation.slice(span[0], span[1]), span, status: "ok" };
+    }
+    for (const index of link.t) {
+      const id = translatedTokens[index].id;
+      if (validIds.has(id) && !linkByToken.has(id)) linkByToken.set(id, entry);
+    }
+  }
+  const links = input.tokens.map(({ id }) => linkByToken.has(id)
+    ? { t: id, ...linkByToken.get(id) }
+    : { t: id, e: "", span: null, status: "待确认" });
+
+  const groups = [];
+  const usedTok = new Set();
+  const usedSpans = [];
+  for (const group of result.groups.slice(0, 200)) {
+    if (!group || !Array.isArray(group.t) || group.t.length < 2) continue;
+    if (group.t.some((n) => !Number.isInteger(n))) continue;
+    const idx = reanchor(group.t, group.zh);
+    if (!idx) continue;
+    if (idx.some((n, k) => !Number.isInteger(n) || n < 0 || n >= translatedTokens.length || (k && n !== idx[k - 1] + 1))) continue;
+    const ids = idx.map((n) => translatedTokens[n].id);
+    if (ids.some((id) => usedTok.has(id))) continue;
+    const anchor = links.find((l) => l.t === ids[0] && l.span);
+    const span = locate(group.e, anchor ? Math.max(0, anchor.span[0] - 40) : 0);
+    if (!span || usedSpans.some(([s0, e0]) => span[0] < e0 && s0 < span[1])) continue;
+    ids.forEach((id) => usedTok.add(id));
+    usedSpans.push(span);
+    groups.push({ t: ids, e: translation.slice(span[0], span[1]), span });
+  }
+  return { translation: result.translation, links, groups };
+}
+
+async function readJson(request) {
+  const length = Number(request.headers.get("Content-Length") || 0);
+  if (length > MAX_BODY_BYTES) return { error: "payload_too_large" };
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return { error: "payload_too_large" };
+  try { return { data: JSON.parse(text) }; } catch { return { error: "invalid_json" }; }
+}
+
+async function rateLimit(env, installId, now, route = "align") {
+  if (!env.CACHE) return true;
+  const bucket = Math.floor(now / 60000);
+  const key = `rate:${route}:${installId}:${bucket}`;
+  const count = Number(await env.CACHE.get(key) || 0);
+  if (count >= (REQUESTS_PER_MINUTE[route] ?? 10)) return false;
+  await kvPut(env, key, String(count + 1), { expirationTtl: 120 });
+  return true;
+}
+
+async function handleAlign(request, env, installId) {
+  const parsed = await readJson(request);
+  if (parsed.error) return error(parsed.error, parsed.error === "payload_too_large" ? 413 : 400, "请求格式无效");
+  const input = parsed.data;
+  if (!validAlignInput(input)) return error("invalid_request", 400, "对齐请求格式无效");
+  const modelVersion = env.MODEL_VERSION || AI_MODEL;
+  const promptVersion = env.PROMPT_VERSION || "unknown";
+  const cacheMaterial = JSON.stringify([modelVersion, promptVersion, env.PROVIDER || "mock", input.target, input.lang, input.paragraph, input.tokens]);
+  const cacheKey = `align:${await digest(cacheMaterial)}`;
+  const cached = await env.CACHE?.get(cacheKey, "json");
+  if (cached) return json({ ...cached, cached: true });
+  const now = Date.now();
+  if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
+
+  const modes = new Set();
+  const providers = new Set();
+  const merged = await alignChunked({
+    paragraph: input.paragraph,
+    tokens: input.tokens,
+    concurrency: 3,
+    callChunk: async (chunk, chunkTokens) => {
+      const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") });
+      modes.add(generated.mode);
+      providers.add(generated.provider);
+      if (generated.provider === "mock") return null;
+      const norm = normalizePairs(safeJsonText(generated.raw), chunk.text, chunkTokens);
+      if (!norm && env.DEBUG_ALIGN === "1") console.log("align chunk unusable", String(generated.raw).slice(0, 300));
+      return { norm, neurons: generated.neurons };
+    }
+  });
+  const live = modes.has("live");
+  const aligned = { translation: merged.translation, links: merged.links, groups: merged.groups };
+  const response = { ...aligned, chunks: merged.chunks, provider: live ? [...providers].filter((x) => x !== "mock")[0] : "mock", mode: live ? "live" : "mock", cached: false };
+  const usage = { neurons: merged.neurons };
+  if (live) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
+  await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: live && aligned.translation !== "待确认" && !merged.chunks.failed ? 86400 : 600 });
+  return json({ ...response, usage });
+}
+
+function validAiInput(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  if (!["explain", "examples", "grammar"].includes(data.preset)) return false;
+  const limits = { word: 64, pinyin: 128, sentenceZh: 1200, sentenceEn: 12000, pageTitle: 200, lang: 24 };
+  for (const [key, limit] of Object.entries(limits)) if (typeof data[key] !== "string" || data[key].length > limit) return false;
+  if (data.group !== null && (!data.group || typeof data.group !== "object" || typeof data.group.zhText !== "string" || typeof data.group.enText !== "string" || data.group.zhText.length > 1200 || data.group.enText.length > 12000)) return false;
+  return true;
+}
+
+async function quotaFor(env, installId, now, charge) {
+  const date = new Date(now).toISOString().slice(0, 10);
+  const key = `quota:${date}:${installId}`;
+  const used = Number(await env.CACHE?.get(key) || 0);
+  if (charge && used >= AI_DAILY_LIMIT) return { denied: true, quota: { limit: AI_DAILY_LIMIT, remaining: 0, resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
+  const newUsed = charge ? used + 1 : used;
+  if (charge) await kvPut(env, key, String(newUsed), { expirationTtl: 172800 });
+  return { denied: false, quota: { limit: AI_DAILY_LIMIT, remaining: Math.max(0, AI_DAILY_LIMIT - newUsed), resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
+}
+
+async function handleAi(request, env, installId, now) {
+  const parsed = await readJson(request);
+  if (parsed.error) return error(parsed.error, parsed.error === "payload_too_large" ? 413 : 400, "请求格式无效");
+  const input = parsed.data;
+  if (!validAiInput(input)) return error("invalid_request", 400, "AI 请求格式无效");
+  const quota = await quotaFor(env, installId, now, false);
+  if (quota.denied) return json({ code: "quota_exhausted", quota: quota.quota }, 429, { "Retry-After": "60" });
+  if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
+  const aiOpts = { maxTokens: 400, temperature: 0.3, frequencyPenalty: 0.5 };
+  let generated = await modelResult(env, aiSystem(input.preset), input, aiOpts);
+  const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;
+  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(generated.raw, sourceZh).length)) {
+    const first = generated.neurons || 0;
+    generated = await modelResult(env, aiSystem(input.preset), input, { ...aiOpts, temperature: 0.1 });
+    if (generated.neurons != null) generated.neurons += first;
+  }
+  if (generated.provider === "mock") {
+    return json({ text: "待确认：本地演示不提供 AI 讲解", quota: quota.quota, provider: "mock", mode: "mock" });
+  }
+  let text;
+  try {
+    const raw = safeJsonText(generated.raw);
+    if (input.preset === "examples") {
+      const examples = JSON.parse(raw);
+      if (!Array.isArray(examples) || examples.length !== 2 || examples.some((item) => typeof item?.zh !== "string" || typeof item?.en !== "string" || [...item.zh].length > 35 || [...item.en].length > 160)) throw new Error("invalid examples");
+      text = examples.map((item) => `${item.zh}\n${item.en}`).join("\n\n");
+    } else {
+      text = raw;
+      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text)) throw new Error("invalid text");
+    }
+  } catch {
+    return error("network", 502, "回答暂不可用");
+  }
+  await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.ai);
+  if (traditionalLeaks(text, sourceZh).length) text = toSimplified(text, sourceZh);
+  const committed = await quotaFor(env, installId, now, true);
+  if (committed.denied) return json({ code: "quota_exhausted", quota: committed.quota }, 429, { "Retry-After": "60" });
+  return json({ text, quota: committed.quota, provider: generated.provider, mode: generated.mode, usage: { neurons: generated.neurons ?? null } });
+}
+
+export async function fetchHandler(request, env = {}, ctx = {}) {
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  const cors = allowedOrigin(origin, env) ? corsHeaders(origin) : null;
+  if (request.method === "OPTIONS") {
+    if (!cors || !["GET", "POST"].includes(request.headers.get("Access-Control-Request-Method") || "")) return error("cors_denied", 403, "来源不允许");
+    const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "").toLowerCase().split(",").map((h) => h.trim()).filter(Boolean);
+    if (requestedHeaders.some((header) => !["content-type", "x-install-id", "x-request-id"].includes(header))) return error("cors_denied", 403, "请求头不允许");
+    return new Response(null, { status: 204, headers: cors });
+  }
+  // Health carries no secrets: allow Origin-less GET (extension service workers may omit Origin on simple GETs).
+  if (!cors && !(origin === null && request.method === "GET" && url.pathname === "/v1/health")) {
+    if (env.DEBUG_ALIGN === "1") console.log("cors denied", request.method, url.pathname, String(origin));
+    return error("cors_denied", 403, "来源不允许");
+  }
+  if (url.pathname === "/v1/health" && request.method === "GET") {
+    const configured = ["workers-ai", "deepseek", "mock"].includes(env.PROVIDER) ? env.PROVIDER : "mock";
+    const liveAvailable = configured === "workers-ai" ? Boolean(env.AI?.run) : configured === "deepseek" ? Boolean(env.DEEPSEEK_API_KEY) : false;
+    const provider = liveAvailable ? configured : "mock";
+    return json({ ok: true, provider, modelVersion: env.MODEL_VERSION || AI_MODEL, promptVersion: env.PROMPT_VERSION || "unknown", mode: provider === "mock" ? "mock" : "live" }, 200, cors);
+  }
+  if (!["/v1/align", "/v1/ai"].includes(url.pathname) || request.method !== "POST") return error("not_found", 404, "未找到接口");
+  const installId = request.headers.get("X-Install-Id") || "";
+  const requestId = request.headers.get("X-Request-Id") || "";
+  if (!UUID.test(installId) || !UUID.test(requestId)) return error("invalid_client", 400, "客户端标识无效");
+  const now = Date.now();
+  if (!(await rateLimit(env, installId, now, url.pathname === "/v1/ai" ? "ai" : "align"))) return json({ code: "rate_limit" }, 429, { "Retry-After": "60", ...cors });
+  const response = url.pathname === "/v1/align"
+    ? await handleAlign(request, env, installId)
+    : await handleAi(request, env, installId, now);
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(cors)) headers.set(name, value);
+  return new Response(response.body, { status: response.status, headers });
+}
+
+export default { fetch: fetchHandler };
