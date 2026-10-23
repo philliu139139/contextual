@@ -1,0 +1,82 @@
+{
+  "外国|wàiguó": {
+    "occurrence": "p1-p1-9",
+    "explain": "本句的“外国”修饰“朋友”，说明朋友来自国外。要连着看“外国朋友 = friends from abroad”；“外国”本身对应 from abroad，不是“朋友”的意思。",
+    "examples": [
+      {"zh": "我和外国朋友一起逛老城。", "en": "I explore the old town with friends from abroad.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "几位外国朋友想去街巷散步。", "en": "A few friends from abroad want to take a walk through the lanes.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句“几位外国朋友”是名词短语：“几位”表数量，“外国”作定语，“朋友”是中心词。“外国”和“朋友”之间不加“的”。英文把来源说明放在名词后面：friends from abroad。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "慢条斯理|màntiáosīlǐ": {
+    "occurrence": "p1-p1-49",
+    "explain": "这里写老人倒茶的动作从容、不着急。整组“慢条斯理地倒茶”对应 poured tea at a leisurely pace；结合悠闲的街景理解，不必把成语逐字翻译。",
+    "examples": [
+      {"zh": "门口的老人慢条斯理地倒了一杯茶。", "en": "The elderly person at the doorway leisurely poured a cup of tea.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "我们坐下来，慢条斯理地喝茶。", "en": "We sat down and drank tea at a leisurely pace.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句用“慢条斯理＋地＋倒茶”说明动作怎样进行。“地”连接前面的状态描写与后面的动词短语。这里应整体理解为“从容地倒茶”，不把“斯”“理”分别当作语法成分。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "相约|xiāngyuē": {
+    "occurrence": "p1-p1-11",
+    "explain": "这里是“我”和朋友事先约好一起去散步，不是偶然碰见。“相约去……”把约定和接下来的活动连起来；本句译文用 had arranged 表达事先的约定。",
+    "examples": [
+      {"zh": "我和几位朋友相约去传统街巷走走。", "en": "A few friends and I arranged to take a walk through the traditional lanes.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "我们相约星期天去老城区喝茶。", "en": "We arranged to go to the old town for tea on Sunday.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句主语是“我和几位外国朋友”，后接“相约＋去＋地点＋活动”。“相约”表示共同约定，“去老城区的传统街巷散步”说明约好的活动；“老城区的”修饰“传统街巷”。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "体会|tǐhuì": {
+    "occurrence": "p1-p1-31",
+    "explain": "本句的“体会”指亲自感受并理解老城的日常生活气息。前面的“用心去”强调投入注意力；这里对应 experience，不是只知道一个定义。",
+    "examples": [
+      {"zh": "我们放慢脚步，体会街巷里的生活气息。", "en": "We slow our pace to experience everyday life in the lanes.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "和店主聊一聊，更能体会老城的烟火气。", "en": "Chatting with shopkeepers helps us experience the old town's everyday life more deeply.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "在“用心去体会城市里真实的烟火气”中，“体会”作动词，后面整段名词短语是宾语。“用心”说明态度，“去”连接要做的事；这里不要把“去”单独理解成前往某地。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "络绎不绝|luòyì-bùjué": {
+    "occurrence": "p1-p1-57",
+    "explain": "这里说路过的行人接连不断，形成持续的人流。译文把它融进 a steady stream of pedestrians；它描写人流不断，不是在说某个人一直走。",
+    "examples": [
+      {"zh": "星期天，街巷里的游客络绎不绝。", "en": "On Sunday, visitors stream through the lanes without a break.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "茶铺门前，路过的行人络绎不绝。", "en": "A steady stream of pedestrians passes in front of the tea shop.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句“路过的行人”是主语，“络绎不绝”直接作谓语，描写行人接连出现的状态，不用加“是”。“路过的”修饰“行人”，说明是哪一类人。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "格外|géwài": {
+    "occurrence": "p1-p1-72",
+    "explain": "“格外”在这里表示特别、比平常更明显，修饰后面的“悠闲与惬意”。微风和桂花香让人特别放松；本句译文用 especially 表达这种程度。",
+    "examples": [
+      {"zh": "初秋的街巷格外安静。", "en": "The lanes are especially quiet in early autumn.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "闻着桂花香，我们感到格外惬意。", "en": "The fragrance of osmanthus makes us feel especially at ease.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句“让人感到格外悠闲与惬意”中，“格外”是程度副词，放在描述感受的“悠闲与惬意”前面。“让人感到……”说明微风和花香带来的感受；不在“格外”后面加“地”。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "惬意|qièyì": {
+    "occurrence": "p1-p1-75",
+    "explain": "这里的“惬意”是舒服、自在而满足的感受。它和“悠闲”并列，呼应微风与桂花香带来的放松；译文对应 at ease。",
+    "examples": [
+      {"zh": "在微风里喝茶，我们觉得很惬意。", "en": "We feel at ease drinking tea in the gentle breeze.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "周末在老城慢慢散步，真惬意。", "en": "Taking a leisurely weekend walk through the old town feels so pleasant.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句“悠闲与惬意”由“与”连接，整体接在“感到”后面；“惬意”描述人的感受。“格外”加强这一并列部分的程度。这里不用“是惬意”来替换“感到惬意”。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  },
+  "耐心|nàixīn": {
+    "occurrence": "p5-p5-29",
+    "explain": "这里把“耐心”和“坚持”一起列为积累语言所需要的条件，意思是愿意花时间、不因进步慢就着急；本句译文对应 patience。",
+    "examples": [
+      {"zh": "积累中文表达需要耐心。", "en": "Building up a collection of Chinese expressions takes patience.", "source": "AI 生成·待审（gpt-6.1-sol）"},
+      {"zh": "学习新语言，既要坚持，也要有耐心。", "en": "Learning a new language takes both persistence and patience.", "source": "AI 生成·待审（gpt-6.1-sol）"}
+    ],
+    "grammar": "本句“语言的积累需要长期的坚持与耐心”中，“耐心”按名词用，与“坚持”并列，作“需要”的宾语。这里说需要什么品质，不是用“耐心地＋动词”描述某个动作。",
+    "source": "AI 生成·待审（gpt-6.1-sol）"
+  }
+}

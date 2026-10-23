@@ -1,0 +1,3660 @@
+{
+  "在|zài": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "在",
+        "gloss": "at; in",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "这个|zhège": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "这",
+        "gloss": "this"
+      },
+      {
+        "part": "个",
+        "gloss": "classifier"
+      }
+    ],
+    "examples": []
+  },
+  "阳光明媚|yáng guāng míng mèi": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "阳光",
+        "gloss": "sunshine"
+      },
+      {
+        "part": "明媚",
+        "gloss": "bright and lovely"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "今天阳光明媚，适合散步。",
+        "en": "It is bright and sunny today, perfect for a walk.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "的|de": {
+    "pos": "助词",
+    "structure": [
+      {
+        "part": "的",
+        "gloss": "modifier/possessive particle",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "星期天|xīngqītiān": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "星期",
+        "gloss": "week"
+      },
+      {
+        "part": "天",
+        "gloss": "day; Sunday in this expression"
+      }
+    ],
+    "examples": []
+  },
+  "我|wǒ": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "我",
+        "gloss": "I; me",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "和|hé": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "和",
+        "gloss": "and; with",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "几位|jǐ wèi": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "几",
+        "gloss": "a few"
+      },
+      {
+        "part": "位",
+        "gloss": "polite classifier for people"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "几位朋友在门口等我。",
+        "en": "A few friends are waiting for me at the entrance.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "外国|wàiguó": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "外",
+        "gloss": "outside; foreign"
+      },
+      {
+        "part": "国",
+        "gloss": "country"
+      }
+    ],
+    "examples": []
+  },
+  "朋友|péngyou": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "朋",
+        "gloss": "friend; companion"
+      },
+      {
+        "part": "友",
+        "gloss": "friend"
+      }
+    ],
+    "examples": []
+  },
+  "相约|xiāngyuē": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "相",
+        "gloss": "mutually"
+      },
+      {
+        "part": "约",
+        "gloss": "arrange; agree to meet"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我们相约周末去老城散步。",
+        "en": "We arranged to meet for a walk in the old town on the weekend.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "去|qù": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "去",
+        "gloss": "go",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "老城区|lǎo chéng qū": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "老",
+        "gloss": "old"
+      },
+      {
+        "part": "城",
+        "gloss": "town; city"
+      },
+      {
+        "part": "区",
+        "gloss": "area; district"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "老城区有很多小店。",
+        "en": "There are many small shops in the old town.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "传统|chuántǒng": {
+    "pos": "名词、形容词",
+    "structure": [
+      {
+        "part": "传",
+        "gloss": "pass down"
+      },
+      {
+        "part": "统",
+        "gloss": "tradition; lineage"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "这座城保留了喝早茶的传统。",
+        "en": "This town has kept its tradition of morning tea.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "街巷|jiē xiàng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "街",
+        "gloss": "street"
+      },
+      {
+        "part": "巷",
+        "gloss": "lane; alley"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "清晨的街巷很安静。",
+        "en": "The streets and lanes are quiet in the early morning.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "散步|sànbù": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "散",
+        "gloss": "leisurely; unhurried here"
+      },
+      {
+        "part": "步",
+        "gloss": "step; walk"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "晚饭后，我们在河边散步。",
+        "en": "After dinner, we take a walk by the river.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "我们|wǒmen": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "我",
+        "gloss": "I; me"
+      },
+      {
+        "part": "们",
+        "gloss": "plural suffix for people"
+      }
+    ],
+    "examples": []
+  },
+  "并|bìng": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "并",
+        "gloss": "at all (with negation)",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "不|bù": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "不",
+        "gloss": "not",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "急|jí": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "急",
+        "gloss": "in a hurry",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "着|zhe": {
+    "pos": "助词",
+    "structure": [
+      {
+        "part": "着",
+        "gloss": "ongoing-state particle",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "赶路|gǎn lù": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "赶",
+        "gloss": "hurry"
+      },
+      {
+        "part": "路",
+        "gloss": "road; journey"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "天快黑了，我们得赶路了。",
+        "en": "It is getting dark, so we need to hurry on.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "而是|érshì": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "而",
+        "gloss": "but; rather"
+      },
+      {
+        "part": "是",
+        "gloss": "be"
+      }
+    ],
+    "examples": []
+  },
+  "放慢脚步|fàng màn jiǎo bù": {
+    "pos": "动词短语",
+    "structure": [
+      {
+        "part": "放慢",
+        "gloss": "slow down"
+      },
+      {
+        "part": "脚步",
+        "gloss": "steps; pace"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "走进老街后，我们放慢脚步。",
+        "en": "After entering the old street, we slowed our pace.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "用心|yòngxīn": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "用",
+        "gloss": "use; apply"
+      },
+      {
+        "part": "心",
+        "gloss": "mind; attention"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "她用心体会每句话的意思。",
+        "en": "She takes care to understand the meaning of every sentence.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "体会|tǐhuì": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "体",
+        "gloss": "personally experience"
+      },
+      {
+        "part": "会",
+        "gloss": "understand"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "在这里住几天，才能体会当地的生活。",
+        "en": "You need to stay here for a few days to experience local life.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "城市|chéngshì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "城",
+        "gloss": "city; town"
+      },
+      {
+        "part": "市",
+        "gloss": "urban settlement; market"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "这座城市有许多老街。",
+        "en": "This city has many old streets.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "里|lǐ": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "里",
+        "gloss": "inside; in",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "真实|zhēnshí": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "真",
+        "gloss": "true; genuine"
+      },
+      {
+        "part": "实",
+        "gloss": "real; actual"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "这篇文章记录了真实的生活。",
+        "en": "This article records real life.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "烟火气|yānhuǒqì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "烟火",
+        "gloss": "ordinary domestic life here"
+      },
+      {
+        "part": "气",
+        "gloss": "atmosphere; air"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "热闹的早市充满烟火气。",
+        "en": "The lively morning market is full of everyday life.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "街道|jiēdào": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "街",
+        "gloss": "street"
+      },
+      {
+        "part": "道",
+        "gloss": "road; way"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "雨后的街道很干净。",
+        "en": "The streets are clean after the rain.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "两旁|liǎngpáng": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "两",
+        "gloss": "two; both"
+      },
+      {
+        "part": "旁",
+        "gloss": "side"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "街道两旁开着小店。",
+        "en": "Small shops line both sides of the street.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "开|kāi": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "开",
+        "gloss": "to be open",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "各式各样|gèshìgèyàng": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "各式",
+        "gloss": "various styles"
+      },
+      {
+        "part": "各样",
+        "gloss": "various kinds"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "展台上有各式各样的茶杯。",
+        "en": "There are teacups of every kind on the display stand.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "小铺子|xiǎo pùzi": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "小",
+        "gloss": "small"
+      },
+      {
+        "part": "铺",
+        "gloss": "shop"
+      },
+      {
+        "part": "子",
+        "gloss": "noun suffix"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "巷口有一家卖茶的小铺子。",
+        "en": "There is a small tea shop at the entrance to the lane.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "门口|ménkǒu": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "门",
+        "gloss": "door"
+      },
+      {
+        "part": "口",
+        "gloss": "opening; entrance"
+      }
+    ],
+    "examples": []
+  },
+  "老人|lǎorén": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "老",
+        "gloss": "old; elderly"
+      },
+      {
+        "part": "人",
+        "gloss": "person"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "几位老人在树下喝茶。",
+        "en": "A few elderly people are drinking tea under a tree.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "慢条斯理|màntiáosīlǐ": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "慢条斯理",
+        "gloss": "leisurely",
+        "note": "成语整体：表示从容不迫，不把斯、理等字逐一硬译。"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "他慢条斯理地喝着茶。",
+        "en": "He is sipping his tea at a leisurely pace.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "地|de": {
+    "pos": "助词",
+    "structure": [
+      {
+        "part": "地",
+        "gloss": "adverbial marker (-ly)",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "倒|dào": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "倒",
+        "gloss": "to pour",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "她给朋友倒了一杯茶。",
+        "en": "She poured a cup of tea for her friend.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "茶|chá": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "茶",
+        "gloss": "tea",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "路过|lùguò": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "路",
+        "gloss": "route; road"
+      },
+      {
+        "part": "过",
+        "gloss": "pass"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我每天都会路过这家店。",
+        "en": "I pass by this shop every day.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "行人|xíngrén": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "行",
+        "gloss": "walk; travel"
+      },
+      {
+        "part": "人",
+        "gloss": "person"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "路口的行人正在等红灯。",
+        "en": "The pedestrians at the intersection are waiting at the red light.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "络绎不绝|luòyì-bùjué": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "络绎",
+        "gloss": "in a continuous stream"
+      },
+      {
+        "part": "不",
+        "gloss": "not"
+      },
+      {
+        "part": "绝",
+        "gloss": "cease"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "周末，来逛老街的游客络绎不绝。",
+        "en": "On weekends, tourists come to explore the old street in a steady stream.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "初秋|chū qiū": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "初",
+        "gloss": "early; beginning"
+      },
+      {
+        "part": "秋",
+        "gloss": "autumn"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "初秋的早晨有些凉。",
+        "en": "Mornings in early autumn are a little cool.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "微风|wēifēng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "微",
+        "gloss": "gentle; slight"
+      },
+      {
+        "part": "风",
+        "gloss": "wind"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "微风轻轻吹过河面。",
+        "en": "A gentle breeze blows across the river.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "中|zhōng": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "中",
+        "gloss": "in; within; during",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "带|dài": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "带",
+        "gloss": "to carry",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "晚风带来了花香。",
+        "en": "The evening breeze brought the fragrance of flowers.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "桂花|guìhuā": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "桂",
+        "gloss": "osmanthus"
+      },
+      {
+        "part": "花",
+        "gloss": "flower"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "院子里的桂花开了。",
+        "en": "The osmanthus in the courtyard is in bloom.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "清香|qīng xiāng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "清",
+        "gloss": "light; delicate"
+      },
+      {
+        "part": "香",
+        "gloss": "fragrance"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "空气中有淡淡的茶叶清香。",
+        "en": "There is a faint, delicate fragrance of tea in the air.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "让|ràng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "让",
+        "gloss": "to make; to let",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "人|rén": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "人",
+        "gloss": "person",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "感到|gǎndào": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "感",
+        "gloss": "feel"
+      },
+      {
+        "part": "到",
+        "gloss": "result complement"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "听到这句话，我感到很温暖。",
+        "en": "Hearing those words made me feel warm inside.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "格外|géwài": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "格",
+        "gloss": "standard; usual bounds here"
+      },
+      {
+        "part": "外",
+        "gloss": "beyond"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "雨后的空气格外清新。",
+        "en": "The air is especially fresh after the rain.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "悠闲|yōuxián": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "悠",
+        "gloss": "leisurely"
+      },
+      {
+        "part": "闲",
+        "gloss": "free from cares"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我们在河边度过了悠闲的午后。",
+        "en": "We spent a relaxed afternoon by the river.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "与|yǔ": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "与",
+        "gloss": "and; with",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "惬意|qièyì": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "惬",
+        "gloss": "satisfied; comfortable"
+      },
+      {
+        "part": "意",
+        "gloss": "mind; feeling"
+      }
+    ],
+    "examples": []
+  },
+  "一家|yī jiā": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one; a"
+      },
+      {
+        "part": "家",
+        "gloss": "classifier for businesses"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我们找到了一家小茶馆。",
+        "en": "We found a small teahouse.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "手工艺品|shǒugōngyìpǐn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "手工",
+        "gloss": "handwork"
+      },
+      {
+        "part": "艺",
+        "gloss": "craft; art"
+      },
+      {
+        "part": "品",
+        "gloss": "article; product"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "店里摆着精美的手工艺品。",
+        "en": "The shop displays exquisite handicrafts.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "店|diàn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "店",
+        "gloss": "shop",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "前|qián": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "前",
+        "gloss": "in front of",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "停下|tíngxià": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "停",
+        "gloss": "stop"
+      },
+      {
+        "part": "下",
+        "gloss": "result complement"
+      }
+    ],
+    "examples": []
+  },
+  "店主|diànzhǔ": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "店",
+        "gloss": "shop"
+      },
+      {
+        "part": "主",
+        "gloss": "owner"
+      }
+    ],
+    "examples": []
+  },
+  "热情|rèqíng": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "热",
+        "gloss": "warm"
+      },
+      {
+        "part": "情",
+        "gloss": "feeling"
+      }
+    ],
+    "examples": []
+  },
+  "向|xiàng": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "向",
+        "gloss": "toward; to",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "介绍|jièshào": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "介",
+        "gloss": "introduce; bring together"
+      },
+      {
+        "part": "绍",
+        "gloss": "introduce"
+      }
+    ],
+    "examples": []
+  },
+  "展台|zhǎn tái": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "展",
+        "gloss": "display"
+      },
+      {
+        "part": "台",
+        "gloss": "stand; platform"
+      }
+    ],
+    "examples": []
+  },
+  "上|shàng": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "上",
+        "gloss": "on",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "泥塑|ní sù": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "泥",
+        "gloss": "clay"
+      },
+      {
+        "part": "塑",
+        "gloss": "model; sculpt"
+      }
+    ],
+    "examples": []
+  },
+  "竹编|zhú biān": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "竹",
+        "gloss": "bamboo"
+      },
+      {
+        "part": "编",
+        "gloss": "weave"
+      }
+    ],
+    "examples": []
+  },
+  "作品|zuòpǐn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "作",
+        "gloss": "create"
+      },
+      {
+        "part": "品",
+        "gloss": "work; product"
+      }
+    ],
+    "examples": []
+  },
+  "这些|zhèxiē": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "这",
+        "gloss": "this"
+      },
+      {
+        "part": "些",
+        "gloss": "plural quantity marker"
+      }
+    ],
+    "examples": []
+  },
+  "精美|jīngměi": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "精",
+        "gloss": "refined; fine"
+      },
+      {
+        "part": "美",
+        "gloss": "beautiful"
+      }
+    ],
+    "examples": []
+  },
+  "独具匠心|dújùjiàngxīn": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "独",
+        "gloss": "unique"
+      },
+      {
+        "part": "具",
+        "gloss": "possess"
+      },
+      {
+        "part": "匠心",
+        "gloss": "craftsmanship; ingenuity"
+      }
+    ],
+    "examples": []
+  },
+  "线条|xiàntiáo": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "线",
+        "gloss": "line"
+      },
+      {
+        "part": "条",
+        "gloss": "long narrow form"
+      }
+    ],
+    "examples": []
+  },
+  "细致入微|xìzhìrùwēi": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "细致",
+        "gloss": "meticulous"
+      },
+      {
+        "part": "入",
+        "gloss": "reach into"
+      },
+      {
+        "part": "微",
+        "gloss": "minute detail"
+      }
+    ],
+    "examples": []
+  },
+  "把|bǎ": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "把",
+        "gloss": "object-fronting particle",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "文化|wénhuà": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "文",
+        "gloss": "culture; writing"
+      },
+      {
+        "part": "化",
+        "gloss": "transformation; formation"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我们想了解这里的文化。",
+        "en": "We want to learn about the culture here.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "意蕴|yì yùn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "意",
+        "gloss": "meaning"
+      },
+      {
+        "part": "蕴",
+        "gloss": "contain; hold within"
+      }
+    ],
+    "examples": []
+  },
+  "展现|zhǎnxiàn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "展",
+        "gloss": "display"
+      },
+      {
+        "part": "现",
+        "gloss": "appear; reveal"
+      }
+    ],
+    "examples": []
+  },
+  "得|de": {
+    "pos": "助词",
+    "structure": [
+      {
+        "part": "得",
+        "gloss": "complement marker",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "恰到好处|qiàdào-hǎochù": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "恰",
+        "gloss": "exactly"
+      },
+      {
+        "part": "到",
+        "gloss": "reach"
+      },
+      {
+        "part": "好处",
+        "gloss": "right degree here"
+      }
+    ],
+    "examples": []
+  },
+  "感慨|gǎnkǎi": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "感",
+        "gloss": "feel"
+      },
+      {
+        "part": "慨",
+        "gloss": "reflect with emotion"
+      }
+    ],
+    "examples": []
+  },
+  "道|dào": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "道",
+        "gloss": "to say",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "只有|zhǐyǒu": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "只",
+        "gloss": "only"
+      },
+      {
+        "part": "有",
+        "gloss": "have; condition marker here"
+      }
+    ],
+    "examples": []
+  },
+  "亲身|qīnshēn": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "亲",
+        "gloss": "personally"
+      },
+      {
+        "part": "身",
+        "gloss": "oneself"
+      }
+    ],
+    "examples": []
+  },
+  "走进|zǒujìn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "走",
+        "gloss": "walk"
+      },
+      {
+        "part": "进",
+        "gloss": "enter"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我们走进了一家小店。",
+        "en": "We walked into a small shop.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "这样|zhèyàng": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "这",
+        "gloss": "this"
+      },
+      {
+        "part": "样",
+        "gloss": "way; manner"
+      }
+    ],
+    "examples": []
+  },
+  "环境|huánjìng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "环",
+        "gloss": "surround"
+      },
+      {
+        "part": "境",
+        "gloss": "surroundings; setting"
+      }
+    ],
+    "examples": []
+  },
+  "才能|cáinéng": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "才",
+        "gloss": "only then"
+      },
+      {
+        "part": "能",
+        "gloss": "can"
+      }
+    ],
+    "examples": []
+  },
+  "建立|jiànlì": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "建",
+        "gloss": "build"
+      },
+      {
+        "part": "立",
+        "gloss": "establish"
+      }
+    ],
+    "examples": []
+  },
+  "起|qǐ": {
+    "pos": "补语",
+    "structure": [
+      {
+        "part": "起",
+        "gloss": "result complement",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "对|duì": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "对",
+        "gloss": "toward; regarding",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "一门|yī mén": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one; a"
+      },
+      {
+        "part": "门",
+        "gloss": "classifier for subjects and languages"
+      }
+    ],
+    "examples": []
+  },
+  "语言|yǔyán": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "语",
+        "gloss": "speech; language"
+      },
+      {
+        "part": "言",
+        "gloss": "words; speech"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "她喜欢学习新的语言。",
+        "en": "She enjoys learning new languages.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "背后|bèihòu": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "背",
+        "gloss": "back"
+      },
+      {
+        "part": "后",
+        "gloss": "behind"
+      }
+    ],
+    "examples": []
+  },
+  "生活方式|shēng huó fāng shì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "生活",
+        "gloss": "life; living"
+      },
+      {
+        "part": "方式",
+        "gloss": "way; manner"
+      }
+    ],
+    "examples": []
+  },
+  "深刻理解|shēnkè lǐjiě": {
+    "pos": "名词短语",
+    "structure": [
+      {
+        "part": "深刻",
+        "gloss": "deep; profound"
+      },
+      {
+        "part": "理解",
+        "gloss": "understanding"
+      }
+    ],
+    "examples": []
+  },
+  "学习|xuéxí": {
+    "pos": "动词、名词",
+    "structure": [
+      {
+        "part": "学",
+        "gloss": "learn"
+      },
+      {
+        "part": "习",
+        "gloss": "practice"
+      }
+    ],
+    "examples": []
+  },
+  "只是|zhǐshì": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "只",
+        "gloss": "only; merely"
+      },
+      {
+        "part": "是",
+        "gloss": "be"
+      }
+    ],
+    "examples": []
+  },
+  "背诵|bèisòng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "背",
+        "gloss": "recite from memory"
+      },
+      {
+        "part": "诵",
+        "gloss": "recite aloud"
+      }
+    ],
+    "examples": []
+  },
+  "生词|shēng cí": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "生",
+        "gloss": "unfamiliar"
+      },
+      {
+        "part": "词",
+        "gloss": "word"
+      }
+    ],
+    "examples": []
+  },
+  "更是|gèngshì": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "更",
+        "gloss": "further; moreover"
+      },
+      {
+        "part": "是",
+        "gloss": "be"
+      }
+    ],
+    "examples": []
+  },
+  "一场|yī chǎng": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one; an"
+      },
+      {
+        "part": "场",
+        "gloss": "classifier for events"
+      }
+    ],
+    "examples": []
+  },
+  "充满|chōngmǎn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "充",
+        "gloss": "fill"
+      },
+      {
+        "part": "满",
+        "gloss": "full"
+      }
+    ],
+    "examples": []
+  },
+  "惊喜|jīngxǐ": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "惊",
+        "gloss": "surprise"
+      },
+      {
+        "part": "喜",
+        "gloss": "delight"
+      }
+    ],
+    "examples": []
+  },
+  "沉浸式|chénjìnshì": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "沉浸",
+        "gloss": "immersion"
+      },
+      {
+        "part": "式",
+        "gloss": "style; mode suffix"
+      }
+    ],
+    "examples": []
+  },
+  "探索|tànsuǒ": {
+    "pos": "名词、动词",
+    "structure": [
+      {
+        "part": "探",
+        "gloss": "explore"
+      },
+      {
+        "part": "索",
+        "gloss": "seek"
+      }
+    ],
+    "examples": []
+  },
+  "午后|wǔhòu": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "午",
+        "gloss": "noon"
+      },
+      {
+        "part": "后",
+        "gloss": "after"
+      }
+    ],
+    "examples": []
+  },
+  "安静|ānjìng": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "安",
+        "gloss": "peaceful"
+      },
+      {
+        "part": "静",
+        "gloss": "quiet"
+      }
+    ],
+    "examples": []
+  },
+  "咖啡馆|kāfēiguǎn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "咖啡",
+        "gloss": "coffee; loanword kept whole"
+      },
+      {
+        "part": "馆",
+        "gloss": "establishment; cafe"
+      }
+    ],
+    "examples": []
+  },
+  "点|diǎn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "点",
+        "gloss": "to order",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "了|le": {
+    "pos": "助词",
+    "structure": [
+      {
+        "part": "了",
+        "gloss": "completed-action particle",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "几杯|jǐ bēi": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "几",
+        "gloss": "a few"
+      },
+      {
+        "part": "杯",
+        "gloss": "cup; cupful classifier"
+      }
+    ],
+    "examples": []
+  },
+  "热饮|rè yǐn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "热",
+        "gloss": "hot"
+      },
+      {
+        "part": "饮",
+        "gloss": "drink"
+      }
+    ],
+    "examples": []
+  },
+  "地道|dìdao": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "地道",
+        "gloss": "authentic",
+        "note": "本义项整体：authentic；不把地、道按字面理解为地面与道路。"
+      }
+    ],
+    "examples": []
+  },
+  "点心|diǎnxin": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "点心",
+        "gloss": "light refreshments",
+        "note": "固定词整体：light refreshments；本文不按点、心逐字直译。"
+      }
+    ],
+    "examples": []
+  },
+  "价格|jiàgé": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "价",
+        "gloss": "price"
+      },
+      {
+        "part": "格",
+        "gloss": "rate; standard"
+      }
+    ],
+    "examples": []
+  },
+  "十分|shífēn": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "十",
+        "gloss": "ten"
+      },
+      {
+        "part": "分",
+        "gloss": "degree; part"
+      }
+    ],
+    "examples": []
+  },
+  "便宜|piányi": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "便宜",
+        "gloss": "cheap",
+        "note": "本文读 piányi，整体表示价格低，不逐字机械拆义。"
+      }
+    ],
+    "examples": []
+  },
+  "大家|dàjiā": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "大家",
+        "gloss": "everyone",
+        "note": "固定代词整体：everyone；本文不作大与家的组合义。"
+      }
+    ],
+    "examples": []
+  },
+  "一边|yìbiān": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one"
+      },
+      {
+        "part": "边",
+        "gloss": "side; simultaneous-action frame here"
+      }
+    ],
+    "examples": []
+  },
+  "品尝|pǐncháng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "品",
+        "gloss": "savor; taste carefully"
+      },
+      {
+        "part": "尝",
+        "gloss": "taste"
+      }
+    ],
+    "examples": []
+  },
+  "探讨|tàntǎo": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "探",
+        "gloss": "investigate"
+      },
+      {
+        "part": "讨",
+        "gloss": "discuss"
+      }
+    ],
+    "examples": []
+  },
+  "各自|gèzì": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "各",
+        "gloss": "each"
+      },
+      {
+        "part": "自",
+        "gloss": "self"
+      }
+    ],
+    "examples": []
+  },
+  "日常|rìcháng": {
+    "pos": "形容词、名词",
+    "structure": [
+      {
+        "part": "日",
+        "gloss": "day"
+      },
+      {
+        "part": "常",
+        "gloss": "regular; usual"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我从日常对话中学习中文。",
+        "en": "I learn Chinese through everyday conversations.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "中文|Zhōngwén": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "中",
+        "gloss": "China; Chinese"
+      },
+      {
+        "part": "文",
+        "gloss": "language; writing"
+      }
+    ],
+    "examples": []
+  },
+  "交流|jiāoliú": {
+    "pos": "动词、名词",
+    "structure": [
+      {
+        "part": "交",
+        "gloss": "exchange"
+      },
+      {
+        "part": "流",
+        "gloss": "flow"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "我喜欢和朋友交流学习经验。",
+        "en": "I enjoy exchanging learning experiences with friends.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "趣味|qùwèi": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "趣",
+        "gloss": "interest; fun"
+      },
+      {
+        "part": "味",
+        "gloss": "flavor; appeal"
+      }
+    ],
+    "examples": []
+  },
+  "经历|jīnglì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "经",
+        "gloss": "undergo"
+      },
+      {
+        "part": "历",
+        "gloss": "experience; go through"
+      }
+    ],
+    "examples": []
+  },
+  "来自|láizì": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "来",
+        "gloss": "come"
+      },
+      {
+        "part": "自",
+        "gloss": "from"
+      }
+    ],
+    "examples": []
+  },
+  "不同|bù tóng": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "不",
+        "gloss": "not"
+      },
+      {
+        "part": "同",
+        "gloss": "same"
+      }
+    ],
+    "examples": []
+  },
+  "国家|guójiā": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "国",
+        "gloss": "country; state"
+      },
+      {
+        "part": "家",
+        "gloss": "collective unit in this compound"
+      }
+    ],
+    "examples": []
+  },
+  "同伴|tóngbàn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "同",
+        "gloss": "together; same"
+      },
+      {
+        "part": "伴",
+        "gloss": "companion"
+      }
+    ],
+    "examples": []
+  },
+  "纷纷表示|fēnfēn biǎoshì": {
+    "pos": "动词短语",
+    "structure": [
+      {
+        "part": "纷纷",
+        "gloss": "one after another"
+      },
+      {
+        "part": "表示",
+        "gloss": "say; express"
+      }
+    ],
+    "examples": []
+  },
+  "汉语|Hànyǔ": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "汉",
+        "gloss": "Han; Chinese"
+      },
+      {
+        "part": "语",
+        "gloss": "language"
+      }
+    ],
+    "examples": []
+  },
+  "声调|shēngdiào": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "声",
+        "gloss": "voice; sound"
+      },
+      {
+        "part": "调",
+        "gloss": "tone; pitch pattern"
+      }
+    ],
+    "examples": []
+  },
+  "汉字结构|Hànzì jiégòu": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "汉字",
+        "gloss": "Chinese characters"
+      },
+      {
+        "part": "结构",
+        "gloss": "structure"
+      }
+    ],
+    "examples": []
+  },
+  "虽然|suīrán": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "虽",
+        "gloss": "although"
+      },
+      {
+        "part": "然",
+        "gloss": "linking element in this conjunction"
+      }
+    ],
+    "examples": []
+  },
+  "略显|lüè xiǎn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "略",
+        "gloss": "slightly"
+      },
+      {
+        "part": "显",
+        "gloss": "appear"
+      }
+    ],
+    "examples": []
+  },
+  "复杂|fùzá": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "复",
+        "gloss": "multiple; complex"
+      },
+      {
+        "part": "杂",
+        "gloss": "mixed"
+      }
+    ],
+    "examples": []
+  },
+  "但|dàn": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "但",
+        "gloss": "but",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "只要|zhǐyào": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "只",
+        "gloss": "only"
+      },
+      {
+        "part": "要",
+        "gloss": "condition marker here"
+      }
+    ],
+    "examples": []
+  },
+  "掌握|zhǎngwò": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "掌",
+        "gloss": "control; hold"
+      },
+      {
+        "part": "握",
+        "gloss": "grasp"
+      }
+    ],
+    "examples": []
+  },
+  "语境|yǔ jìng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "语",
+        "gloss": "language; speech"
+      },
+      {
+        "part": "境",
+        "gloss": "context; setting"
+      }
+    ],
+    "examples": []
+  },
+  "脉络|màiluò": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "脉",
+        "gloss": "vein; thread"
+      },
+      {
+        "part": "络",
+        "gloss": "network; connections"
+      }
+    ],
+    "examples": []
+  },
+  "就|jiù": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "就",
+        "gloss": "then",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "能|néng": {
+    "pos": "能愿动词",
+    "structure": [
+      {
+        "part": "能",
+        "gloss": "can",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "逐渐|zhújiàn": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "逐",
+        "gloss": "step by step"
+      },
+      {
+        "part": "渐",
+        "gloss": "gradually"
+      }
+    ],
+    "examples": []
+  },
+  "领悟|lǐngwù": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "领",
+        "gloss": "comprehend"
+      },
+      {
+        "part": "悟",
+        "gloss": "understand; realize"
+      }
+    ],
+    "examples": []
+  },
+  "其中|qízhōng": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "其",
+        "gloss": "it; them"
+      },
+      {
+        "part": "中",
+        "gloss": "within"
+      }
+    ],
+    "examples": []
+  },
+  "美妙|měimiào": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "美",
+        "gloss": "beautiful"
+      },
+      {
+        "part": "妙",
+        "gloss": "wonderful"
+      }
+    ],
+    "examples": []
+  },
+  "逻辑|luójí": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "逻辑",
+        "gloss": "logic",
+        "note": "音译词整体：logic，不按单字机械拆义。"
+      }
+    ],
+    "examples": []
+  },
+  "这种|zhè zhǒng": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "这",
+        "gloss": "this"
+      },
+      {
+        "part": "种",
+        "gloss": "kind"
+      }
+    ],
+    "examples": []
+  },
+  "互相|hùxiāng": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "互",
+        "gloss": "mutually"
+      },
+      {
+        "part": "相",
+        "gloss": "each other"
+      }
+    ],
+    "examples": []
+  },
+  "鼓励|gǔlì": {
+    "pos": "动词、名词",
+    "structure": [
+      {
+        "part": "鼓",
+        "gloss": "rouse; encourage"
+      },
+      {
+        "part": "励",
+        "gloss": "encourage"
+      }
+    ],
+    "examples": []
+  },
+  "过程|guòchéng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "过",
+        "gloss": "pass through"
+      },
+      {
+        "part": "程",
+        "gloss": "course; process"
+      }
+    ],
+    "examples": []
+  },
+  "极大|jídà": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "极",
+        "gloss": "extremely"
+      },
+      {
+        "part": "大",
+        "gloss": "great"
+      }
+    ],
+    "examples": []
+  },
+  "降低|jiàngdī": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "降",
+        "gloss": "lower"
+      },
+      {
+        "part": "低",
+        "gloss": "low"
+      }
+    ],
+    "examples": []
+  },
+  "新|xīn": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "新",
+        "gloss": "new",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "初期|chūqī": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "初",
+        "gloss": "early; initial"
+      },
+      {
+        "part": "期",
+        "gloss": "stage; period"
+      }
+    ],
+    "examples": []
+  },
+  "认知|rènzhī": {
+    "pos": "名词、形容词",
+    "structure": [
+      {
+        "part": "认",
+        "gloss": "recognize"
+      },
+      {
+        "part": "知",
+        "gloss": "know"
+      }
+    ],
+    "examples": []
+  },
+  "负荷|fùhè": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "负",
+        "gloss": "bear; carry"
+      },
+      {
+        "part": "荷",
+        "gloss": "load; burden"
+      }
+    ],
+    "examples": []
+  },
+  "结账|jiézhàng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "结",
+        "gloss": "settle"
+      },
+      {
+        "part": "账",
+        "gloss": "bill; account"
+      }
+    ],
+    "examples": []
+  },
+  "时|shí": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "时",
+        "gloss": "when",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "一位|yī wèi": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one; a"
+      },
+      {
+        "part": "位",
+        "gloss": "polite classifier for people"
+      }
+    ],
+    "examples": []
+  },
+  "年轻人|niánqīngrén": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "年轻",
+        "gloss": "young"
+      },
+      {
+        "part": "人",
+        "gloss": "person"
+      }
+    ],
+    "examples": []
+  },
+  "拿出|náchū": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "拿",
+        "gloss": "take"
+      },
+      {
+        "part": "出",
+        "gloss": "out"
+      }
+    ],
+    "examples": []
+  },
+  "手机|shǒujī": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "手",
+        "gloss": "hand"
+      },
+      {
+        "part": "机",
+        "gloss": "device; machine"
+      }
+    ],
+    "examples": []
+  },
+  "熟练地|shúliàn de": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "熟练",
+        "gloss": "skillful; practiced"
+      },
+      {
+        "part": "地",
+        "gloss": "adverbial marker"
+      }
+    ],
+    "examples": []
+  },
+  "扫码|sǎomǎ": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "扫",
+        "gloss": "scan"
+      },
+      {
+        "part": "码",
+        "gloss": "code"
+      }
+    ],
+    "examples": []
+  },
+  "还|hái": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "还",
+        "gloss": "also; in addition",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "顺便|shùnbiàn": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "顺",
+        "gloss": "along the way"
+      },
+      {
+        "part": "便",
+        "gloss": "convenience; opportunity"
+      }
+    ],
+    "examples": []
+  },
+  "推荐|tuījiàn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "推",
+        "gloss": "put forward"
+      },
+      {
+        "part": "荐",
+        "gloss": "recommend"
+      }
+    ],
+    "examples": []
+  },
+  "附近|fùjìn": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "附",
+        "gloss": "adjoin"
+      },
+      {
+        "part": "近",
+        "gloss": "near"
+      }
+    ],
+    "examples": []
+  },
+  "一条|yī tiáo": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one; a"
+      },
+      {
+        "part": "条",
+        "gloss": "classifier for long narrow things"
+      }
+    ],
+    "examples": []
+  },
+  "新建|xīnjiàn": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "新",
+        "gloss": "newly"
+      },
+      {
+        "part": "建",
+        "gloss": "build"
+      }
+    ],
+    "examples": []
+  },
+  "滨水|bīn shuǐ": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "滨",
+        "gloss": "beside; bank"
+      },
+      {
+        "part": "水",
+        "gloss": "water"
+      }
+    ],
+    "examples": []
+  },
+  "绿道|lǜ dào": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "绿",
+        "gloss": "green"
+      },
+      {
+        "part": "道",
+        "gloss": "path; route"
+      }
+    ],
+    "examples": []
+  },
+  "适合|shìhé": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "适",
+        "gloss": "suit"
+      },
+      {
+        "part": "合",
+        "gloss": "fit"
+      }
+    ],
+    "examples": []
+  },
+  "周末|zhōumò": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "周",
+        "gloss": "week"
+      },
+      {
+        "part": "末",
+        "gloss": "end"
+      }
+    ],
+    "examples": []
+  },
+  "骑行|qí xíng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "骑",
+        "gloss": "ride"
+      },
+      {
+        "part": "行",
+        "gloss": "travel"
+      }
+    ],
+    "examples": []
+  },
+  "打卡|dǎkǎ": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "打",
+        "gloss": "perform an action here"
+      },
+      {
+        "part": "卡",
+        "gloss": "check-in record here"
+      }
+    ],
+    "examples": []
+  },
+  "随着|suízhe": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "随",
+        "gloss": "along with"
+      },
+      {
+        "part": "着",
+        "gloss": "linking element"
+      }
+    ],
+    "examples": []
+  },
+  "数字|shùzì": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "数",
+        "gloss": "number"
+      },
+      {
+        "part": "字",
+        "gloss": "character; digit"
+      }
+    ],
+    "examples": []
+  },
+  "生活|shēnghuó": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "生",
+        "gloss": "live"
+      },
+      {
+        "part": "活",
+        "gloss": "living; activity"
+      }
+    ],
+    "examples": []
+  },
+  "古老|gǔlǎo": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "古",
+        "gloss": "ancient"
+      },
+      {
+        "part": "老",
+        "gloss": "old"
+      }
+    ],
+    "examples": []
+  },
+  "街区|jiēqū": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "街",
+        "gloss": "street"
+      },
+      {
+        "part": "区",
+        "gloss": "area; district"
+      }
+    ],
+    "examples": []
+  },
+  "相互|xiānghù": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "相",
+        "gloss": "each other"
+      },
+      {
+        "part": "互",
+        "gloss": "mutually"
+      }
+    ],
+    "examples": []
+  },
+  "融合|rónghé": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "融",
+        "gloss": "blend; melt"
+      },
+      {
+        "part": "合",
+        "gloss": "join; combine"
+      }
+    ],
+    "examples": []
+  },
+  "现代科技|xiàndài kējì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "现代",
+        "gloss": "modern"
+      },
+      {
+        "part": "科技",
+        "gloss": "science and technology"
+      }
+    ],
+    "examples": []
+  },
+  "正在|zhèngzài": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "正",
+        "gloss": "just; currently"
+      },
+      {
+        "part": "在",
+        "gloss": "progressive marker"
+      }
+    ],
+    "examples": []
+  },
+  "以|yǐ": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "以",
+        "gloss": "by means of",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "潜移默化|qiányí-mòhuà": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "潜移",
+        "gloss": "subtle gradual change"
+      },
+      {
+        "part": "默化",
+        "gloss": "influence without being noticed"
+      }
+    ],
+    "examples": []
+  },
+  "方式|fāngshì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "方",
+        "gloss": "way; method"
+      },
+      {
+        "part": "式",
+        "gloss": "form; manner"
+      }
+    ],
+    "examples": []
+  },
+  "重塑|chóngsù": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "重",
+        "gloss": "again; re-"
+      },
+      {
+        "part": "塑",
+        "gloss": "shape; mold"
+      }
+    ],
+    "examples": []
+  },
+  "居民|jūmín": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "居",
+        "gloss": "reside"
+      },
+      {
+        "part": "民",
+        "gloss": "people"
+      }
+    ],
+    "examples": []
+  },
+  "生活态度|shēnghuó tàidu": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "生活",
+        "gloss": "life"
+      },
+      {
+        "part": "态度",
+        "gloss": "attitude"
+      }
+    ],
+    "examples": []
+  },
+  "现代|xiàndài": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "现",
+        "gloss": "present"
+      },
+      {
+        "part": "代",
+        "gloss": "era"
+      }
+    ],
+    "examples": []
+  },
+  "这里|zhèlǐ": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "这",
+        "gloss": "this"
+      },
+      {
+        "part": "里",
+        "gloss": "place"
+      }
+    ],
+    "examples": []
+  },
+  "交汇|jiāohuì": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "交",
+        "gloss": "cross; meet"
+      },
+      {
+        "part": "汇",
+        "gloss": "converge"
+      }
+    ],
+    "examples": []
+  },
+  "不仅|bùjǐn": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "不",
+        "gloss": "not"
+      },
+      {
+        "part": "仅",
+        "gloss": "only"
+      }
+    ],
+    "examples": []
+  },
+  "老|lǎo": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "老",
+        "gloss": "old",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "社区|shèqū": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "社",
+        "gloss": "community; society"
+      },
+      {
+        "part": "区",
+        "gloss": "area"
+      }
+    ],
+    "examples": []
+  },
+  "重新|chóngxīn": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "重",
+        "gloss": "again"
+      },
+      {
+        "part": "新",
+        "gloss": "new; anew"
+      }
+    ],
+    "examples": []
+  },
+  "焕发|huànfā": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "焕",
+        "gloss": "bright; glowing"
+      },
+      {
+        "part": "发",
+        "gloss": "bring forth"
+      }
+    ],
+    "examples": []
+  },
+  "出|chū": {
+    "pos": "补语",
+    "structure": [
+      {
+        "part": "出",
+        "gloss": "result complement",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "勃勃生机|bóbó shēngjī": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "勃勃",
+        "gloss": "vigorous"
+      },
+      {
+        "part": "生机",
+        "gloss": "vitality"
+      }
+    ],
+    "examples": []
+  },
+  "繁荣景象|fánróng jǐngxiàng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "繁荣",
+        "gloss": "prosperity"
+      },
+      {
+        "part": "景象",
+        "gloss": "scene; sight"
+      }
+    ],
+    "examples": []
+  },
+  "也|yě": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "也",
+        "gloss": "also",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "为|wèi": {
+    "pos": "介词",
+    "structure": [
+      {
+        "part": "为",
+        "gloss": "for",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "观察|guānchá": {
+    "pos": "动词、名词",
+    "structure": [
+      {
+        "part": "观",
+        "gloss": "watch; view"
+      },
+      {
+        "part": "察",
+        "gloss": "examine"
+      }
+    ],
+    "examples": []
+  },
+  "提供|tígōng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "提",
+        "gloss": "put forward"
+      },
+      {
+        "part": "供",
+        "gloss": "supply"
+      }
+    ],
+    "examples": []
+  },
+  "源源不断|yuányuán-búduàn": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "源源",
+        "gloss": "in a steady flow"
+      },
+      {
+        "part": "不断",
+        "gloss": "without stopping"
+      }
+    ],
+    "examples": []
+  },
+  "鲜活|xiānhuó": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "鲜",
+        "gloss": "fresh"
+      },
+      {
+        "part": "活",
+        "gloss": "lively; vivid"
+      }
+    ],
+    "examples": []
+  },
+  "素材|sùcái": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "素",
+        "gloss": "raw; basic"
+      },
+      {
+        "part": "材",
+        "gloss": "material"
+      }
+    ],
+    "examples": []
+  },
+  "回程|huí chéng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "回",
+        "gloss": "return"
+      },
+      {
+        "part": "程",
+        "gloss": "journey"
+      }
+    ],
+    "examples": []
+  },
+  "路上|lùshang": {
+    "pos": "方位词",
+    "structure": [
+      {
+        "part": "路",
+        "gloss": "road; journey"
+      },
+      {
+        "part": "上",
+        "gloss": "on"
+      }
+    ],
+    "examples": []
+  },
+  "翻看|fān kàn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "翻",
+        "gloss": "turn through"
+      },
+      {
+        "part": "看",
+        "gloss": "look; read"
+      }
+    ],
+    "examples": []
+  },
+  "随手|suíshǒu": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "随",
+        "gloss": "casually; as convenient"
+      },
+      {
+        "part": "手",
+        "gloss": "hand"
+      }
+    ],
+    "examples": []
+  },
+  "拍|pāi": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "拍",
+        "gloss": "to take (a photo)",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "照片|zhàopiàn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "照",
+        "gloss": "photograph"
+      },
+      {
+        "part": "片",
+        "gloss": "picture; sheet"
+      }
+    ],
+    "examples": []
+  },
+  "认真|rènzhēn": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "认",
+        "gloss": "take; regard"
+      },
+      {
+        "part": "真",
+        "gloss": "serious; earnest"
+      }
+    ],
+    "examples": []
+  },
+  "复盘|fù pán": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "复",
+        "gloss": "review; revisit"
+      },
+      {
+        "part": "盘",
+        "gloss": "board; whole situation metaphorically"
+      }
+    ],
+    "examples": []
+  },
+  "今天|jīntiān": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "今",
+        "gloss": "today; present"
+      },
+      {
+        "part": "天",
+        "gloss": "day"
+      }
+    ],
+    "examples": []
+  },
+  "学到|xuédào": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "学",
+        "gloss": "learn"
+      },
+      {
+        "part": "到",
+        "gloss": "successful result complement"
+      }
+    ],
+    "examples": []
+  },
+  "表达方式|biǎodá fāngshì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "表达",
+        "gloss": "expression"
+      },
+      {
+        "part": "方式",
+        "gloss": "way; manner"
+      }
+    ],
+    "examples": []
+  },
+  "积累|jīlěi": {
+    "pos": "名词、动词",
+    "structure": [
+      {
+        "part": "积",
+        "gloss": "accumulate"
+      },
+      {
+        "part": "累",
+        "gloss": "build up"
+      }
+    ],
+    "examples": []
+  },
+  "需要|xūyào": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "需",
+        "gloss": "need"
+      },
+      {
+        "part": "要",
+        "gloss": "require"
+      }
+    ],
+    "examples": []
+  },
+  "长期|chángqī": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "长",
+        "gloss": "long"
+      },
+      {
+        "part": "期",
+        "gloss": "period"
+      }
+    ],
+    "examples": []
+  },
+  "坚持|jiānchí": {
+    "pos": "名词、动词",
+    "structure": [
+      {
+        "part": "坚",
+        "gloss": "firm"
+      },
+      {
+        "part": "持",
+        "gloss": "hold; maintain"
+      }
+    ],
+    "examples": []
+  },
+  "耐心|nàixīn": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "耐",
+        "gloss": "endure; be patient"
+      },
+      {
+        "part": "心",
+        "gloss": "mind; disposition"
+      }
+    ],
+    "examples": []
+  },
+  "唯有|wéiyǒu": {
+    "pos": "连词",
+    "structure": [
+      {
+        "part": "唯",
+        "gloss": "only"
+      },
+      {
+        "part": "有",
+        "gloss": "have; condition marker here"
+      }
+    ],
+    "examples": []
+  },
+  "循序渐进|xúnxù-jiànjìn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "循",
+        "gloss": "follow"
+      },
+      {
+        "part": "序",
+        "gloss": "order"
+      },
+      {
+        "part": "渐进",
+        "gloss": "advance gradually"
+      }
+    ],
+    "examples": []
+  },
+  "融会贯通|rónghuìguàntōng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "融会",
+        "gloss": "integrate understanding"
+      },
+      {
+        "part": "贯通",
+        "gloss": "connect into a coherent whole"
+      }
+    ],
+    "examples": []
+  },
+  "交际|jiāojì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "交",
+        "gloss": "interact"
+      },
+      {
+        "part": "际",
+        "gloss": "contact; relations"
+      }
+    ],
+    "examples": []
+  },
+  "场景|chǎngjǐng": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "场",
+        "gloss": "setting; place"
+      },
+      {
+        "part": "景",
+        "gloss": "scene"
+      }
+    ],
+    "examples": []
+  },
+  "游刃有余|yóurènyǒuyú": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "游刃有余",
+        "gloss": "to handle with ease",
+        "note": "成语整体：从容应对；本文不把刀刃的字面形象当作语境义。"
+      }
+    ],
+    "examples": []
+  },
+  "这|zhè": {
+    "pos": "代词",
+    "structure": [
+      {
+        "part": "这",
+        "gloss": "this",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "一趟|yī tàng": {
+    "pos": "数量短语",
+    "structure": [
+      {
+        "part": "一",
+        "gloss": "one; a"
+      },
+      {
+        "part": "趟",
+        "gloss": "classifier for trips"
+      }
+    ],
+    "examples": []
+  },
+  "看似|kànsì": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "看",
+        "gloss": "look; appear"
+      },
+      {
+        "part": "似",
+        "gloss": "seem"
+      }
+    ],
+    "examples": []
+  },
+  "寻常|xúncháng": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "寻常",
+        "gloss": "ordinary",
+        "note": "固定词整体：ordinary；本文不按寻与常逐字硬译。"
+      }
+    ],
+    "examples": []
+  },
+  "街头|jiētóu": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "街",
+        "gloss": "street"
+      },
+      {
+        "part": "头",
+        "gloss": "place; location suffix"
+      }
+    ],
+    "examples": []
+  },
+  "寻访|xún fǎng": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "寻",
+        "gloss": "seek; explore"
+      },
+      {
+        "part": "访",
+        "gloss": "visit"
+      }
+    ],
+    "examples": [
+      {
+        "zh": "周末，我们去寻访老街里的小店。",
+        "en": "On the weekend, we went looking for small shops in the old streets.",
+        "source": "AI 例句·待审"
+      }
+    ]
+  },
+  "加深|jiāshēn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "加",
+        "gloss": "increase"
+      },
+      {
+        "part": "深",
+        "gloss": "deep"
+      }
+    ],
+    "examples": []
+  },
+  "彼此之间|bǐcǐ zhījiān": {
+    "pos": "方位短语",
+    "structure": [
+      {
+        "part": "彼此",
+        "gloss": "each other"
+      },
+      {
+        "part": "之间",
+        "gloss": "between"
+      }
+    ],
+    "examples": []
+  },
+  "友谊|yǒuyì": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "友",
+        "gloss": "friend"
+      },
+      {
+        "part": "谊",
+        "gloss": "friendship; bond"
+      }
+    ],
+    "examples": []
+  },
+  "微小|wēixiǎo": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "微",
+        "gloss": "tiny; slight"
+      },
+      {
+        "part": "小",
+        "gloss": "small"
+      }
+    ],
+    "examples": []
+  },
+  "细节|xìjié": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "细",
+        "gloss": "fine; small"
+      },
+      {
+        "part": "节",
+        "gloss": "detail; part"
+      }
+    ],
+    "examples": []
+  },
+  "发现|fāxiàn": {
+    "pos": "动词",
+    "structure": [
+      {
+        "part": "发",
+        "gloss": "bring to light"
+      },
+      {
+        "part": "现",
+        "gloss": "appear; reveal"
+      }
+    ],
+    "examples": []
+  },
+  "最|zuì": {
+    "pos": "副词",
+    "structure": [
+      {
+        "part": "最",
+        "gloss": "most; -est",
+        "note": "单字词，按本文语境整体释义。"
+      }
+    ],
+    "examples": []
+  },
+  "真挚|zhēnzhì": {
+    "pos": "形容词",
+    "structure": [
+      {
+        "part": "真",
+        "gloss": "genuine"
+      },
+      {
+        "part": "挚",
+        "gloss": "sincere; heartfelt"
+      }
+    ],
+    "examples": []
+  },
+  "快乐|kuàilè": {
+    "pos": "名词",
+    "structure": [
+      {
+        "part": "快",
+        "gloss": "happy; pleased"
+      },
+      {
+        "part": "乐",
+        "gloss": "joy"
+      }
+    ],
+    "examples": []
+  }
+}

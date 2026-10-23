@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN" data-variant="A" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Contextual 语境通（暂名） · 双语阅读</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="demo.css">
+  <script src="lib/cedict-clean.js" defer></script>
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <main class="workspace">
+    <section class="reader" aria-label="双语文章">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">语</span>Contextual 语境通<span class="tentative">（暂名）</span></div>
+        <div class="preview-controls">
+          <div class="variants" role="group" aria-label="视觉方案">
+            <button data-variant="A" aria-pressed="true" title="A · 釉面">A</button>
+            <button data-variant="B" aria-pressed="false" title="B · 水墨">B</button>
+            <button data-variant="C" aria-pressed="false" title="C · 印章">C</button>
+          </div>
+          <button id="bilingual-toggle" class="bilingual-toggle" type="button" role="switch" aria-label="双语对照" aria-checked="true" title="显示或隐藏英文译文"><span>双语</span><i aria-hidden="true"></i></button>
+          <label class="theme-label"><span class="sr-only">主题</span><select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+        </div>
+      </header>
+      <div class="reading-scroll" id="reading-scroll">
+        <article>
+          <div class="article-meta"><span>双语对照</span><span>中文 / English</span></div>
+          <h1 id="article-title">寻访老城</h1>
+          <p class="reading-hint">轻触一个词，让两种语言相遇。</p>
+          <div id="paragraphs" aria-busy="true"></div>
+          <footer class="article-footer">慢慢读，也慢慢发现。<a href="credits.html">词典来源</a> · <a href="credits.html">文章来源说明</a></footer>
+        </article>
+      </div>
+    </section>
+    <aside class="panel" aria-label="模拟 Chrome 侧边栏">
+      <header class="panel-header">
+        <button class="text-button overview-toggle" id="overview-toggle" aria-controls="overview" aria-expanded="true" hidden>本页概览</button>
+        <button class="text-button clear-queue" id="clear-queue" aria-label="清空全部查词卡片" title="清空查词卡片" disabled tabindex="-1">清空</button>
+        <button class="icon-button" id="filter-toggle" aria-label="筛选联动范围" title="筛选联动范围"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5H20L14 12V19L10 21V12Z"/></svg></button>
+      </header>
+      <div class="panel-stage" id="panel-stage">
+        <section class="overview" id="overview" aria-labelledby="overview-title">
+          <h2 id="overview-title" tabindex="-1">本页概览</h2>
+          <div class="overview-metrics" id="overview-metrics" aria-live="polite"><span>统计中</span></div>
+          <div class="distribution"><div class="distribution-bar" id="distribution-bar" aria-label="HSK 词次分布"></div><div class="distribution-legend" id="distribution-legend"></div><small>按词次；高阶为 HSK 7–9；非 HSK 为本页无有效等级</small></div>
+          <section class="difficulty"><h3>估计难度</h3><strong id="difficulty-value">统计中</strong><p id="difficulty-note"></p></section>
+          <section class="overview-coverage"><div><label for="overview-target">目标 HSK</label><select id="overview-target"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option value="7-9">7–9</option></select><strong id="overview-coverage-value"></strong></div><p id="overview-coverage-copy"></p><small id="overview-coverage-note">估算；在学须学会后才计认识。</small><details><summary>计算依据</summary><p id="overview-coverage-basis"></p></details></section>
+          <section class="candidates"><h3>本级生词</h3><p>高于目标级别的候选，不代表你尚未掌握</p><div id="candidate-chips"></div></section>
+          <p class="overview-hint">点一个词，留在这里慢慢看。</p>
+        </section>
+        <section class="cards-layer" id="cards-layer" aria-label="最近查词" inert hidden>
+          <button class="card-handle" id="card-handle" aria-controls="overview" aria-expanded="false" title="展开本页概览"><span aria-hidden="true"></span><span>本页概览</span></button>
+          <div id="card-scroll" class="card-scroll" tabindex="0" aria-label="查词卡片滚动区">
+            <section class="compact-card-stack" aria-label="较早查词"><ol id="compact-cards" class="word-groups compact-cards" aria-label="紧凑卡"></ol></section>
+            <div id="large-card-host" class="large-card-host" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+      <p class="empty-state" id="empty-state" hidden></p><div class="panel-summary" aria-label="本页词汇统计" hidden><p id="summary-total"></p></div>
+  <div id="panel-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div><div id="panel-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+      <span id="speech-help" class="sr-only">本机暂无可用的离线中文语音</span>
+      <span id="sentence-help" class="sr-only">暂无已核对的中英原句</span>
+    </aside>
+  </main>
+  <div id="filters" popover="manual" role="dialog" aria-labelledby="filter-heading">
+    <div class="filter-heading"><h3 id="filter-heading">阅读词汇筛选</h3></div>
+    <section class="coverage" aria-labelledby="coverage-heading">
+      <div class="coverage-top"><strong id="coverage-heading">词汇覆盖估算</strong><label>目标 HSK <select id="target-level" aria-label="目标 HSK 级别"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option value="7-9">7–9</option></select></label></div>
+      <p id="coverage-value">按等级估算（目标 HSK 4）：计算中</p><small id="coverage-basis">正文词次估算，不含标点。</small>
+    </section>
+    <button class="text-button wordlist-toggle" id="show-wordlist" aria-controls="wordlist-view">本页词表</button>
+    <section id="wordlist-view" hidden aria-label="本页词表"><div class="wordlist-tools"><span id="wordlist-count"></span><label><input id="wordlist-group" type="checkbox">按 HSK 分组</label></div><div id="wordlist-entries"></div></section>
+    <div id="filter-controls">
+    <label class="filter-field">HSK 等级<select id="filter-level"><option value="all">全部等级（按下方开关）</option><option value="1">HSK 1</option><option value="2">HSK 2</option><option value="3">HSK 3</option><option value="4">HSK 4</option><option value="5">HSK 5</option><option value="6">HSK 6</option><option value="7-9">HSK 7–9</option><option value="none">未分级</option></select></label>
+    <label class="filter-field">学习状态<select id="filter-state"><option value="all">全部状态</option><option value="unmarked">未标</option><option value="learning">在学</option><option value="known">认识</option><option value="ignored">忽略</option></select></label>
+    <label class="filter-field">类别<select id="filter-category"><option value="all">全部类别</option></select></label>
+    <label class="check-field"><input id="show-function-words" type="checkbox" checked>显示虚词</label>
+    <label class="check-field"><input id="show-hsk-1-2" type="checkbox" checked>显示 HSK 1–2</label>
+    <p>筛选影响正文悬停联动。点击仍可查任意词，已查卡片保留。类别图例：高阶 = HSK 7–9。</p>
+    <div class="filter-actions"><button class="text-button" id="reset-filters">重置</button><button class="done-button" id="close-filters">关闭</button></div>
+    </div>
+  </div>
+  <div id="word-preview" role="tooltip" hidden></div>
+  <p id="token-fix-notice" role="status" hidden>分词修正将在后续版本提供，修正会保存在本机并优先于默认分词</p>
+  <div id="notice" popover="manual" role="dialog" aria-labelledby="notice-title"><p id="notice-title"></p><button class="done-button" id="close-notice">关闭</button></div>
+</body>
+</html>
