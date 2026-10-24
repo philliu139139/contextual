@@ -1,1 +1,0 @@
-All non-English locales are machine-translated, pending review.
