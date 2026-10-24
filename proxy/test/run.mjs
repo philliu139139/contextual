@@ -428,3 +428,26 @@ const alignInput = {
   assert.equal(r.body.text, "朋友在本句中指友善的人。");
   console.log("ok think-block traditional characters do not force a second call");
 }
+
+{
+  // A degenerate live answer spends neurons; a thrown retry must not drop that charge.
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174444";
+  const aiInput = { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" };
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = { ...baseEnv, CACHE: kv, AI: { async run() {
+    calls++;
+    if (calls === 1) return { response: "abcdabcdabcdabcd", usage: { neurons: 7 } };
+    throw new Error("retry down");
+  } } };
+  const r = await call(env, "/v1/ai", { body: aiInput, install });
+  assert.equal(calls, 2);
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.provider, "mock");
+  assert.equal(r.body.mode, "mock");
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 7, requests: 1 });
+  assert.equal(kv.values.get(`quota:${day}:${install}`), undefined);
+  console.log("ok thrown AI retry still charges the first call's neurons");
+}

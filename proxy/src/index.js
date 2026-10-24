@@ -282,9 +282,11 @@ async function handleAi(request, env, installId, now) {
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;
   const visible = safeJsonText(generated.raw);
   if (generated.provider !== "mock" && ((degenerateAiText(visible) && input.preset !== "examples") || traditionalLeaks(visible, sourceZh).length)) {
-    const first = generated.neurons || 0;
+    const first = generated.neurons;
     generated = await modelResult(env, aiSystem(input.preset), input, { ...aiOpts, temperature: 0.1 });
-    if (generated.neurons != null) generated.neurons += first;
+    if (generated.neurons != null) generated.neurons += first || 0;
+    // The mock return below skips chargeBudget, so a thrown retry must not drop the first live call.
+    else if (generated.provider === "mock") await chargeBudget(env, now, first ?? ESTIMATE_NEURONS.ai);
   }
   if (generated.provider === "mock") {
     return json({ text: "待确认：本地演示不提供 AI 讲解", quota: quota.quota, provider: "mock", mode: "mock" });
