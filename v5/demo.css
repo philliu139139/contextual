@@ -28,10 +28,8 @@ h1 {font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:30px;line-height
 .zh {font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:21px;line-height:2.05;letter-spacing:.025em;margin:0;color:var(--ink)}
 .en {font-family:Georgia,"Noto Serif",serif;font-size:16px;line-height:1.75;letter-spacing:0;margin:12px 0 0;color:var(--muted);text-wrap:pretty;text-align:left}
 .align {position:relative;isolation:isolate;display:inline;border-radius:5px;cursor:default;transition:color var(--exit) var(--ease);text-decoration:none;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.align::before {content:"";position:absolute;inset:0 -3px;z-index:-1;border-radius:5px;background:var(--chip);opacity:0;transform:scale(.95,.84);transition:opacity var(--exit) var(--ease),transform var(--exit) var(--ease)}
 .align.is-active {color:var(--chip-ink);transition-duration:var(--enter)}
-.is-active::before {opacity:1;transform:scale(1);transition-duration:var(--enter)}
-.en .align::before {inset:1px -3px}.en .is-active {color:var(--chip-ink)}
+.en .is-active {color:var(--chip-ink)}
 .panel {width:400px;min-width:0;height:100dvh;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;padding:0 20px}
 .panel-header {display:flex;align-items:center;justify-content:space-between;padding:25px 0 15px;gap:12px} h2 {font-family:"Noto Serif CJK SC",serif;font-size:22px;font-weight:500;margin:0;line-height:32px}.icon-button {width:34px;height:34px;display:grid;place-items:center;background:transparent;border:1px solid var(--line);border-radius:50%;color:var(--accent)}.icon-button:hover {background:var(--chip)}svg {fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
 .word-groups {flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding:0 3px;margin:0 -3px}
@@ -41,16 +39,13 @@ h1 {font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:30px;line-height
 #filters {position:fixed;inset:109px 20px auto auto;margin:0;width:310px;padding:22px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 40px #09271920;font-size:12px}.filter-heading {display:flex;justify-content:space-between;align-items:center;margin-bottom:17px}h3 {font-size:16px;font-weight:500;margin:0}.filter-field {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}.filter-field select {width:166px;font-size:12px}.check-field {display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:15px;margin-top:16px}input {accent-color:var(--accent)}#filters p {font-size:11px;line-height:17px;color:var(--muted);margin:10px 0 17px}.done-button {background:var(--accent);color:var(--paper);padding:9px 15px;border-radius:6px;width:100%;font-size:12px}
 #word-preview {position:fixed;z-index:20;max-width:calc(100vw - 32px);padding:8px 10px;font-size:13px;line-height:20px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);box-shadow:0 5px 18px #09271920;pointer-events:auto}
 :root[data-variant="B"] {--enter:120ms;--exit:50ms}
-[data-variant="B"] :is(.align)::before {border-radius:45% 35% 40% 30% / 22% 25% 30% 26%;background:radial-gradient(ellipse at center,var(--halo) 48%,transparent 100%);filter:blur(2px);inset:-2px -6px;transform:scale(.92,.94)}
-[data-variant="B"] .is-active::before {transform:scale(1)}
 :root[data-variant="C"] {--enter:80ms;--exit:40ms}
-[data-variant="C"] :is(.align)::before {background:var(--stamp);border-radius:2px;transform:scale(.98,.92);inset:0 -3px;box-shadow:inset 0 0 0 1px var(--stamp),inset 0 0 0 3px var(--paper)}
-[data-variant="C"] :is(.align).is-active {color:var(--stamp-ink)}[data-variant="C"] .is-active::before {transform:scale(1)}
+[data-variant="C"] :is(.align).is-active {color:var(--stamp-ink)}
 .sr-only {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @media(max-width:960px) {article {padding:30px 28px}.topbar {margin:0 20px}.tentative {display:none}h1 {font-size:26px}.zh {font-size:19px}}
 @media(max-width:700px) {.workspace {grid-template-columns:minmax(0,1fr)}.reader {display:none}.panel {width:100%;border-left:0}#filters {right:16px;max-width:calc(100vw - 32px)}}
 @media(prefers-reduced-motion:reduce) {*,*::before,*::after {transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}}
-@media(forced-colors:active) {body,.panel {background:Canvas;color:CanvasText}.align.is-active {color:HighlightText;background:Highlight;forced-color-adjust:none;outline:1px solid HighlightText}.is-active::before {display:none}.icon-button,select,#filters {border:1px solid ButtonText}.panel,.topbar {border-color:CanvasText}}
+@media(forced-colors:active) {body,.panel {background:Canvas;color:CanvasText}.align.is-active {color:HighlightText;background:Highlight;forced-color-adjust:none;outline:1px solid HighlightText}.icon-button,select,#filters {border:1px solid ButtonText}.panel,.topbar {border-color:CanvasText}}
 /* 印章的反色文字与底色即时同步；只有印框做淡入，任何中间帧都保持可读。 */
 [data-variant="C"] :is(.align).is-active {background:var(--stamp);transition:none}
 .paragraph > .en {font-size:16px;line-height:26px;margin:10px 0 0;letter-spacing:0;text-align:left;text-wrap:pretty}
@@ -61,7 +56,6 @@ h1 {font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:30px;line-height
 h1 {text-wrap:balance}
 /* 印面与字色同步切换，淡入淡出仅作用于外框，退出不留下反色残影。 */
 [data-variant="C"] :is(.align) {border-radius:2px;transition:none}
-[data-variant="C"] :is(.align)::before {background:transparent}
 
 .workspace {grid-template-columns:minmax(0,1fr) 400px}
 .panel {padding:0 20px;overflow:auto;overflow-x:hidden}
@@ -71,7 +65,6 @@ h1 {text-wrap:balance}
 .icon-button:hover,.icon-button.modified {background:var(--chip);color:var(--chip-ink)}
 .word-groups {position:relative;flex:0 0 auto;height:auto;min-height:320px;overflow:hidden;list-style:none;padding:0;margin:0}
 .word-card {position:relative;width:100%;height:60px;margin:0 0 5px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);display:grid;grid-template-columns:minmax(0,1fr) 108px;grid-template-rows:24px 24px;column-gap:8px;row-gap:0;isolation:isolate}
-.word-card::before {content:"";position:absolute;z-index:-1;inset:1px;border-radius:5px;background:var(--chip);opacity:0;transform:scale(.95,.84);transition:opacity var(--exit) var(--ease),transform var(--exit) var(--ease)}
 .word-main {grid-column:1;grid-row:1 / 3;width:100%;min-width:0;height:48px;display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:24px 24px;column-gap:8px;padding:0;background:transparent;text-align:left;position:relative;border-radius:4px}
 .word-main:focus-visible,.card-action:focus-visible,.icon-button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
 .word-name {grid-column:1;grid-row:1;font-size:16px;line-height:24px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -96,12 +89,9 @@ h1 {text-wrap:balance}
 #notice {position:fixed;inset:auto 24px 24px auto;margin:0;width:min(300px,calc(100vw - 32px));padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:0 8px 28px #09271924}
 #notice p {margin:0 0 14px;line-height:1.5}.candidate-list {display:grid;gap:6px;margin-bottom:12px}.candidate {padding:8px;text-align:left;border-radius:5px;background:var(--panel);color:var(--ink)}
 #word-preview {font-family:"Noto Sans CJK SC","Microsoft YaHei",sans-serif;max-width:min(360px,calc(100vw - 32px));overflow-wrap:anywhere}
-:root[data-variant="B"] .word-card::before {background:radial-gradient(ellipse at center,var(--halo) 48%,transparent 100%);filter:blur(2px);inset:-2px -6px}
-:root[data-variant="C"] .word-card::before {background:transparent;box-shadow:inset 0 0 0 1px var(--stamp),inset 0 0 0 3px var(--panel)}
 @media(max-width:399px){.panel{padding-inline:20px}.word-main{grid-template-columns:80px minmax(0,1fr)}.panel{width:100%}}
 @media(max-width:319px){.panel{padding-inline:12px}.word-card{height:auto;min-height:60px}.word-main{grid-template-columns:80px minmax(0,1fr)}}
 @media(max-width:700px){.workspace{grid-template-columns:minmax(0,1fr)}.panel{width:100%}}
-@media(prefers-reduced-motion:reduce){.word-card::before,.align::before{transition-duration:0s!important}}
 @media(forced-colors:active){.word-card{border:1px solid CanvasText;background:Canvas;color:CanvasText}.card-action,.icon-button{color:ButtonText}.word-level{border:1px solid ButtonText}}
 .word-card {grid-template-columns:minmax(0,1fr) 136px}
 .word-main {grid-template-columns:80px minmax(0,1fr)}
@@ -218,7 +208,6 @@ h1 {text-wrap:balance}
 .word-card[data-word-state="known"] .word-level,.word-card[data-word-state="ignored"] .word-level{background:transparent!important;color:var(--muted)!important;border:1px solid var(--line)}
 .compact-card[data-word-state="known"] .word-pinyin,.compact-card[data-word-state="ignored"] .word-pinyin{display:none}
 .align.state-learning{outline:2px solid var(--stateLearningBorder);outline-offset:1px;background:var(--stateLearningBg);color:var(--stateText)}
-.align.state-known::before,.align.state-ignored::before{display:none}
 .large-card-host{min-height:0}
 .word-card.large-card{height:auto;min-height:0;max-height:calc(50dvh - 32px);overflow:hidden}
 .large-card-header{flex:none}
@@ -258,7 +247,6 @@ html,body{height:100%;overflow:clip}
 [data-variant="B"] .blob-layer .blob{margin:-2px -6px;padding:2px 6px;border-radius:45% 35% 40% 30% / 22% 25% 30% 26%;background:radial-gradient(ellipse at center,var(--halo) 48%,transparent 100%);filter:blur(2px);transform:scale(.92,.94)}
 [data-variant="B"] .blob-layer .blob.frag-first{border-radius:45% 22% 22% 30% / 26% 26% 30% 26%}
 [data-variant="B"] .blob-layer .blob.frag-last{border-radius:22% 35% 40% 22% / 26% 25% 30% 26%}
-[data-variant] .reader .align::before{display:none}
 @keyframes blob-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.blob-layer .blob{animation:none}}
 @media(forced-colors:active){.blob-layer{display:none}}
