@@ -338,3 +338,79 @@ const alignInput = {
   assert.equal(retryKv.values.get(`quota:${day}:${install}`), undefined);
   console.log("ok exhausted quota skips the model; invalid answers still charge the shared budget");
 }
+
+{
+  // explain/grammar refusals mirror examples: 502, user quota untouched, shared budget charged for neurons spent
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174222";
+  const ai = (preset) => ({ preset, word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" });
+  const explainKv = new MemoryKV();
+  const explain = await call({ ...baseEnv, CACHE: explainKv, AI: { async run() { return { response: "待确认：无法定位这个词在本句中的用法。", usage: { neurons: 3.25 } }; } } }, "/v1/ai", { body: ai("explain"), install });
+  assert.equal(explain.response.status, 502);
+  assert.equal(explain.body.error.code, "network");
+  assert.equal(explain.body.error.message, "回答暂不可用");
+  assert.equal(explainKv.values.get(`quota:${day}:${install}`), undefined);
+  assert.deepEqual(JSON.parse(explainKv.values.get(`global:${day}`)), { neurons: 3.25, requests: 1 });
+  const grammarKv = new MemoryKV();
+  const grammar = await call({ ...baseEnv, CACHE: grammarKv, AI: { async run() { return { response: "待确认：本句材料不足，无法可靠说明这个词的语法作用。", usage: { neurons: 2 } }; } } }, "/v1/ai", { body: ai("grammar"), install });
+  assert.equal(grammar.response.status, 502);
+  assert.equal(grammarKv.values.get(`quota:${day}:${install}`), undefined);
+  assert.deepEqual(JSON.parse(grammarKv.values.get(`global:${day}`)), { neurons: 2, requests: 1 });
+  const partialKv = new MemoryKV();
+  const partial = await call({ ...baseEnv, CACHE: partialKv, AI: { async run() { return { response: "朋友在本句中指人，词性待确认。", usage: { neurons: 1.5 } }; } } }, "/v1/ai", { body: ai("explain"), install });
+  assert.equal(partial.response.status, 200);
+  assert.equal(partial.body.text, "朋友在本句中指人，词性待确认。");
+  assert.equal(partialKv.values.get(`quota:${day}:${install}`), "1");
+  assert.deepEqual(JSON.parse(partialKv.values.get(`global:${day}`)), { neurons: 1.5, requests: 1 });
+  console.log("ok explain/grammar refusal is 502 and does not spend user quota");
+}
+
+{
+  // align: explicit 0 is 0, omitted usage estimates 40, a pure chunk-cache serve charges nothing
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174333";
+  const aligned = { translation: "Friends are kind.", pairs: [["朋友", "Friends"]], groups: [] };
+  const zeroKv = new MemoryKV();
+  const zero = await call({ ...baseEnv, CACHE: zeroKv, AI: { async run() { return { response: JSON.stringify(aligned), usage: { neurons: 0 } }; } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(zero.response.status, 200);
+  assert.equal(zero.body.usage.neurons, 0);
+  assert.deepEqual(JSON.parse(zeroKv.values.get(`global:${day}`)), { neurons: 0, requests: 1 });
+  const noneKv = new MemoryKV();
+  const none = await call({ ...baseEnv, CACHE: noneKv, AI: { async run() { return { response: JSON.stringify(aligned) }; } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(none.body.usage.neurons, null);
+  assert.deepEqual(JSON.parse(noneKv.values.get(`global:${day}`)), { neurons: 40, requests: 1 });
+  const exactKv = new MemoryKV();
+  const exact = await call({ ...baseEnv, CACHE: exactKv, AI: { async run() { return { response: JSON.stringify(aligned), usage: { neurons: 2.5 } }; } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(exact.body.usage.neurons, 2.5);
+  assert.deepEqual(JSON.parse(exactKv.values.get(`global:${day}`)), { neurons: 2.5, requests: 1 });
+
+  const tokens = [...Array.from({ length: 20 }, (_, i) => ({ id: `a${i}`, t: "第一" })), { id: "ap", t: "。" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `b${i}`, t: "第二" })), { id: "bp", t: "。" }];
+  const paragraph = "第一".repeat(20) + "。" + "第二".repeat(20) + "。";
+  const body = { paragraph, tokens, lang: "zh", target: "en" };
+  const digest = async (value) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))].map((n) => n.toString(16).padStart(2, "0")).join("");
+  const chunkKey = async (text, words) => `chunk:${await digest(JSON.stringify([baseEnv.MODEL_VERSION, baseEnv.PROMPT_VERSION, text, words]))}`;
+  const norm = { translation: "First sentence.", links: [[0, { e: "First", span: [0, 5], status: "ok" }]], groups: [] };
+  const firstWords = [...Array(20).fill("第一"), "。"];
+  const secondWords = [...Array(20).fill("第二"), "。"];
+  let calls = 0;
+  const cacheKv = new MemoryKV();
+  cacheKv.values.set(await chunkKey("第一".repeat(20) + "。", firstWords), JSON.stringify(norm));
+  cacheKv.values.set(await chunkKey("第二".repeat(20) + "。", secondWords), JSON.stringify(norm));
+  const cached = await call({ ...baseEnv, CACHE: cacheKv, AI: { async run() { calls++; return { response: "not-json" }; } } }, "/v1/align", { body, install });
+  assert.equal(calls, 0);
+  assert.equal(cached.body.usage.neurons, 0);
+  assert.deepEqual(cached.body.chunks.diag.map((d) => d.cached), [true, true]);
+  assert.equal(cacheKv.values.get(`global:${day}`), undefined);
+
+  calls = 0;
+  const mixedKv = new MemoryKV();
+  mixedKv.values.set(await chunkKey("第一".repeat(20) + "。", firstWords), JSON.stringify(norm));
+  const mixed = await call({ ...baseEnv, CACHE: mixedKv, AI: { async run() { calls++; return { response: JSON.stringify({ translation: "Second sentence.", pairs: [["第二", "Second"]], groups: [] }) }; } } }, "/v1/align", { body, install });
+  assert.equal(calls, 1);
+  assert.equal(mixed.body.chunks.diag[0].cached, true);
+  assert.equal(mixed.body.usage.neurons, null);
+  assert.deepEqual(JSON.parse(mixedKv.values.get(`global:${day}`)), { neurons: 40, requests: 1 });
+  console.log("ok align bills 0 as 0, estimates only when the model reported nothing, and cache-only is free");
+}

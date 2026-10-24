@@ -305,6 +305,7 @@ async function handleAlign(request, env, installId) {
   const modes = new Set();
   const providers = new Set();
   const good = new Map();
+  let sawModel = false;
   const chunkKey = async (chunk, chunkTokens) => `chunk:${await digest(JSON.stringify([modelVersion, promptVersion, chunk.text, chunkTokens.map((t) => t.t)]))}`;
   const merged = await alignChunked({
     paragraph: input.paragraph,
@@ -322,6 +323,7 @@ async function handleAlign(request, env, installId) {
       const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
       modes.add(generated.mode);
       providers.add(generated.provider);
+      if (generated.mode === "live") sawModel = true;
       if (generated.provider === "mock") return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
       const norm = normalizePairs(safeJsonText(generated.raw), chunk.text, chunkTokens);
       if (!norm) console.log(JSON.stringify({ evt: "align_chunk_fail", attempt, len: chunk.text.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable", raw: String(generated.raw || "").slice(0, 160) }));
@@ -335,7 +337,7 @@ async function handleAlign(request, env, installId) {
   const complete = live && !merged.partial && aligned.translation !== "待确认";
   const response = { ...aligned, chunks: merged.chunks, missing: merged.missing, partial: merged.partial, provider: live ? [...providers].filter((x) => x !== "mock")[0] : "mock", mode: live ? "live" : "mock", cached: false };
   const usage = { neurons: merged.neurons };
-  if (live && merged.neurons !== 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
+  if (sawModel) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
   if (complete) {
     // Only complete paragraphs are cached; partial results are never cached.
     await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: 86400 });
@@ -395,7 +397,8 @@ async function handleAi(request, env, installId, now) {
       text = examples.map((item) => `${item.zh}\n${item.en}`).join("\n\n");
     } else {
       text = raw;
-      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text)) throw new Error("invalid text");
+      const refusal = text === "待确认：无法定位这个词在本句中的用法。" || text === "待确认：本句材料不足，无法可靠说明这个词的语法作用。";
+      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text) || refusal) throw new Error("invalid text");
     }
   } catch {
     return error("network", 502, "回答暂不可用");

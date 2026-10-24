@@ -173,8 +173,10 @@ export async function alignChunked({ paragraph, tokens, callChunk, concurrency =
         attempts[k] = attempt + 1;
         if (!HAS_LETTER.test(c.text)) { results[k] = { norm: { translation: "", links: [], groups: [] }, neurons: 0, reason: null, ms: 0, trivial: true, neuronsTotal: 0 }; continue; }
         const r = await callChunk(c, chunkTokens, attempt).catch((err) => ({ norm: null, reason: String(err?.message || err).slice(0, 80) }));
-        const prevNeurons = results[k]?.neuronsTotal ?? 0;
-        results[k] = { ...(r || { norm: null, reason: "error" }), neuronsTotal: prevNeurons + (Number(r?.neurons) || 0) };
+        const prev = results[k];
+        const n = r?.cached ? null : r?.neurons;
+        const finite = typeof n === "number" && Number.isFinite(n);
+        results[k] = { ...(r || { norm: null, reason: "error" }), neuronsTotal: (prev?.neuronsTotal || 0) + (finite ? n : 0), neuronsKnown: Boolean(prev?.neuronsKnown) || finite, neuronsMissing: Boolean(prev?.neuronsMissing) || (!r?.cached && !finite) };
       }
     };
     await Promise.all(Array.from({ length: Math.min(limit, indices.length) }, worker));
@@ -187,7 +189,9 @@ export async function alignChunked({ paragraph, tokens, callChunk, concurrency =
   }
   let translation = "";
   let neurons = 0;
-  let anyNeurons = false;
+  let anyKnown = false;
+  let anyMissing = false;
+  let anyCached = false;
   let failed = 0;
   const links = new Array(tokens.length).fill(null);
   const groups = [];
@@ -195,7 +199,9 @@ export async function alignChunked({ paragraph, tokens, callChunk, concurrency =
   const missing = [];
   chunks.forEach((c, k) => {
     const r = results[k];
-    if (r?.neuronsTotal) { neurons += r.neuronsTotal; anyNeurons = true; }
+    if (r?.neuronsKnown) { neurons += r.neuronsTotal; anyKnown = true; }
+    if (r?.neuronsMissing) anyMissing = true;
+    if (r?.cached) anyCached = true;
     const norm = r?.norm;
     if (!norm) { failed++; missing.push([c.offset, c.offset + c.text.length]); return; }
     if (r.trivial) return;
@@ -213,6 +219,6 @@ export async function alignChunked({ paragraph, tokens, callChunk, concurrency =
     chunks: { total: chunks.length, failed, diag },
     missing,
     partial: failed > 0,
-    neurons: anyNeurons ? Math.round(neurons * 1000) / 1000 : null
+    neurons: anyKnown ? Math.round(neurons * 1000) / 1000 : anyMissing ? null : anyCached ? 0 : null
   };
 }
