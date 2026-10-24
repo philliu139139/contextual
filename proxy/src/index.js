@@ -280,7 +280,7 @@ async function handleAi(request, env, installId, now) {
   const aiOpts = { maxTokens: 400, temperature: 0.3, frequencyPenalty: 0.5 };
   let generated = await modelResult(env, aiSystem(input.preset), input, aiOpts);
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;
-  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(generated.raw, sourceZh).length)) {
+  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(safeJsonText(generated.raw), sourceZh).length)) {
     const first = generated.neurons || 0;
     generated = await modelResult(env, aiSystem(input.preset), input, { ...aiOpts, temperature: 0.1 });
     if (generated.neurons != null) generated.neurons += first;

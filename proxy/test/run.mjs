@@ -414,3 +414,18 @@ const alignInput = {
   assert.deepEqual(JSON.parse(mixedKv.values.get(`global:${day}`)), { neurons: 40, requests: 1 });
   console.log("ok align bills 0 as 0, estimates only when the model reported nothing, and cache-only is free");
 }
+
+{
+  // traditional characters that appear only inside a leading <think> block are not a leak
+  resetBudgetTripForTests();
+  let n = 0;
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() {
+    n++;
+    return { response: n === 1 ? "<think>這裡是繁體</think>\n朋友在本句中指友善的人。" : "第二次不該出現。", usage: { neurons: 1 } };
+  } } };
+  const r = await call(env, "/v1/ai", { body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", pageTitle: "t", lang: "en", group: null } });
+  assert.equal(r.response.status, 200);
+  assert.equal(n, 1);
+  assert.equal(r.body.text, "朋友在本句中指友善的人。");
+  console.log("ok think-block traditional chars do not force a second model call");
+}
