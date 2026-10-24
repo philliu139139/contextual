@@ -1,31 +1,6 @@
 {
   "name": "zh-ext",
-  "version": "1.0.0",
-  "description": "Chinese learning browser extension (working title)",
-  "type": "module",
-  "scripts": {
-    "build:dict": "node scripts/build-dict.mjs",
-    "build:icons": "node scripts/make-icons.mjs",
-    "prebuild": "node scripts/make-icons.mjs && (node scripts/build-dict.mjs --check-only || npm run build:dict)",
-    "build": "vite build && vite build --config vite.content.config.ts",
-    "postbuild": "node scripts/verify-dist.mjs",
-    "verify": "node scripts/verify-dist.mjs",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pdf-smoke.mjs",
-    "e2e:pdf": "node tests/e2e/pdf-smoke.mjs",
-    "e2e:sync": "node tests/e2e/sync-smoke.mjs"
-  },
-  "devDependencies": {
-    "@types/chrome": "^0.0.306",
-    "@types/node": "^20.11.0",
-    "fake-indexeddb": "^6.2.6",
-    "puppeteer-core": "^25.15.0",
-    "typescript": "^5.0.5",
-    "vite": "^5.0.5",
-    "vitest": "^1.0.0"
-  },
-  "dependencies": {
-    "pdfjs-dist": "^6.4.299"
-  }
+  "version": "5.0.0",
+  "private": true,
+  "description": "Contextual 语境通. Extension source is v5/; translation proxy is proxy/."
 }

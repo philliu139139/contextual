@@ -1,44 +1,38 @@
-# zh-ext (Working Title)
+# Contextual 语境通
 
-Chinese learning browser extension (Manifest V3).
+Manifest V3 extension that shows English glosses under Chinese paragraphs and looks words up in a local dictionary. The extension source is `v5/`. Translation and alignment go through the Cloudflare Worker in `proxy/`.
 
-## Prerequisites
-- Node.js 18+ & npm
+The previous extension was retired on 2026-10-24. The removal record is [`docs/legacy-removal.md`](docs/legacy-removal.md).
 
-## Development & Build
-- Install dependencies: `npm install`
-- Build dictionary data: `npm run build:dict`
-- Build extension: `npm run build`
-- Run tests: `npm test`
-- Type check: `npm run typecheck`
+## Load in Chrome
 
-## Loading into Chrome
 1. Open `chrome://extensions/`
-2. Enable "Developer mode"
-3. Click "Load unpacked" and select the `dist/` directory.
+2. Enable Developer mode
+3. Click "Load unpacked" and select the `v5/` directory
 
-## Permissions & Usage
-- `storage`: saves user settings and vocabulary book.
-- `sidePanel`: powers the study sidebar.
-- `activeTab`: inspects the current active tab when activated.
-- `alarms`: runs the periodic review check and schedules the next review reminder.
-- `notifications` (optional): requested at runtime only when you enable review reminders.
-- `<all_urls>` (content scripts): enables hover/click word lookup on web pages (skipped on restricted or sensitive pages).
-- `optional_host_permissions` (`http://*/*`, `https://*/*`): lets the built-in PDF reader fetch a remote PDF. Nothing is granted at install; access to one PDF origin is requested only when you click to open that PDF. (`chrome.permissions` itself needs no manifest permission.)
+Permissions, the welcome flow, and the zip/test commands are in [`v5/README.md`](v5/README.md). Store-listing notes are in [`v5/CHROMEWEBSTORE.md`](v5/CHROMEWEBSTORE.md). Proxy setup is in [`proxy/README.md`](proxy/README.md).
 
-## 字幕查词的边界
+## Zip
 
-视频字幕查词只读取 YouTube / Netflix 页面上已经渲染出来的字幕 DOM，用于悬停查词和可选的暂停/恢复播放。它不下载视频、不调用平台私有字幕接口、不拦截网络请求，也不绕过 DRM、登录或地区限制。页面结构变化时字幕匹配会降级为不工作，不影响普通网页查词。
+```sh
+python3 v5/tools/build-zip.py
+```
 
-## PDF Reader
-- Open the extension popup and choose **Open PDF in zh-ext Reader**. A `.pdf` tab opens directly; otherwise the reader opens empty so you can choose a local PDF.
-- For a remote PDF, the popup requests host access for that PDF's origin. If you decline, the reader shows a permission message and you can still open a downloaded local file.
-- PDF.js and its worker, CMaps, standard fonts, and image decoder WebAssembly files are bundled locally. No CDN or remote code is used.
-- `wasm-unsafe-eval` is allowed in `content_security_policy.extension_pages` because PDF.js 6 uses bundled WebAssembly decoders for some embedded images. Only packaged extension code and assets are loaded; remote code is still prohibited.
-- Scanned pages show a no-selectable-text notice. OCR is not available yet.
+Writes `zh-ext-v5-preview.zip` in the repository root.
 
-## Renaming Guide
-To rename `zh-ext`, update `PRODUCT_CODENAME` in `src/config/flags.ts`, manifest `__MSG_extName__`, and package name.
+## Tests
 
-## E2E Testing
-- Run end-to-end smoke tests: `npm run e2e` (requires `npm run build` first).
+From `v5/`:
+
+```sh
+node tools/background-test.mjs
+node tools/cedict-test.mjs
+node tools/content-test.mjs
+node tools/content-edge-test.mjs
+node tools/worker-lifetime-test.mjs
+node tools/session-quota-test.mjs
+node tools/shoot.mjs
+node tools/user-realistic.mjs /path/to/extracted/extension
+```
+
+`background-test.mjs` and `cedict-test.mjs` run in Node. The other scripts launch a browser through the environment's Puppeteer. See [`v5/README.md`](v5/README.md).
