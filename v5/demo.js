@@ -37,9 +37,9 @@ function validAligns(p){
  return (p.align||[]).filter(a=>Array.isArray(a.zh)&&a.zh.length&&a.zh.every(id=>validTokens.has(id))&&Array.isArray(a.en)&&a.en.length&&a.en.every(([s,e])=>Number.isInteger(s)&&Number.isInteger(e)&&s>=0&&e>s&&e<=p.en.length));
 }
 function validGroups(p){
- const groups=Array.isArray(p.groups)?p.groups:[];const tokenOwners=new Set(),ranges=[],groupIds=new Set(),validTokens=new Set(getTokenRecords(p.id).map(r=>r.tokenId));
- return groups.filter(g=>{const ids=g.zh||[],en=g.en||[],local=[];if(!g.id||groupIds.has(g.id)||!ids.length||!en.length||ids.some(id=>tokenOwners.has(id)||!validTokens.has(id))||en.some(([a,b],i)=>!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<=a||b>p.en.length||ranges.some(([x,y])=>a<y&&b>x)||en.slice(0,i).some(([x,y])=>a<y&&b>x)))return false;
-  const members=getTokenRecords(p.id).filter(r=>ids.includes(r.tokenId)).sort((x,y)=>x.start-y.start);if(members.length!==ids.length||members.map(r=>r.tokenId).join('|')!==ids.join('|')||members.map(r=>p.zh.slice(r.start,r.end)).join('')!==g.zhText)return false;
+ const groups=Array.isArray(p.groups)?p.groups:[];const tokenOwners=new Set(),ranges=[],groupIds=new Set(),tokens=new Map((tokenData.find(x=>x.id===p.id)?.tokens||[]).map(t=>[t.id,t]));
+ return groups.filter(g=>{const ids=g.zh||[],en=g.en||[];if(!g.id||groupIds.has(g.id)||!ids.length||!en.length||ids.some(id=>tokenOwners.has(id)||!tokens.has(id))||en.some(([a,b],i)=>!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<=a||b>p.en.length||ranges.some(([x,y])=>a<y&&b>x)||en.slice(0,i).some(([x,y])=>a<y&&b>x)))return false;
+  const members=ids.map(id=>tokens.get(id)).sort((x,y)=>x.s-y.s);if(new Set(ids).size!==ids.length||members.map(t=>t.id).join('|')!==ids.join('|')||members.some((t,i)=>i&&(t.s<members[i-1].e||!/^\p{P}*$/u.test(p.zh.slice(members[i-1].e,t.s))))||p.zh.slice(members[0].s,members.at(-1).e)!==g.zhText)return false;
   if(en.map(([a,b])=>p.en.slice(a,b)).join(' ')!==g.enText)return false;
   ids.forEach(id=>tokenOwners.add(id));groupIds.add(g.id);ranges.push(...en);return true})
 }
