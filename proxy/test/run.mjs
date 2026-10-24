@@ -31,11 +31,11 @@ const baseEnv = {
   }
 };
 
-function request(path, { method = "POST", body, headers = {} } = {}) {
+function request(path, { method = "POST", body, headers = {}, install = installId } = {}) {
   const allHeaders = new Headers({ Origin: origin, ...headers });
   if (method === "POST") {
     allHeaders.set("Content-Type", "application/json");
-    allHeaders.set("X-Install-Id", installId);
+    allHeaders.set("X-Install-Id", install);
     allHeaders.set("X-Request-Id", crypto.randomUUID());
   }
   return new Request(`http://localhost:8787${path}`, {
@@ -296,4 +296,45 @@ const alignInput = {
   assert.equal(result.body.chunks.diag[0].attempts, 2);
   assert.equal(calls, 2);
   console.log('ok unfinished sentence translations are retried, source headings remain valid');
+}
+
+{
+  // quota exhausted before the model; invalid live answers still charge the shared budget
+  resetBudgetTripForTests();
+  const aiInput = { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" };
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174111";
+  let calls = 0;
+  const blocked = new MemoryKV();
+  blocked.values.set(`quota:${day}:${install}`, "10");
+  const blockedEnv = { ...baseEnv, CACHE: blocked, AI: { async run() { calls++; return { response: "朋友在本句中指友善的人。", usage: { neurons: 4 } }; } } };
+  const denied = await call(blockedEnv, "/v1/ai", { body: aiInput, install });
+  assert.equal(denied.response.status, 429);
+  assert.equal(denied.body.code, "quota_exhausted");
+  assert.equal(denied.body.quota.remaining, 0);
+  assert.equal(calls, 0);
+  assert.equal(blocked.values.has(`global:${day}`), false);
+
+  calls = 0;
+  const invalidKv = new MemoryKV();
+  const invalidEnv = { ...baseEnv, CACHE: invalidKv, AI: { async run() { calls++; return { response: "{\"error\":\"no\"}", usage: { neurons: 6.5 } }; } } };
+  const invalid = await call(invalidEnv, "/v1/ai", { body: aiInput, install });
+  assert.equal(invalid.response.status, 502);
+  assert.equal(calls, 1);
+  assert.deepEqual(JSON.parse(invalidKv.values.get(`global:${day}`)), { neurons: 6.5, requests: 1 });
+  assert.equal(invalidKv.values.get(`quota:${day}:${install}`), undefined);
+
+  calls = 0;
+  const retryKv = new MemoryKV();
+  const retryEnv = { ...baseEnv, CACHE: retryKv, AI: { async run() {
+    calls++;
+    if (calls === 1) return { response: "abcdabcdabcdabcd", usage: { neurons: 2 } };
+    return { response: "{\"error\":\"no\"}", usage: { neurons: 1.5 } };
+  } } };
+  const retried = await call(retryEnv, "/v1/ai", { body: aiInput, install });
+  assert.equal(retried.response.status, 502);
+  assert.equal(calls, 2);
+  assert.deepEqual(JSON.parse(retryKv.values.get(`global:${day}`)), { neurons: 3.5, requests: 1 });
+  assert.equal(retryKv.values.get(`quota:${day}:${install}`), undefined);
+  console.log("ok exhausted quota skips the model; invalid answers still charge the shared budget");
 }

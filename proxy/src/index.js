@@ -360,7 +360,7 @@ async function quotaFor(env, installId, now, charge) {
   const date = new Date(now).toISOString().slice(0, 10);
   const key = `quota:${date}:${installId}`;
   const used = Number(await env.CACHE?.get(key) || 0);
-  if (charge && used >= AI_DAILY_LIMIT) return { denied: true, quota: { limit: AI_DAILY_LIMIT, remaining: 0, resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
+  if (used >= AI_DAILY_LIMIT) return { denied: true, quota: { limit: AI_DAILY_LIMIT, remaining: 0, resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
   const newUsed = charge ? used + 1 : used;
   if (charge) await kvPut(env, key, String(newUsed), { expirationTtl: 172800 });
   return { denied: false, quota: { limit: AI_DAILY_LIMIT, remaining: Math.max(0, AI_DAILY_LIMIT - newUsed), resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
@@ -385,6 +385,7 @@ async function handleAi(request, env, installId, now) {
   if (generated.provider === "mock") {
     return json({ text: "待确认：本地演示不提供 AI 讲解", quota: quota.quota, provider: "mock", mode: "mock" });
   }
+  await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.ai);
   let text;
   try {
     const raw = safeJsonText(generated.raw);
@@ -399,7 +400,6 @@ async function handleAi(request, env, installId, now) {
   } catch {
     return error("network", 502, "回答暂不可用");
   }
-  await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.ai);
   if (traditionalLeaks(text, sourceZh).length) text = toSimplified(text, sourceZh);
   const committed = await quotaFor(env, installId, now, true);
   if (committed.denied) return json({ code: "quota_exhausted", quota: committed.quota }, 429, { "Retry-After": "60" });
