@@ -2,5 +2,8 @@
   "name": "zh-ext",
   "version": "5.0.0",
   "private": true,
-  "description": "Contextual 语境通. Extension source is v5/; translation proxy is proxy/."
+  "description": "Contextual 语境通. Extension source is v5/; translation proxy is proxy/.",
+  "devDependencies": {
+    "puppeteer-core": "^25.15.0"
+  }
 }
