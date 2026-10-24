@@ -18,4 +18,11 @@ await test('first click is recoverable when panel starts after the word message'
 });
 await test('public gov.cn news article can ask for consent',async()=>{const r=await send({type:'BOOTSTRAP_STATE'},{tab:{id:8},frameId:0,url:'https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm'});assert.equal(r.state,'consent')});
 await test('government login and password pages remain blocked',async()=>{for(const [url,password] of [['https://www.gov.cn/login',false],['https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm',true],['https://other.gov.cn/private',false]]){const r=await send({type:'BOOTSTRAP_STATE',password},{tab:{id:9},frameId:0,url});assert.equal(r.state,'blocked')}});
+await test('session snapshot quota cannot discard a successful translation',async()=>{
+ const originalSet=chrome.storage.session.set,originalGet=chrome.storage.local.get;
+ chrome.storage.session.set=async()=>{throw Error('QUOTA_BYTES quota exceeded')};
+ chrome.storage.local.get=async defaults=>({...defaults,proxyUrl:'https://contextual-proxy.adark7.workers.dev',consents:{'https://fixture.test':{allow:true,disclosureVersion:'a22-v1',proxyUrl:'https://contextual-proxy.adark7.workers.dev'}}});
+ ctx.fetch=async url=>({ok:true,json:async()=>String(url).includes('zh-dict.json')?{}:{translation:'A complete paragraph.',links:[],groups:[],partial:false}});
+ try{const r=await send({type:'PARAGRAPH_REQUEST',docId:'quota',paragraphId:'q',hash:'q',paragraph:'中文段落用于验证会话存储满时仍然显示翻译。'},{tab:{id:12},frameId:0,url:'https://fixture.test/article'});assert.equal(r.ok,true);assert.equal(r.data.translation,'A complete paragraph.');const panel=await send({type:'GET_PANEL_STATE',tabId:12});assert.equal(panel.doc.paragraphs.q.translation,'A complete paragraph.');}finally{chrome.storage.session.set=originalSet;chrome.storage.local.get=originalGet}
+});
 process.exitCode=failed?1:0;

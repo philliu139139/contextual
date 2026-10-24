@@ -36,7 +36,7 @@ Before consent, bootstrap reads a bounded sample of rendered page text locally t
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
-Local persistent data: consent and origin, proxy settings, exclusions, learning state and random installation ID. Session data: recently processed paragraphs, translations, dictionary entries and latest selected word per tab. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
+Local persistent data: consent and origin, proxy settings, exclusions, learning state and random installation ID. Session data: compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
 The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can dismiss/exclude a site and clear local state. Clearing cannot retract transmitted content.
 
@@ -50,7 +50,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
-| 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery and manual retry. | Local preview; validation in A24 report |
+| 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
 
 ## Readiness and limitations
 
