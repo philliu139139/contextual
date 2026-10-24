@@ -120,7 +120,7 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
       },
       body: JSON.stringify({
         model,
-        response_format: { type: "json_object" },
+        ...(system === ALIGN_PROMPT_V4 ? { response_format: { type: "json_object" } } : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content: JSON.stringify(input) }

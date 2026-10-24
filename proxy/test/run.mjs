@@ -468,3 +468,35 @@ const alignInput = {
   assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 40 * calls, requests: 1 });
   console.log("ok timed-out align attempts bill the align neuron estimate");
 }
+
+{
+  // DeepSeek json_object is only valid for align; explain/grammar are prose and examples is an array
+  const seen = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const payload = JSON.parse(init.body);
+    seen.push(payload.response_format?.type ?? null);
+    const input = JSON.parse(payload.messages[1].content);
+    let content;
+    if (input.text) content = JSON.stringify({ translation: "Friends are kind.", pairs: [["朋友", "Friends"]], groups: [] });
+    else if (input.preset === "examples") content = JSON.stringify([{ zh: "他是我的朋友。", en: "He is my friend." }, { zh: "朋友来了。", en: "A friend arrived." }]);
+    else content = "朋友在本句中指友善的人。";
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const env = { ...baseEnv, PROVIDER: "deepseek", DEEPSEEK_API_KEY: "test-key", CACHE: new MemoryKV() };
+    const ai = (preset) => ({ preset, word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" });
+    const align = await call(env, "/v1/align", { body: alignInput });
+    const explain = await call(env, "/v1/ai", { body: ai("explain") });
+    const grammar = await call(env, "/v1/ai", { body: ai("grammar") });
+    const examples = await call(env, "/v1/ai", { body: ai("examples") });
+    assert.equal(align.response.status, 200);
+    assert.equal(explain.response.status, 200);
+    assert.equal(grammar.response.status, 200);
+    assert.equal(examples.response.status, 200);
+    assert.deepEqual(seen, ["json_object", null, null, null]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  console.log("ok DeepSeek json_object is sent only for align");
+}
