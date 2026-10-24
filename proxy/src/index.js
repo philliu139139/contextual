@@ -121,7 +121,7 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
       },
       body: JSON.stringify({
         model,
-        response_format: { type: "json_object" },
+        ...(opts.jsonObject ? { response_format: { type: "json_object" } } : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content: JSON.stringify(input) }
@@ -221,7 +221,7 @@ async function handleAlign(request, env, installId) {
         if (hit?.translation && Array.isArray(hit.links) && Array.isArray(hit.groups)) { modes.add("live"); providers.add(env.PROVIDER || "workers-ai"); return { norm: { ...hit, links: new Map(hit.links) }, neurons: 0, reason: null, ms: 0, cached: true }; }
       }
       // First attempt: healthy chunks finish in ~3-13 s; stalled upstream calls are cut at 22 s and retried fresh.
-      const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
+      const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { jsonObject: true, timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
       modes.add(generated.mode);
       providers.add(generated.provider);
       const timedOut = generated.error === "AI timeout";

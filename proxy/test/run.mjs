@@ -507,3 +507,37 @@ const alignInput = {
   assert.equal(kv.values.get(`quota:${day}:${install}`), undefined);
   console.log("ok explain/grammar reject answers above their preset caps");
 }
+
+{
+  const bodies = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    const user = JSON.parse(body.messages[1].content);
+    let content = "朋友在本句中指友善的人。";
+    if (user.preset === "grammar") content = "朋友在本句中作主语。";
+    if (user.preset === "examples") content = JSON.stringify([{ zh: "朋友来了。", en: "A friend came." }, { zh: "她是我的朋友。", en: "She is my friend." }]);
+    if (user.text) content = JSON.stringify({ translation: "Friends are kind.", pairs: [["朋友", "Friends"]], groups: [] });
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const env = { ...baseEnv, PROVIDER: "deepseek", DEEPSEEK_API_KEY: "test-key", CACHE: new MemoryKV() };
+    const ai = (preset) => ({ preset, word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" });
+    assert.equal((await call(env, "/v1/ai", { body: ai("explain") })).response.status, 200);
+    assert.equal((await call(env, "/v1/ai", { body: ai("grammar") })).response.status, 200);
+    assert.equal((await call(env, "/v1/ai", { body: ai("examples") })).response.status, 200);
+    const align = await call(env, "/v1/align", { body: alignInput });
+    assert.equal(align.response.status, 200);
+    assert.equal(align.body.translation, "Friends are kind.");
+    const formatOf = (preset) => bodies.find((b) => JSON.parse(b.messages[1].content).preset === preset).response_format;
+    assert.equal(formatOf("explain"), undefined);
+    assert.equal(formatOf("grammar"), undefined);
+    assert.equal(formatOf("examples"), undefined);
+    const alignBody = bodies.find((b) => JSON.parse(b.messages[1].content).text);
+    assert.deepEqual(alignBody.response_format, { type: "json_object" });
+  } finally {
+    globalThis.fetch = original;
+  }
+  console.log("ok deepseek json_object is sent only for align");
+}
