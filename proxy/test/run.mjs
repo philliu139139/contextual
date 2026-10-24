@@ -481,3 +481,29 @@ const alignInput = {
   assert.deepEqual(JSON.parse(soloKv.values.get(`global:${day}`)), { neurons: 40 * 3, requests: 1 });
   console.log("ok timed-out align attempts bill the align estimate");
 }
+
+{
+  // explain is capped at 90 code points and grammar at 110, the same way examples enforces 35/160.
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174666";
+  const ai = (preset) => ({ preset, word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" });
+  const text = (n) => Array.from({ length: n }, (_, i) => String.fromCodePoint(0x4e00 + (i % 40))).join("");
+  const run = (preset, n, cache = new MemoryKV()) => call({ ...baseEnv, CACHE: cache, AI: { async run() { return { response: text(n), usage: { neurons: 4 } }; } } }, "/v1/ai", { body: ai(preset), install });
+  assert.equal((await run("explain", 91)).response.status, 502);
+  const explainOk = await run("explain", 90);
+  assert.equal(explainOk.response.status, 200);
+  assert.equal([...explainOk.body.text].length, 90);
+  assert.equal((await run("grammar", 111)).response.status, 502);
+  const grammarMid = await run("grammar", 100);
+  assert.equal(grammarMid.response.status, 200);
+  assert.equal([...grammarMid.body.text].length, 100);
+  const grammarOk = await run("grammar", 110);
+  assert.equal(grammarOk.response.status, 200);
+  assert.equal([...grammarOk.body.text].length, 110);
+  const kv = new MemoryKV();
+  assert.equal((await run("explain", 91, kv)).response.status, 502);
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 4, requests: 1 });
+  assert.equal(kv.values.get(`quota:${day}:${install}`), undefined);
+  console.log("ok explain/grammar reject answers above their preset caps");
+}

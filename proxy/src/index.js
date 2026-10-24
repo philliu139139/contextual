@@ -304,7 +304,8 @@ async function handleAi(request, env, installId, now) {
     } else {
       text = raw;
       const refusal = text === "待确认：无法定位这个词在本句中的用法。" || text === "待确认：本句材料不足，无法可靠说明这个词的语法作用。";
-      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text) || refusal) throw new Error("invalid text");
+      const cap = input.preset === "grammar" ? 110 : 90;
+      if (!text || [...text].length > cap || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text) || refusal) throw new Error("invalid text");
     }
   } catch {
     return error("network", 502, "回答暂不可用");
