@@ -452,3 +452,19 @@ const alignInput = {
   assert.equal(kv.values.get(`quota:${day}:${install}`), undefined);
   console.log("ok failed retry still bills the first call's neurons");
 }
+
+{
+  // a Workers AI attempt that ends in "AI timeout" is mode mock, but it still spent the align estimate
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = { ...baseEnv, CACHE: kv, ALIGN_FIRST_TIMEOUT_MS: "20", ALIGN_RETRY_TIMEOUT_MS: "20", AI: { async run() { calls++; return new Promise(() => {}); } } };
+  const r = await call(env, "/v1/align", { body: alignInput });
+  assert.equal(r.response.status, 200);
+  assert.equal(calls, 3);
+  assert.equal(r.body.chunks.diag[0].reason, "AI timeout");
+  assert.equal(r.body.usage.neurons, 40 * calls);
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 40 * calls, requests: 1 });
+  console.log("ok timed-out align attempts bill the align neuron estimate");
+}

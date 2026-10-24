@@ -1,6 +1,6 @@
 import { aiSystem } from "./prompts.js";
 import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
-import { ALIGN_PROMPT_V4, alignChunked, normalizePairs } from "./align.js";
+import { ALIGN_PROMPT_V4, ESTIMATE_NEURONS, alignChunked, normalizePairs } from "./align.js";
 
 const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 const AI_DAILY_LIMIT = 10;
@@ -28,7 +28,6 @@ function allowedOrigin(origin, env) {
 // ---- Global daily budget (protects the shared free Workers AI allocation) ----
 const DEFAULT_DAILY_NEURON_CAP = 8000;
 const DEFAULT_DAILY_REQUEST_CAP = 1500;
-const ESTIMATE_NEURONS = { align: 40, ai: 8 };
 function utcDay(now) { return new Date(now).toISOString().slice(0, 10); }
 function nextUtcMidnight(now) { const d = new Date(now); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toISOString(); }
 function caps(env) {
@@ -224,7 +223,7 @@ async function handleAlign(request, env, installId) {
       const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
       modes.add(generated.mode);
       providers.add(generated.provider);
-      if (generated.mode === "live") sawModel = true;
+      if (generated.mode === "live" || generated.error === "AI timeout") sawModel = true;
       if (generated.provider === "mock") return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
       const norm = normalizePairs(safeJsonText(generated.raw), chunk.text, chunkTokens);
       if (!norm) console.log(JSON.stringify({ evt: "align_chunk_fail", attempt, len: chunk.text.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable" }));

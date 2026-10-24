@@ -159,6 +159,7 @@ export function normalizePairs(raw, chunkText, chunkTokens) {
 }
 
 // Run chunks with limited concurrency and merge into one paragraph result.
+export const ESTIMATE_NEURONS = { align: 40, ai: 8 };
 export async function alignChunked({ paragraph, tokens, callChunk, concurrency = 3, maxTokens = 36, retries = 2, retryConcurrency = 2 }) {
   const chunks = chunkParagraph(paragraph, tokens, maxTokens);
   const results = new Array(chunks.length);
@@ -174,7 +175,7 @@ export async function alignChunked({ paragraph, tokens, callChunk, concurrency =
         if (!HAS_LETTER.test(c.text)) { results[k] = { norm: { translation: "", links: [], groups: [] }, neurons: 0, reason: null, ms: 0, trivial: true, neuronsTotal: 0 }; continue; }
         const r = await callChunk(c, chunkTokens, attempt).catch((err) => ({ norm: null, reason: String(err?.message || err).slice(0, 80) }));
         const prev = results[k];
-        const n = r?.cached ? null : r?.neurons;
+        const n = r?.cached ? null : r?.reason === "AI timeout" ? ESTIMATE_NEURONS.align : r?.neurons;
         const finite = typeof n === "number" && Number.isFinite(n);
         results[k] = { ...(r || { norm: null, reason: "error" }), neuronsTotal: (prev?.neuronsTotal || 0) + (finite ? n : 0), neuronsKnown: Boolean(prev?.neuronsKnown) || finite, neuronsMissing: Boolean(prev?.neuronsMissing) || (!r?.cached && !finite) };
       }
