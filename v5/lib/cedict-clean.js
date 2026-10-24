@@ -1,9 +1,7 @@
-// zh-ext（暂名）CC-CEDICT 释义清洗（原创实现）。浏览器与 node 通用：window.ZX_CEDICT 或 ESM 导出。
 (function(root){
 const V={a:'āáǎàa',e:'ēéěèe',i:'īíǐìi',o:'ōóǒòo',u:'ūúǔùu',ü:'ǖǘǚǜü'};
 function syl(s){let m=/^([a-zü:]+?)([0-5])$/i.exec(s);if(!m)return s.replace(/u:/g,'ü');let w=m[1].replace(/u:/gi,'ü').replace(/v/g,'ü'),t=+m[2];if(t===5||t===0)return w;const low=w.toLowerCase();let idx=low.search(/[ae]/);if(idx<0)idx=low.indexOf('ou');if(idx<0){for(let k=low.length-1;k>=0;k--)if('iouü'.includes(low[k])){idx=k;break}}if(idx<0)return w;const ch=low[idx],rep=V[ch][t-1];const out=w.slice(0,idx)+(w[idx]===ch?rep:rep.toUpperCase())+w.slice(idx+1);return out}
 function pinyin(num){return String(num||'').trim().split(/\s+/).map(syl).join(' ').replace(/ ([,，·])/g,'$1')}
-function pinyinJoined(num){return pinyin(num)}
 // 「繁|简[pin1 yin1]」或「简[pin1]」→ 简（pīnyīn）
 function ref(r){const m=/^([^\[\]|]+?)(?:\|([^\[\]]+?))?(?:\[([^\]]+)\])?$/.exec(r.trim());if(!m)return r.trim()+'（待确认）';const w=(m[2]||m[1]).trim();return m[3]?`${w}（${pinyin(m[3])}）`:w}
 function refsOnly(list,withPinyin=false){return list.split(/,\s*/).map(x=>{const m=/^([^\[\]|]+?)(?:\|([^\[\]]+?))?(?:\[([^\]]+)\])?$/.exec(x.trim());if(!m)return x.trim()+'（待确认）';const w=(m[2]||m[1]).trim();return withPinyin&&m[3]?`${w}（${pinyin(m[3])}）`:w}).filter(Boolean)}
@@ -15,9 +13,7 @@ function sense(s){s=s.trim();if(!s)return null;let m;
  if((m=/^abbr\. for (.+)$/i.exec(s)))return {kind:'xref',text:'缩略自：'+refsOnly(m[1],true).join('、')};
  if(/^surname /i.test(s))return {kind:'surname',text:inline(s)};
  return {kind:'sense',text:inline(s)}}
-// 展示释义统一先经过此函数；原始 fullGloss 由调用方保留。
 function cleanGloss(raw){const source=String(raw||'').trim(),parts=source.startsWith('/')&&source.endsWith('/')?source.slice(1,-1).split('/'):source.split(/[;；]/);return parts.map(sense).filter(Boolean).map(x=>x.text.replace(/;\s*$/,'').replace(/\[([^\]]+)\]/g,(m,p)=>/[a-zA-Z]/.test(p)?`${m}（待确认）`:m).trim()).filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).slice(0,4)}
-function clean(raw){const items=cleanGloss(raw);return {senses:items,measure:items.find(x=>x.startsWith('量词：'))||null,xrefs:items.filter(x=>/^(另见|异体字|缩略自)：/.test(x)),items}}
-const api={pinyin,pinyinJoined,clean,cleanGloss,sense,inline};
+const api={cleanGloss};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ZX_CEDICT=api;
 })(typeof window!=='undefined'?window:globalThis);
