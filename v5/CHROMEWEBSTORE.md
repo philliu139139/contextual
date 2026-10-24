@@ -1,141 +1,57 @@
-# Chrome 应用商店资料：Contextual 语境通（暂名）v5 预览
+# Chrome Web Store Listing — Contextual 语境通
 
-最后更新：2026-10-23。状态：本地设计预览，未提交商店。
+Last updated: 2026-10-24. Version 5.0.0, A24 preview. This description supersedes earlier design-only listings. Not submitted or published.
 
-## 商店文案
+## Store listing
 
-名称：Contextual 语境通（暂名）v5 预览；short_name：Contextual
+Name: Contextual 语境通
+Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
+Detailed description: 阅读中文网页时，按站点同意后，在可见中文段落下查看英文对照。以后访问已同意的网站会自动开启。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、清除本地状态；站点提示提供不再提示选项。
+Category: closest supported education category to be confirmed before submission.
+Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
+Primary language: 简体中文。
 
-简短说明：在双语文章中探索中英文词语对应，预览三套青瓷配色与紧凑词栏。
+## Graphics and assets
 
-详细说明：打开内置文章，逐段阅读中文和英文。悬停词语即可查看中英文对应及相关词条，悬停短语时中英文对齐片段同步高亮；点击正文可打开当前大卡，并将较早查词保存在最多八张紧凑卡中。大卡优先显示本文语境，再列词典释义、双语例句、词性与构词及后续提供的模块。概览展示本页词次、HSK 等级分布、估计难度和所选目标级别的覆盖估算，也可从候选词快速查词。可随时隐藏英文译文、切换生词本会话状态，并使用三种视觉方案、浅色与深色主题及正文联动范围筛选。本预览仅展示内置文章，不翻译任意网页；刷新后双语开关恢复默认开启；学习状态和 AI 笔记保存在本机。点击工具栏图标打开阅读页面。
+Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
+A24 evidence: /workspace/zh-ext-design/design-v5/shots/a24-user/ (1440×900 full desktop captures; review evidence, not store-sized submissions).
+Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
-类别：教育类可用分类待确认；单一用途：预览内置双语文章的词语对应学习。主要语言：简体中文。
+## Permissions justification
 
-## 图形资源
-
-- 图标：icons/icon-16.png、icon-32.png、icon-48.png、icon-128.png，均为实际 PNG。
-- 截图：位于 /workspace/zh-ext-design/design-v5/screens/，包含概览浅/深、首次覆盖中段、生词本实心状态及 tooltip、双语关闭、A/B/C 悬停、五卡队列、roll 时间帧、展开原句、400×800 面板和筛选弹层；实测状态见 SELFTEST.md。
-- 宣传图：未制作。
-
-## 权限说明
-
-manifest 不含 permissions、host_permissions、content_scripts；不读取当前网页或标签页的 URL。仅创建本扩展的内置阅读标签页；没有 sidePanel 权限，右侧为明确标注的模拟面板。
-
-## 隐私与数据使用
-
-不收集个人信息、健康、财务、身份认证、通信、位置、浏览历史、用户活动或网页内容。不向外部发送数据，不含遥测、广告或远程代码。只读取扩展目录内的静态 JSON 文件（文章、词条、分词和可选 enrich 补充）；缺失 enrich 时显示规格约定的待确认文案。词状态、AI 笔记及 mock 每日额度写入本机扩展存储；存储 API 不可用的预览页使用本地页面存储。默认 AI mock 只读取随扩展打包的演示数据。用户显式配置 proxy 模式和代理地址后，AI 请求会将词、拼音、本文句对、短语组、页面标题和语言发送到该地址；代理服务及其数据处理规则由使用者配置，正式用途待确认。
-
-数据不出售，不用于用途之外的业务，不用于信用或借贷判断。
-
-## 隐私政策
-
-公开 URL：待确认。本地说明即上一节；未托管、未发布。
-
-## 分发与开发者
-
-分发范围：本地加载。地区：待确认。发布者名称、联系邮箱、支持 URL、主页：均待确认。
-
-## 版本历史
-
-| 版本 | 日期 | 变化 | 状态 |
-|---|---|---|---|
-| 5.0.0 | 2026-10-23 | 三种双语对照视觉、主动查词卡片队列、原句查看、范围筛选、主题与无障碍降级 | 本地预览 |
-| 5.0.0 | 2026-10-23 | 增加本页概览、目标级别覆盖估算、双语显示开关、生词本会话状态和可撤销的隐藏词操作 | 本地预览 |
-
-## 审核备注与限制
-
-尚未发布，无拒绝记录。词典来源见 credits.html；HSK 原始资料再分发许可待确认，部分条目的英文释义来源只可追溯至混合词表而不能细分，均如实标注。缺失释义不生成。预览用于本地设计评估，发布前仍需补齐开发者、政策、词库许可等真实资料。
-
-## 本次验证状态
-
-Chrome 156 动态安装成功；A8 单浏览器自检生成 16 张卡片模型截图，24 项断言通过，400×800 视口实测宽高正确。页面 console、page error、外部请求均为 0。完整状态与未覆盖项目见设计目录 SELFTEST.md。未进行商店提交。
-
-## A9 预览界面更新
-
-- 2026-10-23：筛选弹层增加按 HSK 目标级别计算的词汇覆盖估算、本页词表二级视图；卡片操作区增加更多菜单视觉占位。未调整扩展权限、数据存储或数据传输方式。
-- 商店截图需刷新：`v5-filter-popover-light.png`、`v5-wordlist-popover-light.png`、`v5-card-menu-light.png`、`v5-cards-roll-light-240ms.png`、`v5-A-hover-light.png`、`v5-panel-400x800-light.png`。
-
-## A11 预览界面更新
-
-- 2026-10-23：侧栏摘要改为单行；筛选弹层按真实正文词次（含标题、不含标点）估算 HSK 覆盖，并说明等级估算口径；类别短标签、长拼音布局与四档青瓷 HSK 标签按 A3 更新。未调整 manifest 权限、存储或数据传输方式。
-
-## A16 预览界面更新
-
-- 2026-10-23：最近查词改为顶部紧凑卡（最多八张）与当前大卡；大卡增加语境优先、词典、本文例句、词性构词和占位模块，支持模块顺序调整与短语组中英联动。数据仍为本地静态文件，未调整 manifest 权限或数据传输。
-- 已生成并查看：`v5-large-card-light.png`、`v5-large-card-scrolled-light.png`、`v5-three-clicks-light.png`、`v5-group-hover-light.png`、`v5-group-hover-B-light.png`。A16 自检 41 项通过；console/page error 与外部请求均为 0，细节见设计目录 `SELFTEST.md`。
-
-## A13 预览界面更新
-
-- 2026-10-23：侧栏默认显示本页概览与词次分布；目标 HSK 覆盖值与筛选目标同步；首次查词覆盖概览，支持把手返回、清空、候选词入栈；卡片增加本地 tooltip、生词本会话状态及拆开/合并/复制/隐藏菜单；双语默认开启并可隐藏英文。未调整 manifest 权限、持久化或数据传输方式。
-- 已刷新截图：`v5-overview-light.png`、`v5-overview-dark.png`、`v5-cover-mid-light.png`、`v5-card-saved-tooltip-light.png`、`v5-bilingual-off-light.png`，以及 A 静止/悬停浅深、五卡浅深、roll、400×800 面板与筛选弹层。
-
-
-## A15 数据维护（2026-10-23）
-
-仅更新内置文章的逐 token 中英对齐与多 token 短语组，并附带独立的词性、教学结构和 AI 待审例句数据。补充数据为 253 个唯一词条、40 词各 1 条例句，例句明确标注“AI 例句·待审”，不声称来自语料库。原中英文、token 和既有词条保持不变；开→lined 的句法转述精度待人工审核。扩展文章其余字段保持既有结构。未修改界面、权限、存储、网络行为或版本号；新增补充字段的界面消费待后续验证，不能宣称为已上线功能。本轮仅运行离线数据校验，未启动浏览器或更新截图，未发布。
-
-## A18 架构设计记录（2026-10-23，未发布）
-
-- 最后更新：2026-10-23。产品暂名 zh-ext（暂名）；当前 manifest 版本仍为 5.0.0；本次只追加文档，不发布或改变扩展行为。
-- 当前已核对范围：manifest.json 与 demo.html 结构；未审计其他代码，以下目标功能不代表已经实现。本节为 A18 增量记录，不替代此前记录；设计详见 `/workspace/zh-ext-design/design-v5/A7-SIDEPANEL-PROXY-SPEC.md`。
-
-### 商店文案与单一用途
-
-- 目标单一用途：辅助学习者阅读中文网页，在获同意的页面显示英文对照、词语对应和查词卡片。
-- 目标简述：中文段落下方查看英文对照，悬停查看词语对应，在侧栏整理查词卡片。
-- 当前预览 manifest 简述：在双语文章中探索中英文词语对应，预览三套青瓷配色与紧凑词栏。正式长描述、类别、支持联系方式、主页、隐私政策 URL：待确认，不能把目标文案作为现有功能发布。
-
-### 权限说明（目标方案，现有 manifest 尚未申请）
-
-| 项目 | 具体用途 |
+| Permission / match | Purpose |
 | --- | --- |
-| sidePanel | 在 Chrome 侧栏显示本页概览、词语解释与最近查词卡片 |
-| storage | 在本机保存同意、排除站点、词状态和临时段落缓存 |
-| activeTab | 仅在用户点击工具栏后临时取得当前页访问权，用于显示同意提示及获准后的双语阅读 |
-| scripting | 按需在用户选定的页面注入提示与阅读功能，避免对所有网页常驻运行 |
-| https://contextual-proxy.adark7.workers.dev/* | 获同意后把可见中文段落发送到 Contextual 云端代理（Cloudflare Workers AI）生成译文与对齐 |
-| http://127.0.0.1:8787/* | 开发用本机代理，仅用于本地联调 |
-| http://localhost:8787/* | 同一台机器本地代理的备用地址；默认地址仍为 127.0.0.1 |
+| sidePanel | Show the current page's word cards and translation status beside the article. |
+| storage | Save origin consent, selected proxy, excluded hosts, learning states and an installation identifier locally; keep recent page data in session storage. |
+| activeTab | Support explicit toolbar activation on the current page. |
+| scripting | Start reading after consent and bring already-open pages into onboarding. |
+| http://*/* and https://*/* host permissions | Allow automatic startup on a previously consented origin and onboarding in already-open tabs, without a new toolbar gesture. Reading works on arbitrary public Chinese pages. |
+| bootstrap.js content script, http://*/* and https://*/*, top frame, document_idle | Locally detect substantial Chinese text and show consent; start reading automatically only when origin consent matches the selected proxy and disclosure version. |
 
-目标不申请 tabs、全站 host_permissions 或自动全站 content_scripts；上述为技术审核说明，正式面向用户文案应仅描述实际用途。
+Network destinations are restricted by code and extension CSP to https://contextual-proxy.adark7.workers.dev, http://127.0.0.1:8787 and http://localhost:8787. Broad page access is for reading, not arbitrary network destinations. No tabs permission is requested; host access provides the page access needed here.
 
-### 隐私与数据使用（目标披露，待实现验证）
+## Privacy and data use
 
-- 同意前不处理正文、不分词、不发网络请求；排除/默认敏感页面不启动。用户可撤销同意与清缓存。
-- 同意后发送可见中文段落及 token 到所选本机代理；默认 mock 不访问模型服务。未来真实模型需额外同意，正文/上下文将经代理送交对应供应商，其保留规则待确认。
-- AI 按用户点击发送当前词及本句上下文，标题默认不附带；不发送整页、URL、浏览历史、表单输入、密码或模型密钥。
-- 本机保存同意/设置/词状态/随机安装 id；临时正文对齐缓存默认在 session，代理本地 KV 缓存含译文关联信息；未来云缓存默认关闭，启用须另获批准。
-- 请求日志不记正文、译文、词、标题、提示、密钥或完整安装 id；不得宣传“完全离线”或“绝不发送正文”。当前代码是否全部符合这些目标：待后续实现审计。
-- 需准备公开隐私政策、数据使用表、必要的显著披露，并在功能完成后逐项验证；本轮未进行账号、部署或提交操作。
+Before consent, bootstrap reads a bounded sample of rendered page text locally to decide whether to show a Chinese reading prompt. It does not send that text to the proxy. After consent, visible eligible paragraphs and token positions are sent to the selected proxy for English translation and alignment. Default cloud processing uses Cloudflare Workers AI; the proxy may cache translation and alignment in KV. This is not offline-only. A random installation identifier is sent for limits; full page URLs, titles, browsing history, passwords and form fields are not part of paragraph requests.
 
-### 资产、版权与提交就绪
+The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
-- manifest 引用了 16/32/48/128 图标，本轮未读取图标文件，实际尺寸待验证。
-- 截图待功能实测后更新：首次同意、真实网页双语、对应词高亮、原生侧栏与卡片、设置/排除、mock 状态；替代侧栏截图须注明范围，不能冒充原生容器验收。
-- CC-CEDICT 署名、许可证及衍生词典共享材料需随包提供；HSK 词表再分发依据、jieba-wasm 许可证、完整数据溯源待核验。
-- 发布就绪：否。目标权限/本地 HTTP/站点注入/数据使用需审核，扩展 ID/CORS 与生产代理地址待确认。
-- 后续打包应排除 .git、node_modules、.env/本地密钥、CHROMEWEBSTORE.md 和开发日志；包内容须人工复核。
+Local persistent data: consent and origin, proxy settings, exclusions, learning state and random installation ID. Session data: recently processed paragraphs, translations, dictionary entries and latest selected word per tab. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
-### 版本记录
+The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can dismiss/exclude a site and clear local state. Clearing cannot retract transmitted content.
 
-- 2026-10-23 / A18 / 设计文档：确定原生侧栏、同意后可见段落翻译对齐、本机 mock 代理与最小权限目标；版本号未变，尚未实施。
-- 审核记录：本轮未提交、未收到审核结果；不得表述为已通过 Chrome 审核。
+Website content and selected word/context are transmitted for reading. Origin consent and learning activity are stored locally. No advertising or analytics is implemented. Data is not sold, used for unrelated purposes, or used for credit/lending decisions. Dictionary attribution is in credits.html and bundled license files; redistribution provenance must be confirmed before publication.
 
-### 规则来源
+## Privacy policy, distribution and developer
 
-- Chrome 扩展与用户数据政策：https://developer.chrome.com/docs/webstore/program-policies/ ；https://developer.chrome.com/docs/extensions/reference/api/sidePanel
-- 模型开发用量：https://developers.cloudflare.com/workers-ai/get-started/workers-wrangler/ ；词典来源：https://www.mdbg.net/chinese/dictionary?page=cc-cedict
+Public policy URL, publisher identity, contact/support URL, distribution regions and final category: pending. Distribution is local unpacked/ZIP preview only. No Web Store submission or review has taken place.
 
+## Version history
 
-## A19 预览界面与本地数据更新
+| Version | Date | Changes | Status |
+| --- | --- | --- | --- |
+| 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery and manual retry. | Local preview; validation in A24 report |
 
-- 2026-10-23：增加本句 AI 的解释、例句、语法预设，mock 每日额度和可编辑笔记；增加认识/在学/忽略词状态、词状态筛选、363 token 出现次数覆盖率，以及从“⋯”进入的模块排序模式。释义展示先经本地清洗。
-- 本机保存词状态、AI 笔记和 mock 额度。默认 mock 不发起网络请求；只有显式使用 `aiMode=proxy` 并提供 `proxyUrl` 时才会 POST 当前词和上下文到该代理的 `/v1/ai`。真实代理服务、模型和数据保留规则待确认。
-- 截图：`design-v5/shots/a19-ai-light.png`、`a19-word-states-light.png`、`a19-coverage-light.png`。实际自测结果见 `design-v5/selftest-results.json`；完成前不声明通过。
+## Readiness and limitations
 
-## A21 原生侧栏与网页正文实现记录（2026-10-23）
-
-preview manifest 已声明 `sidePanel`、`storage`、`activeTab`、`scripting`，以及仅本机 8787 代理的 host permissions。用户点击工具栏后打开 Chrome 原生侧栏并注入引导脚本；首次按站点同意前不读取正文，获准后只调度视口内候选段落。可见中文文本可能发送到用户设置的本地代理；代理离线时只显示分词和查词，不展示译文。词典以本地 JSON 打包。用户可在 options 修改本地代理并清理本机同意/状态。
-
-该版本仍为本地预览。敏感页分类和密码框检测有限；站点同意提示、侧栏、AI 错误处理与覆盖率需以 A21 浏览器实测记录为准。商店素材尚未制作，发布准备待确认。权限用途：`sidePanel` 展示本页词卡；`storage` 保存同意、代理设置和学习状态；`activeTab` 仅用于用户点工具栏后当前页；`scripting` 在同一手势流程中注入引导与正文脚本；`http://127.0.0.1:8787/*` / `http://localhost:8787/*` 仅连接用户本机代理。正文和词条仅在站点同意后发送给所选代理，远程供应商与保留政策待确认。
+Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; offscreen paragraphs are processed when scrolled into view. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.

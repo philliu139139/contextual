@@ -11,12 +11,11 @@
     "scripting"
   ],
   "host_permissions": [
-    "https://contextual-proxy.adark7.workers.dev/*",
-    "http://127.0.0.1:8787/*",
-    "http://localhost:8787/*"
+    "http://*/*",
+    "https://*/*"
   ],
   "action": {
-    "default_title": "Contextual 语境通 · 开启本页双语阅读"
+    "default_title": "Contextual 语境通 · 双语阅读"
   },
   "background": {
     "service_worker": "background.js"
@@ -34,5 +33,18 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "short_name": "Contextual"
+  "short_name": "Contextual",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "bootstrap.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
 }

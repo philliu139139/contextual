@@ -1,0 +1,21 @@
+// Service-worker regressions: first-click delivery survives panel startup, and explicit public news access.
+import vm from 'node:vm';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+const listeners={},session={};
+const event=n=>({addListener:f=>{listeners[n]=f}});
+const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},openOptionsPage:async()=>{}},storage:{session:{get:async k=>({[k]:session[k]}),set:async v=>Object.assign(session,structuredClone(v)),remove:async k=>delete session[k]},local:{get:async defaults=>typeof defaults==='object'?defaults:{},set:async()=>{}}},action:{onClicked:event('action')},sidePanel:{setOptions:async()=>{},open:async()=>{}},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),query:async()=>[],create:async()=>{}},scripting:{executeScript:async()=>{}}};
+const ctx=vm.createContext({chrome,importScripts:()=>{},crypto:webcrypto,URL,Intl,console,setTimeout,setInterval,clearInterval,AbortSignal,fetch});
+vm.runInContext(fs.readFileSync(new URL('../background.js',import.meta.url),'utf8'),ctx);
+const send=(m,sender={url:'chrome-extension://test/side_panel.html'})=>new Promise(r=>listeners.message(m,sender,r));
+let failed=0;
+async function test(name,fn){try{await fn();console.log('PASS',name)}catch(e){failed++;console.log('FAIL',name,e.message)}}
+await test('first click is recoverable when panel starts after the word message',async()=>{
+ session['doc:7']={docId:'doc',paragraphs:{p:{paragraph:'茶是中国的传统饮料。',translation:'Tea is a traditional Chinese beverage.',lexicon:{茶:{pinyin:'cha2',gloss:'tea'}}}}};
+ await send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'茶',i:0}},{tab:{id:7},frameId:0,url:'https://zh.wikipedia.org/wiki/茶'});
+ const r=await send({type:'GET_PANEL_STATE',tabId:7});assert.equal(r.doc.lastWord?.word,'茶');assert.equal(session['doc:7'].lastWord?.word,'茶');
+});
+await test('public gov.cn news article can ask for consent',async()=>{const r=await send({type:'BOOTSTRAP_STATE'},{tab:{id:8},frameId:0,url:'https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm'});assert.equal(r.state,'consent')});
+await test('government login and password pages remain blocked',async()=>{for(const [url,password] of [['https://www.gov.cn/login',false],['https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm',true],['https://other.gov.cn/private',false]]){const r=await send({type:'BOOTSTRAP_STATE',password},{tab:{id:9},frameId:0,url});assert.equal(r.state,'blocked')}});
+process.exitCode=failed?1:0;

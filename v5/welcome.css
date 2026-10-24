@@ -1,0 +1,6 @@
+body{margin:0;background:#f4f8f5;color:#18362b;font:16px/1.6 system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif}
+main{max-width:720px;margin:48px auto;padding:0 24px}
+header{display:flex;gap:16px;align-items:center}h1{margin:0;font-size:26px}.sub{margin:2px 0 0;color:#4d6b5d}
+.steps{list-style:none;padding:0;margin:32px 0}.steps li{background:#fff;border:1px solid #d7e6dc;border-radius:12px;padding:16px 20px;margin:0 0 14px}
+h2{margin:0 0 6px;font-size:18px;color:#245d49}.kbd{display:inline-block;padding:0 6px;border:1px solid #c9d9ce;border-radius:6px;background:#f7fbf8}
+a{color:#245d49}#try{display:inline-block;margin-top:4px;padding:8px 14px;border-radius:8px;background:#245d49;color:#fff;text-decoration:none}.note{color:#4d6b5d;font-size:14px}

@@ -1,21 +1,28 @@
-# 双语阅读预览（Contextual 语境通 v5，未打包 MV3）
+# Contextual 语境通 · v5 预览
 
-> 仓库布局说明：v5 是独立的纯 JS 原型，尚未并入根目录的 TS/Vite 扩展（`src/`）。本目录即扩展根目录（含 manifest.json），可直接“加载已解压的扩展程序”。默认连接已部署的 `contextual-proxy`（https://contextual-proxy.adark7.workers.dev），设置页可改为本机 `wrangler dev`（127.0.0.1:8787 / localhost:8787）。`tools/` 为本地截图/实页测试脚本，含开发机绝对路径，不进入发布包。
+在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择解压后的扩展目录。首次安装打开欢迎页，介绍如何把图标固定到工具栏。
 
-在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择本目录（`v5/`）。首次安装会打开演示页，以后点击工具栏图标也可打开。
+打开中文文章，底部会自动显示按站点同意提示。点“同意”后，可见中文段落下方显示英文对照；向下滚动会继续处理，已同意的站点以后自动开启。工具栏图标也可手动开启。点击正文词语，Chrome 原生侧栏显示本地词典卡片。代理离线或拒绝请求时会显示错误提示，点词查词仍可用；部分译文先自动重试一次；仍未完成时显示“部分未译”和重试按钮。
 
-在页面右上角选择 A（釉面）、B（水墨）或 C（印章），选择浅色、深色或跟随系统。也可以在扩展内 demo.html 后加 `?v=B&theme=dark`。
+设置中默认使用 Contextual 云端代理，也支持开发用本机 8787 端口。更改代理后，各站点需要重新同意。设置可清除本地状态；站点提示可选择不再提示。敏感页检测不完整，私密页面请勿开启。权限与数据传输说明见 `CHROMEWEBSTORE.md`，词典署名见 `credits.html`。
 
-默认以中文在上、英文在下的方式阅读。悬停 Sunday、「星期天」或右侧同名词条，三处同步高亮。点击词行展开详情并定位原文，词条内可标为已掌握；状态仅在本页保留。漏斗按钮打开等级、类别与已掌握筛选，按 Esc 关闭。
+`demo.html` 是另外保留的内置设计演示，包含 A/B/C 配色和模拟侧栏；不代表原生网页侧栏的实际功能。直接打开扩展内的 `demo.html?v=B&theme=dark` 可查看演示。
 
-右侧明确标注为模拟 Chrome 侧边栏；原生侧栏的左右位置由正式产品里的 Chrome 设置决定。
-
-复现截图和自检：
+开发验证：
 
 ```sh
-node --max-old-space-size=4096 /workspace/zh-ext-v5-preview/tools/shoot.mjs
+node tools/background-test.mjs
+node tools/content-test.mjs
+node tools/content-edge-test.mjs
+node tools/cedict-test.mjs
+node tools/worker-lifetime-test.mjs
+node tools/shoot.mjs
+python3 tools/build-zip.py
+node tools/user-realistic.mjs /path/to/extracted/extension
 ```
 
-脚本使用环境已提供的 Puppeteer 和 Chrome，不安装依赖。单次只启动一个浏览器，在 finally 内关闭。14 张截图和自检 JSON 写到 `/workspace/zh-ext-design/design-v5/`。
+浏览器工具使用环境提供的 Puppeteer/Chrome。真实安装测试使用独立 Xvfb `:77`、原生文件选择器及实际鼠标/键盘事件；需要 `xdotool`、`ffmpeg`、`xfwm4`。拼图菜单一项支持 `PUZZLE_X` / `PUZZLE_Y`；无参数时暂停最多 60 秒，供测试操作者点击后创建 `/tmp/a24-puzzle-clicked` 标记。真实文章完整性脚本 `tools/article-completeness.mjs` 连接该测试浏览器，逐段滚动且不点重试。
 
-设计理由和 token：`/workspace/zh-ext-design/design-v5/VARIANTS.md`。真实验证与截图观察：同目录 `SELFTEST.md`。词典与分词数据来源：本目录 `credits.html`；`data/demo-tokens.json` 来自设计数据目录的现有分词，按词次估算覆盖率。商店准备状态：`CHROMEWEBSTORE.md`。
+ZIP 不包含开发工具、日志、依赖、备份、隐藏文件或商店准备文档。本版本仅供本地预览，尚未提交商店。
+
+后台生命周期测试使用独立无头浏览器和本机 8787 延迟夹具，约 35 秒，结束后关闭监听；不要与离线代理测试同时运行。

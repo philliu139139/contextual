@@ -107,7 +107,7 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
       chat_template_kwargs: { enable_thinking: false }
     });
     let timer;
-    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("AI timeout")), 30000); });
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("AI timeout")), opts.timeoutMs || 30000); });
     const output = await Promise.race([run, timeout]).finally(() => clearTimeout(timer));
     const neurons = Number(output?.usage?.neurons);
     if (Number.isFinite(neurons)) usage.neurons = neurons;
@@ -156,8 +156,8 @@ async function modelResult(env, system, input, opts = {}) {
     const usage = {};
     const raw = await callModel(env, selected, system, input, usage, opts);
     return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null };
-  } catch {
-    return { raw: "", provider: "mock", mode: "mock" };
+  } catch (err) {
+    return { raw: "", provider: "mock", mode: "mock", error: String(err?.message || err).slice(0, 80) };
   }
 }
 
@@ -304,26 +304,46 @@ async function handleAlign(request, env, installId) {
 
   const modes = new Set();
   const providers = new Set();
+  const good = new Map();
+  const chunkKey = async (chunk, chunkTokens) => `chunk:${await digest(JSON.stringify([modelVersion, promptVersion, chunk.text, chunkTokens.map((t) => t.t)]))}`;
   const merged = await alignChunked({
     paragraph: input.paragraph,
     tokens: input.tokens,
     concurrency: 3,
-    callChunk: async (chunk, chunkTokens) => {
-      const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") });
+    retries: 2,
+    callChunk: async (chunk, chunkTokens, attempt) => {
+      const t0 = Date.now();
+      const key = await chunkKey(chunk, chunkTokens);
+      if (attempt === 0) {
+        const hit = await env.CACHE?.get(key, "json").catch(() => null);
+        if (hit?.translation && Array.isArray(hit.links) && Array.isArray(hit.groups)) { modes.add("live"); providers.add(env.PROVIDER || "workers-ai"); return { norm: { ...hit, links: new Map(hit.links) }, neurons: 0, reason: null, ms: 0, cached: true }; }
+      }
+      // First attempt: healthy chunks finish in ~3-13 s; stalled upstream calls are cut at 22 s and retried fresh.
+      const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
       modes.add(generated.mode);
       providers.add(generated.provider);
-      if (generated.provider === "mock") return null;
+      if (generated.provider === "mock") return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
       const norm = normalizePairs(safeJsonText(generated.raw), chunk.text, chunkTokens);
+      if (!norm) console.log(JSON.stringify({ evt: "align_chunk_fail", attempt, len: chunk.text.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable", raw: String(generated.raw || "").slice(0, 160) }));
       if (!norm && env.DEBUG_ALIGN === "1") console.log("align chunk unusable", String(generated.raw).slice(0, 300));
-      return { norm, neurons: generated.neurons };
+      if (norm) good.set(key, norm);
+      return { norm, neurons: generated.neurons, reason: norm ? null : "unusable", ms: Date.now() - t0 };
     }
   });
   const live = modes.has("live");
   const aligned = { translation: merged.translation, links: merged.links, groups: merged.groups };
-  const response = { ...aligned, chunks: merged.chunks, provider: live ? [...providers].filter((x) => x !== "mock")[0] : "mock", mode: live ? "live" : "mock", cached: false };
+  const complete = live && !merged.partial && aligned.translation !== "待确认";
+  const response = { ...aligned, chunks: merged.chunks, missing: merged.missing, partial: merged.partial, provider: live ? [...providers].filter((x) => x !== "mock")[0] : "mock", mode: live ? "live" : "mock", cached: false };
   const usage = { neurons: merged.neurons };
-  if (live) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
-  await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: live && aligned.translation !== "待确认" && !merged.chunks.failed ? 86400 : 600 });
+  if (live && merged.neurons !== 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
+  if (complete) {
+    // Only complete paragraphs are cached; partial results are never cached.
+    await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: 86400 });
+  } else if (live && merged.partial) {
+    console.log(JSON.stringify({ evt: "align_partial", len: input.paragraph.length, tokens: input.tokens.length, diag: merged.chunks.diag }));
+    // Keep the chunks that did succeed for a short while so a retry only re-runs the missing ones.
+    for (const [key, norm] of good) await kvPut(env, key, JSON.stringify({ ...norm, links: [...norm.links] }), { expirationTtl: 1800 });
+  }
   return json({ ...response, usage });
 }
 

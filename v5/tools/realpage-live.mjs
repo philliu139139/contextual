@@ -40,7 +40,7 @@ try {
         stats = await page.evaluate(() => {
           const q = (s) => document.querySelectorAll(s).length;
           const tr = [...document.querySelectorAll('[data-zhext-owned]')].map((h) => h.shadowRoot?.querySelector('.translation')).filter(Boolean);
-          return { tokens: q('.zhext-v5-token'), translations: tr.length, filled: tr.filter((e) => e.dataset.offline !== 'true' && e.textContent.trim() && !/待确认/.test(e.textContent)).length, sample: tr.map((e) => e.textContent.trim()).filter(Boolean).slice(0, 2) };
+          return { tokens: q('.zhext-v5-token'), partialNotes: [...document.querySelectorAll('[data-zhext-owned]')].filter((h) => h.shadowRoot?.querySelector('.partial')).length, translations: tr.length, filled: tr.filter((e) => e.dataset.offline !== 'true' && e.textContent.trim() && !/待确认/.test(e.textContent)).length, sample: tr.map((e) => e.textContent.trim()).filter(Boolean).slice(0, 2) };
         });
         if (stats.filled >= 2) break;
       }

@@ -185,3 +185,115 @@ const alignInput = {
   assert.equal(r.body.text, "「趨向」在这个句子中为动词。");
   console.log("ok simplified enforcement: retry then convert, source quote kept");
 }
+
+{
+  // stalled chunk: first attempt times out, retry succeeds → complete + cached
+  const seen = new Map();
+  const ai = { async run(_m, args) {
+    const text = JSON.parse(args.messages[1].content).text;
+    const n = (seen.get(text) || 0) + 1; seen.set(text, n);
+    if (text.startsWith("第二") && n === 1) return new Promise(() => {}); // stall
+    const en = text.startsWith("第二") ? "Second sentence." : "First sentence.";
+    return { response: JSON.stringify({ translation: en, pairs: [[text.slice(0, 2), en.split(" ")[0]]], groups: [] }), usage: { neurons: 1 } };
+  } };
+  const tokens = [...Array.from({ length: 20 }, (_, i) => ({ id: `a${i}`, t: "第一" })), { id: "ap", t: "。" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `b${i}`, t: "第二" })), { id: "bp", t: "。" }];
+  const body = { paragraph: "第一".repeat(20) + "。" + "第二".repeat(20) + "。", tokens, lang: "zh", target: "en" };
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: ai, ALIGN_FIRST_TIMEOUT_MS: "50", ALIGN_RETRY_TIMEOUT_MS: "200" };
+  // force one chunk per sentence
+  const r = await call(env, "/v1/align", { body });
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.partial, false);
+  assert.match(r.body.translation, /Second sentence/);
+  console.log("ok stalled chunk retried:", JSON.stringify(r.body.chunks.diag.map((d) => d.attempts)));
+
+  // permanently failing chunk → partial, missing range, never cached at paragraph level
+  const ai2 = { async run(_m, args) {
+    const text = JSON.parse(args.messages[1].content).text;
+    if (text.startsWith("第二")) return new Promise(() => {});
+    return { response: JSON.stringify({ translation: "First sentence.", pairs: [["第一", "First"]], groups: [] }), usage: { neurons: 1 } };
+  } };
+  const kv = new MemoryKV();
+  const env2 = { ...baseEnv, CACHE: kv, AI: ai2, ALIGN_FIRST_TIMEOUT_MS: "30", ALIGN_RETRY_TIMEOUT_MS: "30" };
+  const p = await call(env2, "/v1/align", { body });
+  if (p.body.chunks.total > 1) {
+    assert.equal(p.body.partial, true);
+    assert.deepEqual(p.body.missing, [[41, 82]]);
+    assert.equal([...kv.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
+    assert.equal([...kv.values.keys()].filter((k) => k.startsWith("chunk:")).length, 1);
+  } else {
+    assert.equal(p.body.partial, true);
+    assert.equal([...kv.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
+  }
+  console.log("ok partial result: missing ranges reported, paragraph not cached, good chunks kept for retry", p.body.chunks.total);
+}
+
+{
+  const { chunkParagraph, alignChunked } = await import("../src/align.js");
+  // 36 word tokens + "。" then a trailing letter-less sentence ("」", "\n") that used to become its own chunk.
+  const words = Array.from({ length: 36 }, (_, i) => `字${i}`);
+  const toks = [...words, "。", "」", "。"].map((t, i) => ({ id: String(i), t }));
+  const para = toks.map((t) => t.t).join("");
+  const chunks = chunkParagraph(para, toks, 36);
+  assert.equal(chunks.length, 1, "letterless tail must be glued to the previous sentence");
+  let calls = 0;
+  const onlyPunct = [{ id: "0", t: "。" }, { id: "1", t: "」" }];
+  const r = await alignChunked({ paragraph: "。」", tokens: onlyPunct, callChunk: async () => { calls++; return { norm: null, reason: "unusable" }; } });
+  assert.equal(calls, 0);
+  assert.equal(r.partial, false);
+  console.log("ok letterless chunks never sent to the model, never partial");
+}
+
+{
+  // A real KV JSON round trip must preserve Map entries on partial-result recovery.
+  const kv = new MemoryKV();
+  let recover = false, alphaCalls = 0;
+  const env = { ...baseEnv, CACHE: kv, AI: { async run(_model, args) {
+    const input = JSON.parse(args.messages[1].content);
+    const alpha = input.text.includes('甲');
+    if (alpha) alphaCalls++;
+    if (!alpha && !recover) return { response: 'not-json' };
+    return { response: JSON.stringify({ translation: alpha ? 'Alpha.' : 'Beta.', pairs: [[alpha ? '甲' : '乙', alpha ? 'Alpha' : 'Beta']], groups: [] }) };
+  } } };
+  const paragraph = '甲'.repeat(40) + '。' + '乙'.repeat(40) + '。';
+  const input = { paragraph, tokens: Array.from(paragraph, (t, i) => ({ id: String(i), t })), lang: 'zh', target: 'en' };
+  const first = await call(env, '/v1/align', { body: input });
+  assert.equal(first.body.partial, true);
+  recover = true;
+  const second = await call(env, '/v1/align', { body: input });
+  assert.equal(second.response.status, 200);
+  assert.equal(second.body.partial, false);
+  assert.equal(second.body.translation, 'Alpha. Beta.');
+  assert.equal(second.body.chunks.diag[0].cached, true);
+  assert.equal(second.body.links[0].e, 'Alpha');
+  assert.deepEqual(second.body.links[0].span, [0, 5]);
+  assert.equal(alphaCalls, 1, 'successful cached chunk is reused without regenerating it');
+  // Old deployed entries serialized Map as {}; ignore them rather than crash.
+  for (const [key, value] of kv.values) {
+    if (key.startsWith('align:')) kv.values.delete(key);
+    if (key.startsWith('chunk:')) { const stale = JSON.parse(value); stale.links = {}; kv.values.set(key, JSON.stringify(stale)); }
+  }
+  const legacy = await call(env, '/v1/align', { body: input });
+  assert.equal(legacy.body.partial, false);
+  assert.equal(legacy.body.translation, 'Alpha. Beta.');
+  assert.equal(alphaCalls, 2, 'legacy invalid Map entry is regenerated safely');
+  console.log('ok partial recovery restores Map after KV JSON round trip and ignores legacy invalid entries');
+}
+
+{
+  const { normalizePairs } = await import('../src/align.js');
+  const source = '作为一名长期扎根基层的党员干部，“七一勋章”获得者买买提江·吾买尔对习近平总书记重要讲话中提到的“坚持发展为了人民、发展依靠人民、发展成果由人民共享，促进全体人民共同富裕”感触颇深。';
+  const tokens = [{ id: '0', t: '作为' }];
+  const raw = translation => JSON.stringify({ translation, pairs: [], groups: [] });
+  for (const ending of [',', ':', ';', '-', '—', ',"']) {
+    assert.equal(normalizePairs(raw('As a party member rooted at the grassroots level'+ending), source, tokens), null, 'sentence fragments must be retried');
+  }
+  assert.ok(normalizePairs(raw('Chapter One:'), '第一章：', [{id:'0',t:'第一章'}]), 'headings may end in a colon');
+  assert.ok(normalizePairs(raw('A complete translation without final punctuation'), '一个完整句子。', [{id:'0',t:'一个'}]));
+  let calls = 0;
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() { calls++; return { response: raw(calls===1?'As a party member rooted at the grassroots level,':'A party member deeply appreciated the remarks on shared prosperity.') }; } } };
+  const result = await call(env, '/v1/align', { body: { paragraph: source, tokens:Array.from(source,(t,i)=>({id:String(i),t})), lang:'zh', target:'en' } });
+  assert.equal(result.body.partial, false);
+  assert.equal(result.body.chunks.diag[0].attempts, 2);
+  assert.equal(calls, 2);
+  console.log('ok unfinished sentence translations are retried, source headings remain valid');
+}

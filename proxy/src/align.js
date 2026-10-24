@@ -27,6 +27,8 @@ export function tokenRanges(paragraph, tokens) {
 }
 
 // Split into chunks of whole sentences, each at most maxTokens tokens (a single long sentence stays whole).
+const HAS_LETTER = /[\p{L}\p{N}]/u;
+
 export function chunkParagraph(paragraph, tokens, maxTokens = 36) {
   const ranges = tokenRanges(paragraph, tokens);
   const sentences = [];
@@ -36,6 +38,11 @@ export function chunkParagraph(paragraph, tokens, maxTokens = 36) {
     if (SENT_END.test(tok.t)) { sentences.push(cur); cur = []; }
   });
   if (cur.length) sentences.push(cur);
+  // A "sentence" with no letters (stray 。, citation marks, newline tokens) is untranslatable on its own:
+  // glue it to the previous sentence so it never becomes a 1-character chunk the model can only fail on.
+  for (let k = sentences.length - 1; k > 0; k--) {
+    if (!sentences[k].some((i) => HAS_LETTER.test(tokens[i].t))) { sentences[k - 1] = sentences[k - 1].concat(sentences[k]); sentences.splice(k, 1); }
+  }
   const chunks = [];
   let acc = [];
   for (const s of sentences) {
@@ -106,6 +113,10 @@ export function normalizePairs(raw, chunkText, chunkTokens) {
   if (!result || typeof result.translation !== "string") return null;
   const translation = result.translation.trim();
   if (!translation || translation === "待确认" || translation.length > 6000 || !Array.isArray(result.pairs)) return null;
+  // A full source sentence cannot faithfully end in an unfinished English clause.
+  const sentenceEnd = /[。！？.!?][”’」』）)\]"']*$/u;
+  const danglingEnd = /[,，:：;；\-–—][”’」』）)\]"']*$/u;
+  if (sentenceEnd.test(chunkText.trim()) && danglingEnd.test(translation)) return null;
   const ranges = tokenRanges(chunkText, chunkTokens);
   const covered = (span) => ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
   const links = new Map();
@@ -148,30 +159,46 @@ export function normalizePairs(raw, chunkText, chunkTokens) {
 }
 
 // Run chunks with limited concurrency and merge into one paragraph result.
-export async function alignChunked({ paragraph, tokens, callChunk, concurrency = 3, maxTokens = 36 }) {
+export async function alignChunked({ paragraph, tokens, callChunk, concurrency = 3, maxTokens = 36, retries = 2, retryConcurrency = 2 }) {
   const chunks = chunkParagraph(paragraph, tokens, maxTokens);
   const results = new Array(chunks.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < chunks.length) {
-      const k = next++;
-      const c = chunks[k];
-      const chunkTokens = c.idx.map((i) => tokens[i]);
-      results[k] = await callChunk(c, chunkTokens).catch(() => null);
-    }
+  const attempts = new Array(chunks.length).fill(0);
+  const run = async (indices, limit, attempt) => {
+    let next = 0;
+    const worker = async () => {
+      while (next < indices.length) {
+        const k = indices[next++];
+        const c = chunks[k];
+        const chunkTokens = c.idx.map((i) => tokens[i]);
+        attempts[k] = attempt + 1;
+        if (!HAS_LETTER.test(c.text)) { results[k] = { norm: { translation: "", links: [], groups: [] }, neurons: 0, reason: null, ms: 0, trivial: true, neuronsTotal: 0 }; continue; }
+        const r = await callChunk(c, chunkTokens, attempt).catch((err) => ({ norm: null, reason: String(err?.message || err).slice(0, 80) }));
+        const prevNeurons = results[k]?.neuronsTotal ?? 0;
+        results[k] = { ...(r || { norm: null, reason: "error" }), neuronsTotal: prevNeurons + (Number(r?.neurons) || 0) };
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, indices.length) }, worker));
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, chunks.length) }, worker));
+  await run(chunks.map((_, k) => k), concurrency, 0);
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const failedIdx = chunks.map((_, k) => k).filter((k) => !results[k]?.norm);
+    if (!failedIdx.length) break;
+    await run(failedIdx, retryConcurrency, attempt);
+  }
   let translation = "";
   let neurons = 0;
   let anyNeurons = false;
   let failed = 0;
   const links = new Array(tokens.length).fill(null);
   const groups = [];
+  const diag = results.map((r, k) => ({ ok: Boolean(r?.norm), attempts: attempts[k], reason: r?.norm ? null : (r?.reason ?? "error"), ms: r?.ms ?? null, cached: Boolean(r?.cached) }));
+  const missing = [];
   chunks.forEach((c, k) => {
     const r = results[k];
-    if (r?.neurons != null) { neurons += r.neurons; anyNeurons = true; }
+    if (r?.neuronsTotal) { neurons += r.neuronsTotal; anyNeurons = true; }
     const norm = r?.norm;
-    if (!norm) { failed++; return; }
+    if (!norm) { failed++; missing.push([c.offset, c.offset + c.text.length]); return; }
+    if (r.trivial) return;
     const base = translation ? translation.length + 1 : 0;
     translation = translation ? `${translation} ${norm.translation}` : norm.translation;
     for (const [local, entry] of norm.links) {
@@ -183,7 +210,9 @@ export async function alignChunked({ paragraph, tokens, callChunk, concurrency =
     translation: translation || "待确认",
     links: tokens.map((tok, i) => (links[i] ? { t: tok.id, ...links[i] } : { t: tok.id, e: "", span: null, status: "待确认" })),
     groups,
-    chunks: { total: chunks.length, failed },
+    chunks: { total: chunks.length, failed, diag },
+    missing,
+    partial: failed > 0,
     neurons: anyNeurons ? Math.round(neurons * 1000) / 1000 : null
   };
 }
