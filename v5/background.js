@@ -11,7 +11,7 @@ function unsafe(url, password) {
   let u; try { u = new URL(url); } catch { return '此页暂不可用'; }
   const h=normHost(u.hostname), labels=h.split('.');
   if (!['http:','https:'].includes(u.protocol) || u.username || u.password) return '此页暂不可用';
-  if (u.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(h)) return '此页暂不可用';
+  if (u.protocol !== 'https:') return '此页暂不可用';
   if (h==='localhost'||h.endsWith('.local')||h.endsWith('.internal')||labels.length<2||/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(':')) return '此页暂不可用';
   if (SENSITIVE.some(x=>h===x||h.endsWith('.'+x))||labels.some(x=>['bank','banking','pay','payment','mail','health','medical'].includes(x))||h.endsWith('.gov')||h.endsWith('.gov.cn')||/(^|\/)(login|signin|auth|oauth|password|checkout)(\/|$)/i.test(u.pathname)||password) return '敏感页面已拦截';
   return '';
