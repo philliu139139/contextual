@@ -1,13 +1,13 @@
 // Real-page test: triggers the toolbar action via CDP Extensions.triggerAction (no human gesture needed),
 // clicks the consent button, waits for bilingual paragraphs from the local proxy, then marks a word and checks recolouring.
-import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-devtools-mcp/build/src/third_party/index.js';
+import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 const root = process.argv[2] || '/workspace/zh-ext-v5-preview';
 const out = '/workspace/zh-ext-design/design-v5/shots';
 const pages = (process.argv[3] || 'https://www.bbc.com/zhongwen/simp').split(',');
 const report = { root, pages: [] };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await m.puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, pipe: true, enableExtensions: true, args: ['--no-sandbox', '--enable-unsafe-extension-debugging', '--window-size=1280,900'] });
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: true, pipe: true, enableExtensions: true, args: ['--no-sandbox', '--enable-unsafe-extension-debugging', '--window-size=1280,900'] });
 try {
   const id = await browser.installExtension(root);
   report.extensionId = id;
@@ -102,6 +102,8 @@ try {
     await page.close();
   }
 } catch (e) { report.error = String(e.stack).slice(0, 600); } finally {
+  const failed = Boolean(report.error) || report.pages.length === 0 || report.pages.some((item) => item.trigger !== 'ok' || !item.consentShown || (item.stats?.filled ?? 0) < 2 || !item.word || !item.panelCard || !(item.learningOnPage > 0) || !(item.knownOnPage > 0));
+  if (failed) process.exitCode = 1;
   fs.writeFileSync('/workspace/zh-ext-design/design-v5/realpage-live-results.json', JSON.stringify(report, null, 1));
   console.log(JSON.stringify(report, null, 1));
   await browser.close();

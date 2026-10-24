@@ -1,8 +1,8 @@
 // A first-pass completeness check of the public article: scroll every eligible paragraph into view, never press retry.
-import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-devtools-mcp/build/src/third_party/index.js';
+import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
-const b=await m.puppeteer.connect({browserURL:'http://127.0.0.1:9333',defaultViewport:null});
+const b=await puppeteer.connect({browserURL:'http://127.0.0.1:9333',defaultViewport:null});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const report={url:process.argv[2]||'https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm',paragraphs:[],retryClicks:0};const label=report.url.includes('wikipedia.org')?'wiki':'gov';
 try{
@@ -20,4 +20,4 @@ try{
  report.filled=report.paragraphs.filter(p=>p.filled).length;report.partial=report.paragraphs.filter(p=>p.partial).length;report.unfinished=report.paragraphs.filter(p=>p.unfinished).length;report.pass=report.unfinished===0&&report.eligible>0&&report.filled===report.eligible&&report.partial===0;
  report.screenshot=label==='gov'?'30-gov-article-first-pass.png':'31-wiki-article-complete.png';execFileSync('ffmpeg',['-loglevel','error','-y','-f','x11grab','-video_size','1440x900','-i',':77','-frames:v','1','/workspace/zh-ext-design/design-v5/shots/a24-user/'+report.screenshot]);
  console.log(label.toUpperCase()+' RESULT',JSON.stringify({eligible:report.eligible,filled:report.filled,partial:report.partial,unfinished:report.unfinished,pass:report.pass}));
-}catch(e){report.error=e.message;report.pass=false;console.log(label.toUpperCase()+' ERROR',e.message)}finally{fs.writeFileSync('/workspace/zh-ext-design/design-v5/shots/a24-user/'+label+'-report.json',JSON.stringify(report,null,2)+'\n');await b.disconnect()}
+}catch(e){report.error=e.message;report.pass=false;console.log(label.toUpperCase()+' ERROR',e.message)}finally{if(!report.pass)process.exitCode=1;fs.writeFileSync('/workspace/zh-ext-design/design-v5/shots/a24-user/'+label+'-report.json',JSON.stringify(report,null,2)+'\n');await b.disconnect()}

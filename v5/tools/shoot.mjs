@@ -1,11 +1,11 @@
-import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-devtools-mcp/build/src/third_party/index.js';
+import puppeteer from 'puppeteer-core';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const pup=m.puppeteer,extension=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const pup=puppeteer,extension=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const design='/workspace/zh-ext-design/design-v5',screens=path.join(design,'shots');fs.mkdirSync(screens,{recursive:true});
 const report={checks:[],screens:[],consoleErrors:[],pageErrors:[],externalRequests:[]};
 const check=(name,value)=>{assert.ok(value,name);report.checks.push(name)};

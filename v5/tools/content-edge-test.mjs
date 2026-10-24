@@ -1,7 +1,7 @@
-import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-devtools-mcp/build/src/third_party/index.js';
+import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const b=await m.puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
 let failures=0;
 async function fixture(html,partial=false){const p=await b.newPage();await p.setRequestInterception(true);p.on('request',r=>r.respond({status:200,contentType:'text/html; charset=utf-8',body:html}));await p.goto('https://fixture.test');await p.evaluate(partial=>{window.sent=[];window.chrome={storage:{onChanged:{addListener(){},removeListener(){}}},runtime:{onMessage:{addListener(){},removeListener(){}},sendMessage:async m=>{if(m.type!=='PARAGRAPH_REQUEST')return {ok:true};sent.push(m.paragraph);if(partial==='runtimeError')return {ok:false,error:{code:'error',message:'Session snapshot quota exceeded'}};if((partial==='reconnect'&&sent.length===1)||partial==='alwaysDisconnect'||(partial==='recoveryDisconnect'&&sent.length>1))throw Error('message port closed');const offline=partial===true&&sent.length>1;const recovered=partial==='recover'&&sent.length>1;return {ok:true,data:{tokens:[{i:0,w:m.paragraph.slice(0,2),s:0,e:2}],lexicon:{},translation:offline?'':recovered?'Complete translation':'A translation',partial:Boolean(partial)&&partial!=='reconnect'&&!offline&&!recovered,status:offline?'offline':'ok',error:offline?{code:'proxy_unreachable',host:'fixture.test'}:null,links:[],groups:[]}}}}}},partial);await p.addScriptTag({content:fs.readFileSync(new URL('../content.js',import.meta.url),'utf8')});await new Promise(r=>setTimeout(r,1000));return p}
 try{

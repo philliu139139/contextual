@@ -1,7 +1,7 @@
-import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-devtools-mcp/build/src/third_party/index.js';
+import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const browser=await m.puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+const browser=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
 try{
  const page=await browser.newPage();page.on('pageerror',e=>console.log('PAGE ERROR',e.message));await page.setRequestInterception(true);page.on('request',r=>r.respond({status:200,contentType:'text/html',body:'<!doctype html><body></body>'}));await page.goto('https://fixture.test');await page.setContent('<div class="mainContent_hash"><div class="para_hash" id="first"><span>中国传统文化历史悠久，茶叶是一种常见的饮料。</span></div><div class="para_hash" id="second"><span>今天我们学习中文，也一起了解世界各地的生活。</span></div><div class="starMapMultiItemInfoDesc_hash">这是文章内部的推荐卡片也不能当成段落翻译。</div></div><div class="sidebar_hash" id="junk">这是侧边推荐内容不应该被发送到翻译服务。</div>');
  await page.evaluate(()=>{window.sent=[];window.chrome={storage:{onChanged:{addListener(){},removeListener(){}}},runtime:{onMessage:{addListener(){},removeListener(){}},sendMessage:async m=>{if(m.type!=='PARAGRAPH_REQUEST')return {ok:true};sent.push(m.paragraph);return {ok:true,data:{tokens:[{i:0,w:'中国',s:0,e:2}],lexicon:{中国:{pinyin:'zhong1 guo2',gloss:'China'}},translation:'A complete English translation.',status:'ok',links:[],groups:[]}}}}}});

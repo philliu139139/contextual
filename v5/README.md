@@ -8,7 +8,7 @@
 
 `demo.html` 是另外保留的内置设计演示，包含 A/B/C 配色和模拟侧栏；不代表原生网页侧栏的实际功能。直接打开扩展内的 `demo.html?v=B&theme=dark` 可查看演示。
 
-开发验证：
+开发验证（在 `v5/` 目录执行。先在仓库根目录 `npm install`；浏览器脚本用依赖里的 `puppeteer-core` 启动 `/usr/bin/google-chrome`。检查失败时进程以非零状态退出）：
 
 ```sh
 node tools/background-test.mjs
@@ -22,7 +22,7 @@ python3 tools/build-zip.py
 node tools/user-realistic.mjs /path/to/extracted/extension
 ```
 
-浏览器工具使用环境提供的 Puppeteer/Chrome。真实安装测试使用独立 Xvfb `:77`、原生文件选择器及实际鼠标/键盘事件；需要 `xdotool`、`ffmpeg`、`xfwm4`。拼图菜单一项支持 `PUZZLE_X` / `PUZZLE_Y`；无参数时暂停最多 60 秒，供测试操作者点击后创建 `/tmp/a24-puzzle-clicked` 标记。真实文章完整性脚本 `tools/article-completeness.mjs` 连接该测试浏览器，逐段滚动且不点重试。
+真实安装测试使用独立 Xvfb `:77`、原生文件选择器及实际鼠标/键盘事件；需要 `xdotool`、`ffmpeg`、`xfwm4`。拼图菜单一项支持 `PUZZLE_X` / `PUZZLE_Y`；无参数时暂停最多 60 秒，供测试操作者点击后创建 `/tmp/a24-puzzle-clicked` 标记。真实文章完整性脚本 `tools/article-completeness.mjs` 连接该测试浏览器，逐段滚动且不点重试；未通过时同样非零退出。
 
 ZIP 不包含开发工具、日志、依赖、备份、隐藏文件或商店准备文档。本版本仅供本地预览，尚未提交商店。
 
