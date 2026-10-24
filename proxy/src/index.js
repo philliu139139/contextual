@@ -224,8 +224,10 @@ async function handleAlign(request, env, installId) {
       const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
       modes.add(generated.mode);
       providers.add(generated.provider);
-      if (generated.mode === "live") sawModel = true;
-      if (generated.provider === "mock") return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
+      const timedOut = generated.error === "AI timeout";
+      if (generated.mode === "live" || timedOut) sawModel = true;
+      // A cut-off run reports no neurons; the ledger already sums finite per-attempt totals.
+      if (generated.provider === "mock") return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0, ...(timedOut ? { neurons: ESTIMATE_NEURONS.align } : {}) };
       const norm = normalizePairs(safeJsonText(generated.raw), chunk.text, chunkTokens);
       if (!norm) console.log(JSON.stringify({ evt: "align_chunk_fail", attempt, len: chunk.text.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable" }));
       if (!norm && env.DEBUG_ALIGN === "1") console.log("align chunk unusable", String(generated.raw).slice(0, 300));

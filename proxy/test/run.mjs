@@ -451,3 +451,33 @@ const alignInput = {
   assert.equal(kv.values.get(`quota:${day}:${install}`), undefined);
   console.log("ok thrown AI retry still charges the first call's neurons");
 }
+
+{
+  // A chunk that times out still consumed attempts; its sibling's real total must not erase them.
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174555";
+  const tokens = [...Array.from({ length: 20 }, (_, i) => ({ id: `a${i}`, t: "第一" })), { id: "ap", t: "。" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `b${i}`, t: "第二" })), { id: "bp", t: "。" }];
+  const body = { paragraph: "第一".repeat(20) + "。" + "第二".repeat(20) + "。", tokens, lang: "zh", target: "en" };
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = { ...baseEnv, CACHE: kv, ALIGN_FIRST_TIMEOUT_MS: "40", ALIGN_RETRY_TIMEOUT_MS: "40", AI: { async run(_m, args) {
+    calls++;
+    const text = JSON.parse(args.messages[1].content).text;
+    if (text.startsWith("第二")) return new Promise(() => {});
+    return { response: JSON.stringify({ translation: "First sentence.", pairs: [["第一", "First"]], groups: [] }), usage: { neurons: 2 } };
+  } } };
+  const r = await call(env, "/v1/align", { body, install });
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.partial, true);
+  assert.equal(calls, 4);
+  assert.equal(r.body.usage.neurons, 2 + 40 * 3);
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 2 + 40 * 3, requests: 1 });
+  let solo = 0;
+  const soloKv = new MemoryKV();
+  const hung = await call({ ...baseEnv, CACHE: soloKv, ALIGN_FIRST_TIMEOUT_MS: "40", ALIGN_RETRY_TIMEOUT_MS: "40", AI: { async run() { solo++; return new Promise(() => {}); } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(solo, 3);
+  assert.equal(hung.body.usage.neurons, 40 * 3);
+  assert.deepEqual(JSON.parse(soloKv.values.get(`global:${day}`)), { neurons: 40 * 3, requests: 1 });
+  console.log("ok timed-out align attempts bill the align estimate");
+}
