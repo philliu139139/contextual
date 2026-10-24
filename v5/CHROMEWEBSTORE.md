@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-24. Version 5.0.0, A24 preview. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-24. Version 5.0.0. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
@@ -14,7 +14,6 @@ Primary language: 简体中文。
 ## Graphics and assets
 
 Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
-A24 evidence: /workspace/zh-ext-design/design-v5/shots/a24-user/ (1440×900 full desktop captures; review evidence, not store-sized submissions).
 Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
 ## Permissions justification
@@ -50,8 +49,8 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
-| 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
+| 5.0.0 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview |
 
 ## Readiness and limitations
 
-Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; offscreen paragraphs are processed when scrolled into view. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
+Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; offscreen paragraphs are processed when scrolled into view.

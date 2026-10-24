@@ -49,7 +49,6 @@ chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{if(m.type==='WORD
 chrome.tabs.onRemoved.addListener(tabId=>{docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);});
 chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);}});
 
-// First run: welcome tab (pin the icon), and bring tabs that were already open into the same state as fresh ones.
 chrome.runtime.onInstalled.addListener(async({reason})=>{if(reason!=='install'&&reason!=='update')return;
  if(reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('welcome.html')}).catch(()=>{});
  const tabs=await chrome.tabs.query({url:['http://*/*','https://*/*']}).catch(()=>[]);
