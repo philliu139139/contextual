@@ -2,7 +2,7 @@
 // clicks the consent button, waits for bilingual paragraphs from the local proxy, then marks a word and checks recolouring.
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
-const root = process.argv[2] || '/workspace/zh-ext-v5-preview';
+const root = process.argv[2] || new URL('..', import.meta.url).pathname;
 const out = '/workspace/zh-ext-design/design-v5/shots';
 const pages = (process.argv[3] || 'https://www.bbc.com/zhongwen/simp').split(',');
 const report = { root, pages: [] };
