@@ -6,7 +6,7 @@ Last updated: 2026-10-26. Version 5.0.0, P0 local fixes. This description supers
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、清除本地状态。已有站点排除记录继续生效。
+Detailed description: 打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -38,7 +38,7 @@ The optional “本句 AI” buttons send the chosen word, pinyin and sentence c
 
 Local persistent data: proxy settings, exclusions, learning state and random installation ID. Session data: compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
-The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Saved site exclusions remain effective; their former entry point was the removed consent bar. Users can clear local state in settings. Clearing cannot retract transmitted content.
+The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can add or delete site exclusions in the settings page’s “不翻译的网站” list; excluded hosts and their subdomains will not translate automatically. Users can clear local state in settings. Clearing cannot retract transmitted content.
 
 Website content and selected word/context are transmitted for reading. Site exclusions and learning activity are stored locally. No advertising or analytics is implemented. Data is not sold, used for unrelated purposes, or used for credit/lending decisions. Dictionary attribution is in credits.html and bundled license files; redistribution provenance must be confirmed before publication.
 
@@ -50,7 +50,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
-| 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点同意条及同意检查；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页。 | 本地 mock 验证，未发布 |
+| 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点同意条及同意检查；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页；设置页可管理「不翻译的网站」列表。 | 本地 mock 验证，未发布 |
 | 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
 
 ## Readiness and limitations
