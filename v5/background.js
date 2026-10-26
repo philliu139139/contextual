@@ -47,12 +47,17 @@ chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{if(m.type==='WORD
  if(m.type==='PANEL_HOVER'){if(sender.tab?.id)chrome.runtime.sendMessage({...m,tabId:sender.tab.id}).catch(()=>{});return {ok:true};}
  return {ok:false,error:{code:'unknown'}};}catch(e){return {ok:false,error:{code:e.code||'error',message:e.message||'请求失败'}};}})().then(sendResponse);return true;});
 
-chrome.tabs.onRemoved.addListener(tabId=>{docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);});
-chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);}});
+// Persist the one-time install list across worker restarts; the map only coalesces in-flight attempts.
+const installInjections=new Map();
+function retryInstallTab(tabId){if(installInjections.has(tabId))return installInjections.get(tabId);const task=(async()=>{const key=`installTab:${tabId}`;try{if(!(await chrome.storage.session.get(key))[key])return;const tab=await chrome.tabs.get(tabId);if(tab.discarded||tab.frozen||tab.status==='unloaded')return;if(!/^https?:\/\//.test(tab.url||'')){await chrome.storage.session.remove(key);return;}const results=await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});if(results.some(r=>r.frameId===0&&r.result===true))await chrome.storage.session.remove(key);}catch{console.warn('[Contextual] 安装接入未完成，切回或加载完成后重试',tabId);}})().finally(()=>installInjections.delete(tabId));installInjections.set(tabId,task);return task;}
+chrome.tabs.onActivated?.addListener(({tabId})=>{void retryInstallTab(tabId);});
+chrome.tabs.onRemoved.addListener(tabId=>{docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`installTab:${tabId}`);});
+chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);}if(change.status==='complete'||change.frozen===false)void retryInstallTab(tabId);});
 
 // First run: welcome tab (pin the icon), and bring tabs that were already open into the same state as fresh ones.
 chrome.runtime.onInstalled.addListener(async({reason})=>{if(reason!=='install'&&reason!=='update')return;
  if(reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('welcome.html')}).catch(()=>{});
  const tabs=await chrome.tabs.query({url:['http://*/*','https://*/*']}).catch(()=>[]);
- for(const t of tabs){if(!t.id||t.discarded)continue;chrome.scripting.executeScript({target:{tabId:t.id},files:['bootstrap.js']}).catch(()=>{});}
+ await chrome.storage.session.set(Object.fromEntries(tabs.filter(t=>t.id).map(t=>[`installTab:${t.id}`,true])));
+ for(const t of tabs){if(t.id)void retryInstallTab(t.id);}
 });
