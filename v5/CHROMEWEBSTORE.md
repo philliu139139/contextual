@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-24. Version 5.0.0, A24 preview. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-26. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 阅读中文网页时，按站点同意后，在可见中文段落下查看英文对照。以后访问已同意的网站会自动开启。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、清除本地状态；站点提示提供不再提示选项。
+Detailed description: 打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、清除本地状态。已有站点排除记录继续生效。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -22,25 +22,25 @@ Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 | Permission / match | Purpose |
 | --- | --- |
 | sidePanel | Show the current page's word cards and translation status beside the article. |
-| storage | Save origin consent, selected proxy, excluded hosts, learning states and an installation identifier locally; keep recent page data in session storage. |
+| storage | Save selected proxy, excluded hosts, learning states and an installation identifier locally; keep recent page data in session storage. |
 | activeTab | Support explicit toolbar activation on the current page. |
-| scripting | Start reading after consent and bring already-open pages into onboarding. |
-| http://*/* and https://*/* host permissions | Allow automatic startup on a previously consented origin and onboarding in already-open tabs, without a new toolbar gesture. Reading works on arbitrary public Chinese pages. |
-| bootstrap.js content script, http://*/* and https://*/*, top frame, document_idle | Locally detect substantial Chinese text and show consent; start reading automatically only when origin consent matches the selected proxy and disclosure version. |
+| scripting | Start reading automatically and inject reading scripts into already-open pages. |
+| http://*/* and https://*/* host permissions | Allow automatic startup on public Chinese pages, including already-open tabs, without a new toolbar gesture. Reading works on arbitrary public Chinese pages. |
+| bootstrap.js content script, http://*/* and https://*/*, top frame, document_idle | Locally detect substantial Chinese text (at least 80 Han characters in a bounded sample) and start reading automatically, respecting sensitive-page blocks and saved site exclusions. |
 
 Network destinations are restricted by code and extension CSP to https://contextual-proxy.adark7.workers.dev, http://127.0.0.1:8787 and http://localhost:8787. Broad page access is for reading, not arbitrary network destinations. No tabs permission is requested; host access provides the page access needed here.
 
 ## Privacy and data use
 
-Before consent, bootstrap reads a bounded sample of rendered page text locally to decide whether to show a Chinese reading prompt. It does not send that text to the proxy. After consent, visible eligible paragraphs and token positions are sent to the selected proxy for English translation and alignment. Default cloud processing uses Cloudflare Workers AI; the proxy may cache translation and alignment in KV. This is not offline-only. A random installation identifier is sent for limits; full page URLs, titles, browsing history, passwords and form fields are not part of paragraph requests.
+**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译，无需逐站点同意。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照和对齐信息。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
-Local persistent data: consent and origin, proxy settings, exclusions, learning state and random installation ID. Session data: compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
+Local persistent data: proxy settings, exclusions, learning state and random installation ID. Session data: compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
-The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can dismiss/exclude a site and clear local state. Clearing cannot retract transmitted content.
+The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Saved site exclusions remain effective; their former entry point was the removed consent bar. Users can clear local state in settings. Clearing cannot retract transmitted content.
 
-Website content and selected word/context are transmitted for reading. Origin consent and learning activity are stored locally. No advertising or analytics is implemented. Data is not sold, used for unrelated purposes, or used for credit/lending decisions. Dictionary attribution is in credits.html and bundled license files; redistribution provenance must be confirmed before publication.
+Website content and selected word/context are transmitted for reading. Site exclusions and learning activity are stored locally. No advertising or analytics is implemented. Data is not sold, used for unrelated purposes, or used for credit/lending decisions. Dictionary attribution is in credits.html and bundled license files; redistribution provenance must be confirmed before publication.
 
 ## Privacy policy, distribution and developer
 
@@ -50,6 +50,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点同意条及同意检查；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页。 | 本地 mock 验证，未发布 |
 | 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
 
 ## Readiness and limitations
