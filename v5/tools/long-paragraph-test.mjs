@@ -1,0 +1,24 @@
+// DEV-ONLY: real extension + local normal mock (8787) + HTTPS fixture (8443).
+import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-devtools-mcp/build/src/third_party/index.js';
+import assert from 'node:assert/strict';
+const browser=await m.puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,pipe:true,enableExtensions:true,args:['--no-sandbox','--host-resolver-rules=MAP p0fixture.test 127.0.0.1','--ignore-certificate-errors']});
+try{
+ const id=await browser.installExtension(new URL('..',import.meta.url).pathname);
+ const worker=await (await browser.waitForTarget(t=>t.type()==='service_worker'&&t.url().startsWith(`chrome-extension://${id}/`))).worker();
+ await worker.evaluate(async()=>{const proxyUrl='http://127.0.0.1:8787';await chrome.storage.local.set({proxyUrl,consents:{'https://p0fixture.test:8443':{allow:true,updatedAt:Date.now(),disclosureVersion:'a22-v1',proxyUrl}}});globalThis.alignCalls=[];const original=fetch;globalThis.fetch=async(input,init)=>{const url=String(input);if(!url.startsWith(proxyUrl)&&!url.startsWith('chrome-extension://'))throw new Error('test blocks nonlocal proxy');const align=url.includes('/v1/align'),call=align?{length:JSON.parse(init.body).paragraph.length,start:Date.now()}:null;if(call)alignCalls.push(call);const response=await original(input,init);if(call)call.status=response.status;return response;};});
+ const page=await browser.newPage();await page.setViewport({width:1400,height:2600});
+ await page.goto('https://p0fixture.test:8443/p0-d2.html',{waitUntil:'domcontentloaded'});
+ page.on('pageerror',e=>console.log('pageerror',e.message));console.log('fixture',await page.title());
+ const originals=await page.$$eval('main p',els=>els.map(e=>e.textContent));
+ for(const sel of ['#p1207','#p1300','#short']){await page.$eval(sel,e=>e.scrollIntoView());await page.waitForFunction(sel=>{const p=document.querySelector(sel),host=p.nextElementSibling,sh=host?.shadowRoot;if(!sh)return false;const lines=[...sh.querySelectorAll('.translation'),...[...sh.querySelectorAll('span')].flatMap(e=>[...e.shadowRoot?.querySelectorAll('.translation')||[]])];return lines.length===(p.textContent.length>1200?2:1)&&lines.every(e=>e.textContent&&e.dataset.offline==='false');},{timeout:15000},sel).catch(async e=>{console.log('diagnostic',sel,await page.evaluate(()=>({visibility:document.visibilityState,html:document.body.innerText.slice(0,100),hosts:[...document.querySelectorAll('[data-zhext-owned]')].map(h=>({id:h.id,text:h.shadowRoot?.textContent.slice(-250),parts:[...h.shadowRoot?.querySelectorAll('span')||[]].map(x=>x.shadowRoot?.textContent.slice(-150))}))})),await worker.evaluate(()=>alignCalls));throw e;});}
+ const state=await page.$$eval('main p',els=>els.map(p=>{const sh=p.nextElementSibling.shadowRoot;return {text:p.textContent,hosts:p.nextElementSibling.hasAttribute('data-zhext-owned'),parts:[...sh.querySelectorAll('.translation'),...[...sh.querySelectorAll('span')].flatMap(e=>[...e.shadowRoot?.querySelectorAll('.translation')||[]])].map(e=>e.textContent),status:sh.textContent};}));
+ assert.deepEqual(state.map(p=>p.text),originals);assert.ok(state.every(p=>p.hosts&&p.parts.every(Boolean)));assert.ok(state.every(p=>!p.status.includes('代理请求失败')));
+ const tabId=await worker.evaluate(async()=> (await chrome.tabs.query({url:'https://p0fixture.test:8443/p0-d2.html'}))[0].id);
+ const panel=await browser.newPage();await panel.goto(`chrome-extension://${id}/side_panel.html?tabId=${tabId}`);
+ await panel.evaluate(()=>{window.wordEvents=[];chrome.runtime.onMessage.addListener(m=>{if(m.type==='PANEL_WORD')wordEvents.push(m);});});await page.bringToFront();
+ const token=await page.$eval('#p1300',p=>{const ts=[...p.querySelectorAll('.zhext-v5-token')];const t=ts.at(-1);t.id='long-late-token';return {word:t.dataset.word,pid:t.dataset.paragraphId,id:t.dataset.tokenId,text:t.textContent};});
+ assert.equal(token.word,token.text);await page.click('#long-late-token');await panel.waitForFunction(()=>wordEvents.length>0,{timeout:10000});
+ const event=await panel.evaluate(()=>wordEvents.at(-1).item);assert.equal(event.word,token.word);assert.equal(event.paragraphId,token.pid);assert.equal(event.tokenId,token.id);assert.ok(event.sentenceZh.length<=1200);assert.ok(originals[1].endsWith(event.sentenceZh));await panel.waitForFunction(word=>document.querySelector('.word-name')?.textContent===word,{},token.word);
+ const calls=await worker.evaluate(()=>alignCalls);assert.equal(calls.length,5);assert.ok(calls.every(c=>c.length<=1200&&c.status===200));for(let i=1;i<calls.length;i++)assert.ok(calls[i].start-calls[i-1].start>=2100);
+ console.log('PASS long paragraphs: 3/3 translated, chunks=2+2+1, request lengths='+calls.map(c=>c.length).join(',')+', 400=0, spacing>=2100ms');console.log('PASS late WORD_CLICK → sidebar:',token.word,'chunk length='+event.sentenceZh.length);
+}finally{await browser.close();}
