@@ -91,6 +91,25 @@ const alignInput = {
 }
 
 {
+  const kv = new MemoryKV();
+  const paragraph = "甲".repeat(40) + "。" + "乙".repeat(40) + "。";
+  const body = { paragraph, tokens: Array.from(paragraph, (t, i) => ({ id: String(i), t })), lang: "zh", target: "en" };
+  const env = { ...baseEnv, CACHE: kv, AI: { async run(_model, args) {
+    const text = JSON.parse(args.messages[1].content).text;
+    if (text.includes("乙")) return { response: "not-json" };
+    return { response: JSON.stringify({ translation: "Alpha.", pairs: [["甲", "Alpha"]], groups: [] }) };
+  } } };
+  const first = await call(env, "/v1/align", { body });
+  assert.equal(first.body.partial, true);
+  const mock = await call({ ...env, PROVIDER: "mock" }, "/v1/align", { body });
+  assert.deepEqual(
+    { provider: mock.body.provider, mode: mock.body.mode, cached: mock.body.chunks.diag.map((d) => d.cached) },
+    { provider: "mock", mode: "mock", cached: [false, false] }
+  );
+  console.log("ok chunk cache is isolated by provider");
+}
+
+{
   const env = { ...baseEnv, CACHE: new MemoryKV() };
   const aiInput = { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" };
   const date = new Date().toISOString().slice(0, 10);
@@ -390,7 +409,7 @@ const alignInput = {
   const paragraph = "第一".repeat(20) + "。" + "第二".repeat(20) + "。";
   const body = { paragraph, tokens, lang: "zh", target: "en" };
   const digest = async (value) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))].map((n) => n.toString(16).padStart(2, "0")).join("");
-  const chunkKey = async (text, words) => `chunk:${await digest(JSON.stringify([baseEnv.MODEL_VERSION, baseEnv.PROMPT_VERSION, text, words]))}`;
+  const chunkKey = async (text, words) => `chunk:${await digest(JSON.stringify([baseEnv.PROVIDER, baseEnv.MODEL_VERSION, baseEnv.PROMPT_VERSION, text, words]))}`;
   const norm = { translation: "First sentence.", links: [[0, { e: "First", span: [0, 5], status: "ok" }]], groups: [] };
   const firstWords = [...Array(20).fill("第一"), "。"];
   const secondWords = [...Array(20).fill("第二"), "。"];

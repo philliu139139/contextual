@@ -206,7 +206,7 @@ async function handleAlign(request, env, installId) {
   const providers = new Set();
   const good = new Map();
   let sawModel = false;
-  const chunkKey = async (chunk, chunkTokens) => `chunk:${await digest(JSON.stringify([modelVersion, promptVersion, chunk.text, chunkTokens.map((t) => t.t)]))}`;
+  const chunkKey = async (chunk, chunkTokens) => `chunk:${await digest(JSON.stringify([env.PROVIDER || "mock", modelVersion, promptVersion, chunk.text, chunkTokens.map((t) => t.t)]))}`;
   const merged = await alignChunked({
     paragraph: input.paragraph,
     tokens: input.tokens,
@@ -217,7 +217,7 @@ async function handleAlign(request, env, installId) {
       const key = await chunkKey(chunk, chunkTokens);
       if (attempt === 0) {
         const hit = await env.CACHE?.get(key, "json").catch(() => null);
-        if (hit?.translation && Array.isArray(hit.links) && Array.isArray(hit.groups)) { modes.add("live"); providers.add(env.PROVIDER || "workers-ai"); return { norm: { ...hit, links: new Map(hit.links) }, neurons: 0, reason: null, ms: 0, cached: true }; }
+        if (hit?.translation && Array.isArray(hit.links) && Array.isArray(hit.groups)) { modes.add("live"); providers.add(env.PROVIDER || "mock"); return { norm: { ...hit, links: new Map(hit.links) }, neurons: 0, reason: null, ms: 0, cached: true }; }
       }
       // First attempt: healthy chunks finish in ~3-13 s; stalled upstream calls are cut at 22 s and retried fresh.
       const generated = await modelResult(env, ALIGN_PROMPT_V4, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | ") }, { timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || 22000) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
