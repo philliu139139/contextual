@@ -318,6 +318,20 @@ const alignInput = {
 }
 
 {
+  const { normalizePairs } = await import('../src/align.js');
+  const chunkText = "朋友很友善。";
+  const tokens = [{ id: "p0", t: "朋友" }, { id: "p1", t: "很" }, { id: "p2", t: "友善" }, { id: "p3", t: "。" }];
+  const raw = JSON.stringify({ translation: "Friendly friends are very kind.", pairs: [["友", "Friendly"]], groups: [["友很", "Friendly friends"]] });
+  const result = normalizePairs(raw, chunkText, tokens);
+  assert.deepEqual(
+    { links: [...result.links.keys()], groups: result.groups.map((g) => g.idx) },
+    { links: [], groups: [] },
+    "Chinese spans must start and end on token boundaries"
+  );
+  console.log("ok partial Chinese spans are rejected");
+}
+
+{
   // quota exhausted before the model; invalid live answers still charge the shared budget
   resetBudgetTripForTests();
   const aiInput = { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" };
