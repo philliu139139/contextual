@@ -1,0 +1,11 @@
+// Pure Node: execute the real page drain with only geometry/status boundaries mocked.
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8'),drain=source.slice(source.indexOf(' function drain()'),source.indexOf(' const queuePart=')),inView=source.match(/ const inView=el=>.*?;\};/)[0];
+function setup(){const calls=[],done=[],waiting=[],document={visibilityState:'visible'},ctx=vm.createContext({waiting,document,innerHeight:600,stopped:false,running:0,runningBackground:0,queued:new Set(),excludedBlock:()=>false,statusHost(){},partStatus(){},workEl:job=>job.el||job});vm.runInContext(inView+drain,ctx);const job=(id,top)=>{const el={isConnected:true,getBoundingClientRect:()=>({width:100,height:40,top:el.top,bottom:el.top+40}),top};const j={el,run:priority=>{calls.push({id,priority});return new Promise(r=>done.push(r));}};waiting.push(j);return j;};return {calls,done,waiting,ctx,document,job,drain:()=>vm.runInContext('drain()',ctx)};}
+let h=setup();h.job('above',-100);h.job('belowFar',1100);h.job('visibleLow',200);h.job('belowNear',700);h.job('visibleTop',-10);h.drain();assert.deepEqual(h.calls.map(c=>c.id),['visibleTop','visibleLow','belowNear','belowFar','above']);assert.deepEqual(h.calls.map(c=>c.priority),['visible','visible','background','background','background']);
+h=setup();for(let i=0;i<30;i++)h.job(i,100);h.drain();assert.equal(h.calls.length,20);const promoted=h.job('promoted',850);promoted.el.top=0;h.done.shift()();for(let i=0;i<10;i++)await Promise.resolve();assert.deepEqual(h.calls.at(-1),{id:'promoted',priority:'visible'});
+h=setup();for(let i=0;i<12;i++)h.job(i,700+i);h.drain();assert.equal(h.calls.length,6);assert.ok(h.calls.every(c=>c.priority==='background'));h.job('visible reserve',100);h.drain();assert.equal(h.calls.at(-1).priority,'visible');
+h=setup();h.document.visibilityState='hidden';h.job('hidden',100);h.drain();assert.equal(h.calls.length,0);h.document.visibilityState='visible';h.drain();assert.equal(h.calls.length,1);vm.runInContext('stopped=true',h.ctx);h.job('stopped',0);h.drain();assert.equal(h.calls.length,1);
+console.log('PASS page drain: geometry order, partial overlap, 20/6 limits, dispatch-time promotion, hidden/STOP pause');

@@ -19,6 +19,6 @@ try{
  const token=await page.$eval('#p1300',p=>{const ts=[...p.querySelectorAll('.zhext-v5-token')];const t=ts.at(-1);t.id='long-late-token';return {word:t.dataset.word,pid:t.dataset.paragraphId,id:t.dataset.tokenId,text:t.textContent};});
  assert.equal(token.word,token.text);await page.click('#long-late-token');await panel.waitForFunction(()=>wordEvents.length>0,{timeout:10000});
  const event=await panel.evaluate(()=>wordEvents.at(-1).item);assert.equal(event.word,token.word);assert.equal(event.paragraphId,token.pid);assert.equal(event.tokenId,token.id);assert.ok(event.sentenceZh.length<=1200);assert.ok(originals[1].endsWith(event.sentenceZh));await panel.waitForFunction(word=>document.querySelector('.word-name')?.textContent===word,{},token.word);
- const calls=await worker.evaluate(()=>alignCalls);assert.equal(calls.length,5);assert.ok(calls.every(c=>c.length<=1200&&c.status===200));for(let i=1;i<calls.length;i++)assert.ok(calls[i].start-calls[i-1].start>=2390);
- console.log('PASS long paragraphs: 3/3 translated, chunks=2+2+1, request lengths='+calls.map(c=>c.length).join(',')+', 400=0, spacing≈2400ms (10ms tolerance)');console.log('PASS late WORD_CLICK → sidebar:',token.word,'chunk length='+event.sentenceZh.length);
+ const calls=await worker.evaluate(()=>alignCalls);assert.equal(calls.length,5);assert.ok(calls.every(c=>c.length<=1200&&c.status===200));for(let i=1;i<calls.length;i++)assert.ok(calls[i].start-calls[i-1].start>=140);
+ console.log('PASS long paragraphs: 3/3 translated, chunks=2+2+1, request lengths='+calls.map(c=>c.length).join(',')+', 400=0, spacing>=150ms (10ms tolerance)');console.log('PASS late WORD_CLICK → sidebar:',token.word,'chunk length='+event.sentenceZh.length);
 }finally{await browser.close();}

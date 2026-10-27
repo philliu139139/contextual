@@ -32,7 +32,7 @@ Network destinations are restricted by code and extension CSP to https://context
 
 ## Privacy and data use
 
-**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照和对齐信息。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
+**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落，以及视口下方约 1000px 内预取的中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照和对齐信息。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
@@ -50,6 +50,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P0 调度与正文筛选 | 2026-10-27 | 可见段落优先、单段请求，align 全局并发 8，后台在并发低于 6 时派发并最多合并 3 段／700 字符；启动间隔 150ms、每滑动 60 秒至多 28 次（含重试）。预取视口下方约 1000px；排除维基表格、图注、侧框、正文根及文末资料。计时日志增加 batchSize；权限和网络目标不变。 | 纯 Node 回归验证；Chrome 测试待运行，未发布 |
 | 5.0.0 / D3 吞吐修复 | 2026-10-27 | 提高段落并发至每页／每标签 44、全局 48，以覆盖多块慢请求；所有对齐请求（含重试）统一间隔 2400ms，并受 28 次／60 秒滑动窗口保护。可通过本地 debugTiming 开启不含正文的计时日志，默认关闭。 | 本地 mock 验证，未发布 |
 | 5.0.0 / C2–C3 侧栏修复 | 2026-10-27 | 侧栏跟随当前活动标签，切页清空旧词卡；显示限流自动重试秒数和日额度重置时间；更新自动开始阅读提示。 | 本地 mock 验证，未发布 |
 | 5.0.0 / B1–B2 启动修复 | 2026-10-27 | 修复新标签页偶尔不自动翻译；慢加载中文页面可在等待正文后自动开始；保持敏感页拦截和站点排除。 | 本地验证，未发布 |
@@ -58,4 +59,4 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 ## Readiness and limitations
 
-Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; offscreen paragraphs are processed when scrolled into view. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
+Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately 1000px below the viewport may be prefetched; visible paragraphs use individual requests and background paragraphs may share a request. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
