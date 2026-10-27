@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-27. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-28. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
+Detailed description: 打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -50,6 +50,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P0 超时恢复 | 2026-10-28 | 对齐请求超时缩短为 35 秒；暂时失败在后台最多重试两次（1／4 秒），页面最多自动恢复三次（15／45／45 秒），仍遵守可见优先和启动限速。手动重试重置页面计数，停止处理清除计时器；恢复后清除提示并覆盖旧错误记录。 | 纯 Node 回归验证；Chrome 受沙箱限制，未发布 |
 | 5.0.0 / P0-prio2 | 2026-10-27 | 滚动进入视口的待译正文（含底边露出和高段落）优先单段处理，减少预取排队造成的等待。 | 纯 Node 回归验证；未发布 |
 | 5.0.0 / P0 调度与正文筛选 | 2026-10-27 | 可见段落优先、单段请求，align 全局并发 8，后台在并发低于 6 时派发并最多合并 3 段／700 字符；启动间隔 150ms、每滑动 60 秒至多 28 次（含重试）。预取视口下方约 1000px；排除维基表格、图注、侧框、正文根及文末资料。计时日志增加 batchSize；权限和网络目标不变。 | 纯 Node 回归验证；Chrome 测试待运行，未发布 |
 | 5.0.0 / D3 吞吐修复 | 2026-10-27 | 提高段落并发至每页／每标签 44、全局 48，以覆盖多块慢请求；所有对齐请求（含重试）统一间隔 2400ms，并受 28 次／60 秒滑动窗口保护。可通过本地 debugTiming 开启不含正文的计时日志，默认关闭。 | 本地 mock 验证，未发布 |
