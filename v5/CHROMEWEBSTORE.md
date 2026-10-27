@@ -32,7 +32,7 @@ Network destinations are restricted by code and extension CSP to https://context
 
 ## Privacy and data use
 
-**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译，无需逐站点同意。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照和对齐信息。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
+**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照和对齐信息。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
@@ -50,8 +50,9 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / C2–C3 侧栏修复 | 2026-10-27 | 侧栏跟随当前活动标签，切页清空旧词卡；显示限流自动重试秒数和日额度重置时间；更新自动开始阅读提示。 | 本地 mock 验证，未发布 |
 | 5.0.0 / B1–B2 启动修复 | 2026-10-27 | 修复新标签页偶尔不自动翻译；慢加载中文页面可在等待正文后自动开始；保持敏感页拦截和站点排除。 | 本地验证，未发布 |
-| 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点同意条及同意检查；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页；设置页可管理「不翻译的网站」列表。 | 本地 mock 验证，未发布 |
+| 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点确认步骤；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页；设置页可管理「不翻译的网站」列表。 | 本地 mock 验证，未发布 |
 | 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
 
 ## Readiness and limitations

@@ -17,16 +17,16 @@ try{
  const tabId=await worker.evaluate(async()=>{const tabs=await chrome.tabs.query({url:'https://p0fixture.test:8443/*'});return tabs[0].id;});
  const panelUrl=`chrome-extension://${id}/side_panel.html?tabId=${tabId}`;
  let panel=await browser.newPage();
- await panel.goto(panelUrl);
+ await panel.goto(panelUrl);await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),tabId);
  await panel.evaluate(()=>{window.wordEvents=[];chrome.runtime.onMessage.addListener(m=>{if(m.type==='PANEL_WORD')window.wordEvents.push(m);});});
- await page.bringToFront();
+ await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),tabId);
  await page.click('.zhext-v5-token[data-word="首都"]');
- await panel.waitForFunction(()=>window.wordEvents.some(m=>m.item.word==='首都'),{timeout:10000});
+ await panel.waitForFunction(()=>window.wordEvents.some(m=>m.item.word==='首都'),{timeout:10000,polling:100});
  const event=await panel.evaluate(()=>window.wordEvents.find(m=>m.item.word==='首都'));
  assert.equal(event.tabId,tabId);
  assert.equal(event.item.lexicon.hsk,3);
  async function checkCard(word,label){
-  await panel.waitForFunction(word=>document.querySelector('.word-name')?.textContent===word,{timeout:10000},word);
+  await panel.waitForFunction(word=>document.querySelector('.word-name')?.textContent===word,{timeout:10000,polling:100},word);
   const card=await panel.$eval('.large-card',el=>({text:el.innerText,pinyin:el.querySelector('.word-pinyin').textContent,gloss:el.querySelector('.word-gloss').textContent}));
   assert.ok(card.text.includes(label),`${word}: expected ${label}; card=${card.text}`);
   assert.ok(card.pinyin&&!card.pinyin.includes('待确认'));
@@ -38,10 +38,10 @@ try{
  await panel.close();
  const snapshot=await worker.evaluate(async tabId=>{const key=`doc:${tabId}`,bag=await chrome.storage.session.get(key);docs.clear();return bag[key].lastWord;},tabId);
  assert.equal(snapshot.lexicon.hsk,3);
- panel=await browser.newPage();await panel.goto(panelUrl);
+ panel=await browser.newPage();await panel.goto(panelUrl);await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),tabId);
  await checkCard('首都','HSK 3');
  console.log('PASS reopened panel after clearing worker doc cache: session snapshot / 首都 / HSK 3');
- await page.bringToFront();
+ await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),tabId);
  const words=await page.$$eval('.zhext-v5-token',els=>els.map(el=>el.dataset.word));
  const unlisted=await worker.evaluate(async words=>{const dict=await dictionary();return words.find(w=>/\p{Script=Han}/u.test(w)&&dict[w]?.[0]===0);},words);
  assert.ok(unlisted,'fixture must include a dictionary word with hsk=0');
@@ -50,7 +50,7 @@ try{
  console.log('PASS real word with hsk=0:',unlisted,'/ HSK 未收录');
  await panel.close();
  await worker.evaluate(async tabId=>{const key=`doc:${tabId}`,bag=await chrome.storage.session.get(key);delete bag[key].lastWord.lexicon.hsk;await chrome.storage.session.set(bag);docs.clear();},tabId);
- panel=await browser.newPage();await panel.goto(panelUrl);
+ panel=await browser.newPage();await panel.goto(panelUrl);await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),tabId);
  await checkCard(unlisted,'HSK 未收录');
  console.log('PASS snapshot missing hsk: HSK 未收录; 4/4 cases');
 }finally{await browser.close();}
