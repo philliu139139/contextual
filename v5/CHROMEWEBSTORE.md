@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-26. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-27. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
@@ -36,7 +36,7 @@ Network destinations are restricted by code and extension CSP to https://context
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
-Local persistent data: proxy settings, exclusions, learning state and random installation ID. Session data: compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
+Local persistent data: proxy settings, exclusions, learning state and random installation ID. Session data: per-tab startup/skip markers (page origin/path/query and document identifier, cleared on navigation or tab closure), compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
 The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can add or delete site exclusions in the settings page’s “不翻译的网站” list; excluded hosts and their subdomains will not translate automatically. Users can clear local state in settings. Clearing cannot retract transmitted content.
 
@@ -50,6 +50,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / B1–B2 启动修复 | 2026-10-27 | 修复新标签页偶尔不自动翻译；慢加载中文页面可在等待正文后自动开始；保持敏感页拦截和站点排除。 | 本地验证，未发布 |
 | 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点同意条及同意检查；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页；设置页可管理「不翻译的网站」列表。 | 本地 mock 验证，未发布 |
 | 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
 

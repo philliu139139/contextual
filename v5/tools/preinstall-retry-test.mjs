@@ -21,8 +21,7 @@ assert.deepEqual(attempts,[7,7,8],'successful and unrelated tabs must not be rei
 console.log('PASS failed injection survives worker restart; discarded tab recovers; successful/unrelated tabs are ignored');
 const bootstrap=fs.readFileSync(new URL('../bootstrap.js',import.meta.url),'utf8'),window={};window.top=window;
 let messages=0;
-const context=vm.createContext({window,document:{body:{innerText:'中文'.repeat(100)},getElementById:()=>null,querySelector:()=>null},chrome:{runtime:{sendMessage:async()=>{messages++;if(messages===1)throw Error('Receiving end does not exist');return {ok:true,state:'allowed'}}}}});
-assert.equal(await vm.runInContext(bootstrap,context),false);
-assert.equal(window.__zhextBootstrap,false,'a failed state request must not poison the bootstrap guard');
+const context=vm.createContext({window,setTimeout:fn=>queueMicrotask(fn),document:{body:{innerText:'中文'.repeat(100)},getElementById:()=>null,querySelector:()=>null},chrome:{runtime:{sendMessage:async()=>{messages++;if(messages===1)throw Error('Receiving end does not exist');return {ok:true,state:'allowed'}}}}});
 assert.equal(await vm.runInContext(bootstrap,context),true);assert.equal(messages,3);
-console.log('PASS bootstrap state failure releases guard and can recover on reinjection');
+assert.equal(await vm.runInContext(bootstrap,context),false);assert.equal(messages,3,'a concurrent/repeated bootstrap must not send again');
+console.log('PASS bootstrap state failure retries automatically; repeated injection sends no duplicate messages');
