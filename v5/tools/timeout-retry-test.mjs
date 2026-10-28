@@ -9,7 +9,7 @@ for(const mode of ['timeout','abort','network','upstream']){
 }
 {
  const h=harness({latency:1,mode:p=>p.tokens.some(t=>t.id==='n1')?'timeout':'ok'});
- const result=await h.drain(Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i)));
+ const result=await h.drain(Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{},{kind:'align'})));
  assert.equal(h.calls.length,5,'one warmup, one packed timeout, three retry singles');assert.ok(result.every(r=>r.translation));assert.ok(h.calls.slice(2).every(c=>c.payload.tokens.length===1));checkGates(h);
 }
 {
@@ -17,7 +17,7 @@ for(const mode of ['timeout','abort','network','upstream']){
  assert.equal(err.code,'timeout');assert.equal(err.message,'翻译请求超时，正在自动重试');assert.equal(h.calls.length,3);assert.ok(h.calls[2].at-h.calls[1].at>=4000);
 }
 for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
- const h=harness({latency:1,mode});await h.drain(Array.from({length:4},()=>h.enqueue('background').catch(e=>e)));assert.equal(h.calls.length,2,mode+' must not retry');
+ const h=harness({latency:1,mode});await h.drain(Array.from({length:4},()=>h.enqueue('background','中文段落',1,{},{kind:'align'}).catch(e=>e)));assert.equal(h.calls.length,2,mode+' must not retry');
 }
 {
  const h=harness({latency:1,mode:(_,n)=>n<=28?'timeout':'ok'});
@@ -36,7 +36,7 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
 }
 {
  const h=harness({latency:1});const timeouts=[];h.ctx.AbortSignal={any:AbortSignal.any,timeout:ms=>{timeouts.push(ms);return AbortSignal.timeout(ms)}};
- await h.drain([h.enqueue()]);assert.deepEqual(timeouts,[35000]);await vm.runInContext("proxy('/v1/ai',{}, {proxyUrl:'http://127.0.0.1:8787'},null,'test')",Object.assign(h.ctx,{fetch:async()=>({ok:true,json:async()=>({})})}));assert.deepEqual(timeouts,[35000,100000]);
+ await h.drain([h.enqueue()]);assert.deepEqual(timeouts,[20000],'translate timeout');timeouts.length=0;await h.drain([h.enqueue('visible','中文段落',1,{},{kind:'align'})]);assert.deepEqual(timeouts,[35000],'align timeout');await vm.runInContext("proxy('/v1/ai',{}, {proxyUrl:'http://127.0.0.1:8787'},null,'test')",Object.assign(h.ctx,{fetch:async()=>({ok:true,json:async()=>({})})}));assert.deepEqual(timeouts,[35000,100000]);
 }
 {
  const h=harness({latency:1,mode:'timeout'});
@@ -53,21 +53,21 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
 // A promoted in-flight pack member already has its own single; do not retry its old copy.
 {
  const h=harness({latency:p=>p.tokens.some(t=>t.id==='n1')?1000:1,mode:p=>p.tokens.some(t=>t.id==='n1')?'timeout':'ok'});
- const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.length,5);assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,1);
+ const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'},{kind:'align'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.length,5);assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,1);
 }
 // The promoted single owns its own retry budget even if the old packed copy fails.
 {
  const h=harness({latency:p=>p.tokens.some(t=>t.id==='n1')?1000:1,mode:(p,n)=>p.tokens.some(t=>t.id==='n1')||n===3?'timeout':'ok'});
- const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,2);
+ const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'},{kind:'align'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,2);
 }
 // The deadline covers response-body consumption as well as waiting for headers.
 for(const name of ['TimeoutError','AbortError','TypeError']){
  const h=harness({latency:1}),original=h.ctx.fetch;let first=true;h.ctx.fetch=async(...args)=>{const response=await original(...args);if(!first)return response;first=false;return {...response,json:async()=>{if(name==='TypeError')throw new TypeError('body disconnected');throw new DOMException('body aborted',name);}};};
- const [result]=await h.drain([h.enqueue()]);assert.ok(result.translation,'body failure must recover through retry');assert.equal(h.calls.length,2);
+ const [result]=await h.drain([h.enqueue('visible','中文段落',1,{},{kind:'align'})]);assert.ok(result.translation,'body failure must recover through retry');assert.equal(h.calls.length,2);
 }
 for(const status of [400,429]){
  const h=harness({latency:1}),original=h.ctx.fetch;h.ctx.fetch=async(...args)=>{await original(...args);return {ok:false,status,json:async()=>{throw new DOMException('body aborted','AbortError')}};};
- const [error]=await h.drain([h.enqueue().catch(e=>e)]);assert.equal(h.calls.length,1,'known HTTP 4xx does not retry even if its body fails');assert.equal(error.status,status);
+ const [error]=await h.drain([h.enqueue('visible','中文段落',1,{},{kind:'align'}).catch(e=>e)]);assert.equal(h.calls.length,1,'known HTTP 4xx does not retry even if its body fails');assert.equal(error.status,status);
 }
 // Network exhaustion retains the page's established offline/proxy_unreachable contract.
 {
@@ -77,11 +77,11 @@ for(const status of [400,429]){
 // Real combined signal behavior under a fake clock: timeout retries, jump cancellation does not.
 {
  const h=harness({latency:40000});h.ctx.AbortSignal={any:AbortSignal.any,timeout:ms=>{const controller=new AbortController();h.ctx.setTimeout(()=>controller.abort(new DOMException('deadline','TimeoutError')),ms);return controller.signal;}};
- const [error]=await h.drain([h.enqueue().catch(e=>e)]);assert.equal(error.code,'timeout');assert.equal(h.calls.length,3);assert.ok(h.calls.every(c=>c.aborted));assert.equal(vm.runInContext('visibleInflight',h.ctx),0);checkGates(h);
+ const [error]=await h.drain([h.enqueue().catch(e=>e)]);assert.equal(error.code,'timeout');assert.equal(h.calls.length,3);assert.ok(h.calls.every(c=>c.aborted));assert.equal(vm.runInContext('translateVisibleInflight',h.ctx),0);checkGates(h);
 }
 // Cancellation during response-body consumption must not be swallowed as an empty success.
 {
  const h=harness({latency:1}),original=h.ctx.fetch;h.ctx.fetch=async(...args)=>{const response=await original(...args);return {...response,json:()=>new Promise((resolve,reject)=>args[1].signal.addEventListener('abort',()=>reject(args[1].signal.reason),{once:true}))};};
- const job=h.enqueue('background','body pending').catch(e=>e);await h.advance(2);await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal((await job).code,'cancelled');assert.equal(vm.runInContext('bgInflight',h.ctx),0);await h.advance(10000);assert.equal(h.calls.length,1);
+ const job=h.enqueue('background','body pending').catch(e=>e);await h.advance(2);await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal((await job).code,'cancelled');assert.equal(vm.runInContext('translateBgInflight',h.ctx),0);await h.advance(10000);assert.equal(h.calls.length,1);
 }
 console.log('PASS timeout/network/upstream retry, packed singles, bounded exhaustion, quotas, gates, priority, cancellation/promotion, 35s align/100s AI, stable document recovery');

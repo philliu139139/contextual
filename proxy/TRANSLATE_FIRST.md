@@ -28,7 +28,7 @@
 |---|---|---|
 | 超时默认值 | 每次调用 20000ms | 首次 12000ms，失败重试 25000ms |
 | max_tokens | 512 | 1024 |
-| hedge | 首次调用 6000ms 仍未返回时，恰好再发一份 | 无；仅原有失败重试 |
+| hedge | 首次调用 4000ms 仍未返回时，恰好再发一份 | 无；仅原有失败重试 |
 | 每安装每分钟桶 | translate: 30 | align: 30 |
 | KV 限流 key | rate:translate:installId:minute | rate:align:installId:minute |
 

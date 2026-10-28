@@ -2,29 +2,31 @@ importScripts('lib/cedict-clean.js','lib/align-pack.js');
 const DEFAULT_PROXY = 'https://contextual-proxy.adark7.workers.dev';
 const SENSITIVE = ['icbc.com.cn','ccb.com','boc.cn','abchina.com','cmbchina.com','alipay.com','paypal.com','mail.google.com','outlook.live.com','mail.qq.com','mail.163.com','nhs.uk','mayoclinic.org','12306.cn'];
 const safeHosts = ['127.0.0.1:8787','localhost:8787'];const LIVE_HOST = new URL(DEFAULT_PROXY).host;const proxyAllowed=u=>!u.username&&!u.password&&((u.protocol==='https:'&&u.host===LIVE_HOST)||(u.protocol==='http:'&&safeHosts.includes(u.host)));
-// One queue owns translate/align starts across tabs, with independent windows.
-const docs = new Map();let activeRequests=0;const activePerTab=new Map();const alignStarts=[],translateStarts=[],backgroundStarts=[];const MAX_INFLIGHT=8,BACKGROUND_INFLIGHT=6,ALIGN_GAP=150,PREFETCH_LIMIT=10,ALIGN_TIMEOUT_MS=35000;let visibleInflight=0,bgInflight=0,lastAlignAt=-Infinity,pumpTimer=null;const alignQueue=[],inflightBatches=new Set(),alignBackoffs=new Set();
+// Separate translate/align queues: align never starts while any admitted translate is pending, and never shares translate slots/quota.
+const docs = new Map();let activeRequests=0;const activePerTab=new Map();const alignStarts=[],translateStarts=[],backgroundStarts=[];const MAX_TRANSLATE_INFLIGHT=8,BACKGROUND_INFLIGHT=6,ALIGN_MAX_INFLIGHT=2,TRANSLATE_GAP=150,ALIGN_GAP=150,PREFETCH_LIMIT=10,ALIGN_TIMEOUT_MS=35000;let translateVisibleInflight=0,translateBgInflight=0,alignInflight=0,lastTranslateAt=-Infinity,lastAlignAt=-Infinity,pumpTimer=null;const translateQueue=[],alignQueue=[],inflightBatches=new Set(),alignBackoffs=new Set();
+const queueFor=job=>job.kind==='translate'?translateQueue:alignQueue;
+const translatePending=()=>translateQueue.length>0||translateVisibleInflight+translateBgInflight>0||[...alignBackoffs].some(e=>e.job.kind==='translate');
 // Retain only active requests, including admission/settings/dictionary waits. No stale promotion IDs.
 const pendingParagraphs=new Map(),deferredParagraphs=new Map();let alignPausedUntil=0;
 const sameParagraph=(a,b)=>a.docId===b.docId&&a.paragraphId===b.paragraphId&&a.hash===b.hash;
 function promoteParagraph(msg,sender){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0||typeof msg.docId!=='string'||typeof msg.paragraphId!=='string')return;
  for(const pending of pendingParagraphs.get(tabId)||[])if(sameParagraph(pending,msg)){pending.priority='visible';pending.promoted=true;}
- for(const job of [...alignQueue,...[...alignBackoffs].map(entry=>entry.job)])if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)&&job.priority==='background'){job.priority='visible';job.single=true;}
- for(const batch of inflightBatches)for(const job of batch.jobs)if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)){job.priority='visible';if(batch.jobs.length>1&&!job.promotedCopy){job.promotedCopy=true;alignQueue.push({...job,promotedCopy:false,priority:'visible',single:true,enqueuedAt:Date.now()});}}
+ for(const job of [...translateQueue,...alignQueue,...[...alignBackoffs].map(entry=>entry.job)])if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)&&job.priority==='background'){job.priority='visible';job.single=true;}
+ for(const batch of inflightBatches)for(const job of batch.jobs)if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)){job.priority='visible';if(batch.jobs.length>1&&!job.promotedCopy){job.promotedCopy=true;queueFor(job).push({...job,promotedCopy:false,priority:'visible',single:true,enqueuedAt:Date.now()});}}
  for(const pending of deferredParagraphs.values())if(pending.sender.tab?.id===tabId&&sameParagraph(pending.msg,msg)){pending.msg.promoted=true;pending.msg.priority='visible';void completeAlignment(pending);}
  pump();}
 function cancelPrefetch(sender,msg={}){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0)return;
  const cancelled=()=>Object.assign(new Error('cancelled'),{code:'cancelled'}),keep=Array.isArray(msg.keepParagraphs)?msg.keepParagraphs:[];
  for(const pending of pendingParagraphs.get(tabId)||[])if(pending.priority==='background'&&!pending.promoted)pending.cancelled=true;
  for(const entry of alignBackoffs)if(entry.job.sender.tab?.id===tabId&&entry.job.priority==='background'){clearTimeout(entry.timer);alignBackoffs.delete(entry);entry.job.reject(cancelled());}
- for(let i=alignQueue.length-1;i>=0;i--)if(alignQueue[i].sender.tab?.id===tabId&&alignQueue[i].priority==='background'){const [job]=alignQueue.splice(i,1);job.reject(cancelled());}
+ for(const q of [translateQueue,alignQueue])for(let i=q.length-1;i>=0;i--)if(q[i].sender.tab?.id===tabId&&q[i].priority==='background'){const [job]=q.splice(i,1);job.reject(cancelled());}
  for(const batch of inflightBatches)if(batch.isBackground&&batch.jobs[0].sender.tab?.id===tabId&&!batch.jobs.some(j=>j.priority==='visible'||j.msg.promoted||keep.some(p=>sameParagraph(j.msg,p))))batch.controller.abort(cancelled());
  for(const [key,pending] of [...deferredParagraphs])if(pending.sender.tab?.id===tabId&&pending.msg.priority==='background'&&!pending.msg.promoted&&!keep.some(p=>sameParagraph(pending.msg,p))){clearTimeout(pending.timer);deferredParagraphs.delete(key);}
  pump();}
 // Diagnostics use one cached switch: no per-request clock reads or log payloads while disabled.
 let debugTiming=false;void chrome.storage.local.get({debugTiming:false}).then(s=>{debugTiming=s.debugTiming===true;}).catch(()=>{});
 chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes.debugTiming)debugTiming=changes.debugTiming.newValue===true;});
-// Keep paragraph admission caps; actual network concurrency is owned by the align scheduler.
+// Keep paragraph admission caps; network concurrency is owned by the translate/align schedulers.
 async function acquire(tabId){while(activeRequests>=48||(activePerTab.get(tabId)||0)>=44)await new Promise(r=>setTimeout(r,40));activeRequests++;activePerTab.set(tabId,(activePerTab.get(tabId)||0)+1);return()=>{activeRequests--;const n=(activePerTab.get(tabId)||1)-1;if(n)activePerTab.set(tabId,n);else activePerTab.delete(tabId);};}
 let dictPromise;
 const uuid = () => crypto.randomUUID();
@@ -48,31 +50,63 @@ async function proxy(path,payload,settingsValue,timing=null,installValue=null,ba
 // Wrap DOMExceptions: their numeric, read-only code must never become a proxy code.
 function alignError(err){if(err.code==='cancelled')return err;if(['TimeoutError','AbortError'].includes(err.name))return Object.assign(new Error('翻译请求超时，正在自动重试'),{code:'timeout'});if(err.name==='TypeError')return Object.assign(new Error('网络连接失败，请稍后重试'),{code:'network'});return err;}
 function transientAlign(err){const code=String(err?.code||'');if(['rate_limit','daily_cap','quota_exhausted','cancelled','sensitive','excluded'].includes(code)||err?.status>=400&&err.status<500)return false;return ['timeout','network','proxy_error','proxy_unreachable'].includes(code)||err?.status>=500||/^5\d\d$/.test(code)||/^upstream(?:_|$)/.test(code);}
-function retryAlign(job,err){if(job.promotedCopy)return;if(!transientAlign(err)||(job.attempts||0)>=2){job.reject(err);return;}job.attempts=(job.attempts||0)+1;job.single=true;const entry={job,timer:null};entry.timer=setTimeout(()=>{alignBackoffs.delete(entry);job.enqueuedAt=Date.now();alignQueue.push(job);pump();},job.attempts===1?1000:4000);alignBackoffs.add(entry);}
-async function alignViaScheduler({msg,tokens,settings,timing,priority='visible',sender,kind='align',translation}){const installValue=await installId();if(msg.cancelled&&!msg.promoted)throw Object.assign(new Error('cancelled'),{code:'cancelled'});return new Promise((resolve,reject)=>{alignQueue.push({msg,tokens,settings,timing,installValue,kind,translation,priority:msg.promoted?'visible':priority==='background'?'background':'visible',sender,resolve,reject,enqueuedAt:Date.now(),attempts:0,single:Boolean(msg.promoted)||kind==='translate'||translation!==undefined});pump();});}
-// Background starts have their own ten-start share; translate and align each allow 28/60s.
+function retryAlign(job,err){if(job.promotedCopy)return;if(!transientAlign(err)||(job.attempts||0)>=2){job.reject(err);return;}job.attempts=(job.attempts||0)+1;job.single=true;const entry={job,timer:null};entry.timer=setTimeout(()=>{alignBackoffs.delete(entry);job.enqueuedAt=Date.now();queueFor(job).push(job);pump();},job.attempts===1?1000:4000);alignBackoffs.add(entry);}
+async function alignViaScheduler({msg,tokens,settings,timing,priority='visible',sender,kind='align',translation}){const installValue=await installId();if(msg.cancelled&&!msg.promoted)throw Object.assign(new Error('cancelled'),{code:'cancelled'});return new Promise((resolve,reject)=>{const job={msg,tokens,settings,timing,installValue,kind,translation,priority:msg.promoted?'visible':priority==='background'?'background':'visible',sender,resolve,reject,enqueuedAt:Date.now(),attempts:0,single:Boolean(msg.promoted)||kind==='translate'||translation!==undefined};queueFor(job).push(job);pump();});}
+// Translate and align each allow 28/60s; background translate keeps a ten-start share. Align never borrows translate slots.
 // Resolve storage before enqueue so the gap/window gate sits directly before fetch.
 function pump(){
- if(pumpTimer!==null){clearTimeout(pumpTimer);pumpTimer=null;}if(!alignQueue.length)return;
+ if(pumpTimer!==null){clearTimeout(pumpTimer);pumpTimer=null;}
+ if(!translateQueue.length&&!alignQueue.length)return;
  const now=Date.now();for(const starts of [translateStarts,alignStarts,backgroundStarts])while(starts.length&&starts[0]<=now-60000)starts.shift();
- const rank=j=>(j.priority==='visible'?0:2)+(j.kind==='translate'?0:1);
- const candidates=alignQueue.map((job,index)=>({job,index})).sort((a,b)=>rank(a.job)-rank(b.job)||a.index-b.index);
- let at=-1,nextWait=Infinity;
- for(const {job,index}of candidates){
-  const background=job.priority==='background';
-  if(background?(visibleInflight>0||[...alignBackoffs].some(e=>e.job.priority==='visible')||bgInflight>=BACKGROUND_INFLIGHT):visibleInflight>=MAX_INFLIGHT)continue;
-  if(job.kind==='align'&&job.translation!==undefined&&alignmentTight()){alignQueue.splice(index,1);job.resolve({deferred:true});pump();return;}
-  const starts=job.kind==='translate'?translateStarts:alignStarts;
-  const windowAt=Math.max(starts.length>=28?starts[0]+60000:0,background&&backgroundStarts.length>=PREFETCH_LIMIT?backgroundStarts[0]+60000:0);
-  const wait=Math.max(lastAlignAt+ALIGN_GAP-now,windowAt-now);
-  if(wait>0){nextWait=Math.min(nextWait,wait);continue;}at=index;break;
- }
- if(at<0){if(Number.isFinite(nextWait))pumpTimer=setTimeout(()=>{pumpTimer=null;pump();},nextWait);return;}
- const isBackground=alignQueue[at].priority==='background',starts=alignQueue[at].kind==='translate'?translateStarts:alignStarts;
- const head=alignQueue.splice(at,1)[0],jobs=[head],item=j=>({paragraph:j.msg.paragraph,tokens:j.tokens});let packed=null;if(head.kind==='align'&&head.priority==='background'&&!head.single){for(let i=0;i<alignQueue.length&&jobs.length<3;){const j=alignQueue[i];if(j.kind!=='align'||j.priority!=='background'||j.single||j.sender.tab?.id!==head.sender.tab?.id||JSON.stringify(j.settings)!==JSON.stringify(head.settings)){i++;continue;}const candidate=ZX_PACK.packParagraphs([...jobs,j].map(item));if(!candidate||candidate.paragraph.length>700)break;jobs.push(alignQueue.splice(i,1)[0]);packed=candidate;}}
- lastAlignAt=now;starts.push(now);if(isBackground){backgroundStarts.push(now);bgInflight++;}else visibleInflight++;const batch={jobs,isBackground,controller:new AbortController()};inflightBatches.add(batch);const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:jobs.length}:null;void (async()=>{try{const aligned=await proxy(head.kind==='translate'?'/v1/translate':'/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else fallback();}}catch(err){err=alignError(err);if(head.kind==='align'&&head.translation!==undefined&&(err.code==='rate_limit'||err.status===429))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);if(isBackground)bgInflight--;else visibleInflight--;pump();}})();
- function fallback(){for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}
- pump();}
+ let nextWait=Infinity;
+ const startTranslate=()=>{
+  const rank=j=>j.priority==='visible'?0:1;
+  const candidates=translateQueue.map((job,index)=>({job,index})).sort((a,b)=>rank(a.job)-rank(b.job)||a.index-b.index);
+  let at=-1;
+  for(const {job,index}of candidates){
+   const background=job.priority==='background';
+   if(background?(translateVisibleInflight>0||[...alignBackoffs].some(e=>e.job.kind==='translate'&&e.job.priority==='visible')||translateBgInflight>=BACKGROUND_INFLIGHT):translateVisibleInflight>=MAX_TRANSLATE_INFLIGHT)continue;
+   const windowAt=Math.max(translateStarts.length>=28?translateStarts[0]+60000:0,background&&backgroundStarts.length>=PREFETCH_LIMIT?backgroundStarts[0]+60000:0);
+   const wait=Math.max(lastTranslateAt+TRANSLATE_GAP-now,windowAt-now);
+   if(wait>0){nextWait=Math.min(nextWait,wait);continue;}at=index;break;
+  }
+  if(at<0)return false;
+  const head=translateQueue.splice(at,1)[0],isBackground=head.priority==='background';
+  lastTranslateAt=now;translateStarts.push(now);if(isBackground){backgroundStarts.push(now);translateBgInflight++;}else translateVisibleInflight++;
+  const batch={jobs:[head],isBackground,kind:'translate',controller:new AbortController()};inflightBatches.add(batch);
+  const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:1}:null;
+  void (async()=>{try{head.resolve(await proxy('/v1/translate',{lang:'zh',target:'en',paragraph:head.msg.paragraph,tokens:head.tokens},head.settings,timing,head.installValue,batch.controller.signal));}catch(err){retryAlign(head,alignError(err));}finally{inflightBatches.delete(batch);if(isBackground)translateBgInflight--;else translateVisibleInflight--;pump();}})();
+  return true;
+ };
+ const startAlign=()=>{
+  if(translatePending()||alignInflight>=ALIGN_MAX_INFLIGHT)return false;
+  const rank=j=>j.priority==='visible'?0:1;
+  const candidates=alignQueue.map((job,index)=>({job,index})).sort((a,b)=>rank(a.job)-rank(b.job)||a.index-b.index);
+  let at=-1;
+  for(const {job,index}of candidates){
+   if(job.translation!==undefined&&alignmentTight()){alignQueue.splice(index,1);job.resolve({deferred:true});pump();return true;}
+   const background=job.priority==='background';
+   // Align is visible-first; background align (rare pack leftovers) must not run while any translate is visible-inflight elsewhere — already gated by translatePending.
+   if(background&&alignInflight>=ALIGN_MAX_INFLIGHT)continue;
+   const windowAt=alignStarts.length>=28?alignStarts[0]+60000:0;
+   const wait=Math.max(lastAlignAt+ALIGN_GAP-now,windowAt-now);
+   if(wait>0){nextWait=Math.min(nextWait,wait);continue;}at=index;break;
+  }
+  if(at<0)return false;
+  const head=alignQueue.splice(at,1)[0],jobs=[head],item=j=>({paragraph:j.msg.paragraph,tokens:j.tokens});let packed=null;
+  if(head.priority==='background'&&!head.single){for(let i=0;i<alignQueue.length&&jobs.length<3;){const j=alignQueue[i];if(j.priority!=='background'||j.single||j.sender.tab?.id!==head.sender.tab?.id||JSON.stringify(j.settings)!==JSON.stringify(head.settings)){i++;continue;}const candidate=ZX_PACK.packParagraphs([...jobs,j].map(item));if(!candidate||candidate.paragraph.length>700)break;jobs.push(alignQueue.splice(i,1)[0]);packed=candidate;}}
+  lastAlignAt=now;alignStarts.push(now);alignInflight++;
+  const batch={jobs,isBackground:head.priority==='background',kind:'align',controller:new AbortController()};inflightBatches.add(batch);
+  const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:jobs.length}:null;
+  void (async()=>{try{const aligned=await proxy('/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}}catch(err){err=alignError(err);if(head.translation!==undefined&&(err.code==='rate_limit'||err.status===429))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);alignInflight--;pump();}})();
+  return true;
+ };
+ // Drain as many translates as slots allow before considering align.
+ while(startTranslate()){}
+ if(!translatePending())while(startAlign()){}
+ else if(alignQueue.length)nextWait=Math.min(nextWait,250);
+ if(Number.isFinite(nextWait)&&(translateQueue.length||alignQueue.length))pumpTimer=setTimeout(()=>{pumpTimer=null;pump();},Math.max(0,nextWait));
+}
 async function installId(){const got=await chrome.storage.local.get('installId');if(got.installId)return got.installId;const id=uuid();await chrome.storage.local.set({installId:id});return id;}
 function excluded(url,s){const host=normHost(new URL(url).hostname);return s.excludedHosts.some(x=>host===x||host.endsWith('.'+x));}
 // Session quota measures allocated object memory, not JSON length. Persist only panel data.

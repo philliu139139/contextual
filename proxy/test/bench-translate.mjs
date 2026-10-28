@@ -116,7 +116,7 @@ ${report.timestamp} (Asia/Shanghai box clock)
 | Serial | ${a?.success ?? "?"}/18 | ${a?.medianMs} ms | ${a?.maxMs} ms |
 | c6 | ${b?.success ?? "?"}/18 | ${b?.medianMs} ms | ${b?.maxMs} ms |
 
-Stalled first-call 15000ms (hedge at 6s): ${c?.ms} ms; under 10s: ${c?.under10s}; passed: ${c?.passed}.
+Stalled first-call 15000ms (hedge at 4s): ${c?.ms} ms; under 10s: ${c?.under10s}; passed: ${c?.passed}.
 
 Gateway = Magpie workbuddy-ai/deepseek-v4.1-flash (not live Workers AI). No deploy/push. 8787 untouched.
 `);

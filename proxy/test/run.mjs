@@ -370,11 +370,11 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
 {
   const { DEFAULTS } = await import("../src/index.js");
   assert.equal(DEFAULTS.alignFirstTimeoutMs, 12000);
-  assert.equal(DEFAULTS.translateHedgeMs, 6000);
+  assert.equal(DEFAULTS.translateHedgeMs, 4000);
   let calls = 0;
   const env = translateEnv({ AI: { async run(_m, args) {
     const n = ++calls;
-    if (n === 1) await new Promise((resolve) => setTimeout(resolve, 6800));
+    if (n === 1) await new Promise((resolve) => setTimeout(resolve, 4800));
     return { response: n === 1 ? "Original." : "Replica wins.", usage: { neurons: n === 1 ? 99 : 2 } };
   } } });
   const started = performance.now();
@@ -382,14 +382,14 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   const ms = performance.now() - started;
   assert.equal(r.body.translation, "Replica wins.");
   assert.equal(calls, 2, "at most one replica");
-  assert.ok(ms >= 5900 && ms < 8000, `hedge elapsed ${ms}ms`);
+  assert.ok(ms >= 3900 && ms < 6000, `hedge elapsed ${ms}ms`);
   const day = new Date().toISOString().slice(0, 10);
   assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "only adopted result is charged");
   await new Promise((resolve) => setTimeout(resolve, 850));
   assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "late loser must not charge");
   assert.equal((await call(env, "/v1/translate", { body: translateInput })).body.translation, "Replica wins.", "late loser must not replace cache");
   assert.equal(calls, 2);
-  console.log(`ok translate hedge uses exactly one replica at 6s, winner-only charge (${Math.round(ms)}ms)`);
+  console.log(`ok translate hedge uses exactly one replica at 4s, winner-only charge (${Math.round(ms)}ms)`);
 }
 {
   for (const flag of [undefined, "0", "1", "true"]) {
@@ -468,15 +468,15 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
     return { response: '{"translation":"Friends are kind.","pairs":[["朋友","Friends"]],"groups":[]}' };
   } } };
   const r = await call(env, "/v1/align", { body: alignInput });
-  assert.equal(r.body.translation, "Friends are kind."); assert.equal(calls, 1, "align must never hedge after 6s");
-  console.log("ok align takes >6s without hedge");
+  assert.equal(r.body.translation, "Friends are kind."); assert.equal(calls, 1, "align must never hedge after 4s");
+  console.log("ok align takes >4s without hedge");
 }
 
 {
   // Accelerate only the hedge clock for the additional race orderings. The
-  // main hedge test above uses the real six-second clock.
+  // main hedge test above uses the real four-second clock.
   const originalTimer = globalThis.setTimeout;
-  globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 6000 ? 20 : ms, ...args);
+  globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 4000 ? 20 : ms, ...args);
   try {
     for (const replica of ["failure", "pending", "both-fail", "original-wins"]) {
       let calls = 0;
@@ -529,7 +529,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
 {
   const nativeFetch = globalThis.fetch, originalTimer = globalThis.setTimeout;
   let calls = 0, loserAborted = false;
-  globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 6000 ? 20 : ms, ...args);
+  globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 4000 ? 20 : ms, ...args);
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(init.body);
     assert.equal(body.max_tokens, 512);

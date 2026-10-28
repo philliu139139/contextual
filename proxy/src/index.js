@@ -2,7 +2,7 @@ import { aiSystem } from "./prompts.js";
 import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
 import { ALIGN_PROMPT_V4, alignChunked, normalizePairs, locateEnglish } from "./align.js";
 
-export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 12000, translateHedgeMs: 6000, alignMaxTokens: 1024, translateMaxTokens: 512, translateTimeoutMs: 20000 });
+export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 12000, translateHedgeMs: 4000, alignMaxTokens: 1024, translateMaxTokens: 512, translateTimeoutMs: 20000 });
 
 const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 const AI_DAILY_LIMIT = 10;
