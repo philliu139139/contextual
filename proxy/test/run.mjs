@@ -297,3 +297,225 @@ const alignInput = {
   assert.equal(calls, 2);
   console.log('ok unfinished sentence translations are retried, source headings remain valid');
 }
+
+// Translate-first contracts: these fail if the route, independent bucket, hedge,
+// authoritative translation or model output limits regress.
+const translateInput = { lang: "zh", target: "en", paragraph: "朋友很友善。" };
+const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: { async run() { return { response: "Friends are kind.", usage: { neurons: 3 } }; } }, ...extra });
+{
+  let calls = 0;
+  const env = translateEnv({ AI: { async run(_m, args) {
+    calls++;
+    assert.equal(args.max_tokens, 512);
+    assert.equal(args.chat_template_kwargs.enable_thinking, false);
+    return { response: "Friends are kind.", usage: { neurons: 3 } };
+  } } });
+  const ttls = [];
+  const put = env.CACHE.put.bind(env.CACHE);
+  env.CACHE.put = async (key, value, opts) => { if (key.startsWith("translate:")) ttls.push(opts.expirationTtl); await put(key, value); };
+  const a = await call(env, "/v1/translate", { body: translateInput });
+  assert.equal(a.response.status, 200);
+  assert.deepEqual(a.body, { translation: "Friends are kind.", mode: "live", provider: "workers-ai", cached: false });
+  assert.equal(a.response.headers.get("Access-Control-Allow-Origin"), origin);
+  assert.equal((await call(env, "/v1/translate", { body: { ...translateInput, tokens: alignInput.tokens } })).body.cached, true);
+  assert.equal(calls, 1);
+  assert.deepEqual(ttls, [86400]);
+  const day = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 3, requests: 1 });
+  console.log("ok translate plain text, 512 tokens, no thinking, 24h cache, CORS and single budget charge");
+}
+{
+  for (const bad of [null, [], {}, { ...translateInput, paragraph: "" }, { ...translateInput, paragraph: "字".repeat(1201) }, { ...translateInput, lang: 2 }, { ...translateInput, target: "x".repeat(25) }, { ...translateInput, tokens: [] }, { ...translateInput, tokens: [{ id: "a", t: "不存在" }] }, { ...translateInput, tokens: [{ id: "a", t: "朋友" }, { id: "a", t: "朋友" }] }]) {
+    assert.equal((await call(translateEnv(), "/v1/translate", { body: bad })).response.status, 400);
+  }
+  for (const paragraph of ["字", "字".repeat(1200)]) assert.equal((await call(translateEnv(), "/v1/translate", { body: { ...translateInput, paragraph } })).response.status, 200);
+  assert.equal((await call(translateEnv(), "/v1/translate", { body: "{" })).response.status, 400);
+  assert.equal((await call(translateEnv(), "/v1/translate", { body: "x".repeat(33000) })).response.status, 413);
+  const badClient = request("/v1/translate", { body: translateInput }); badClient.headers.set("X-Install-Id", "bad");
+  assert.equal((await fetchHandler(badClient, translateEnv())).status, 400);
+  assert.equal((await call(translateEnv(), "/v1/translate", { body: translateInput, headers: { Origin: "https://example.com" } })).response.status, 403);
+  const preflight = await call(translateEnv(), "/v1/translate", { method: "OPTIONS", headers: { "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "Content-Type, X-Install-Id, X-Request-Id" } });
+  assert.equal(preflight.response.status, 204);
+  const env = translateEnv({ DAILY_REQUEST_CAP: "1" });
+  await call(env, "/v1/translate", { body: translateInput });
+  const capped = await call(env, "/v1/translate", { body: { ...translateInput, paragraph: "你好" } });
+  assert.equal(capped.response.status, 429); assert.equal(capped.body.code, "daily_cap");
+  assert.equal((await call(env, "/v1/translate", { body: translateInput })).body.cached, true);
+  console.log("ok translate validation, client IDs, CORS preflight, budget cap and cached reads at cap");
+}
+{
+  for (const response of ["待确认", "", '{"translation":"Friends"}']) {
+    let calls = 0;
+    const env = translateEnv({ AI: { async run() { calls++; return { response }; } } });
+    const a = await call(env, "/v1/translate", { body: translateInput });
+    assert.equal(a.body.translation, "待确认");
+    await call(env, "/v1/translate", { body: translateInput });
+    assert.equal(calls, 2);
+    assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("translate:")), false);
+  }
+  const env = translateEnv({ AI: { async run() { throw new Error("unavailable"); } } });
+  assert.equal((await call(env, "/v1/translate", { body: translateInput })).body.translation, "待确认");
+  console.log("ok translate failures/pending/JSON never cached");
+}
+{
+  const env = translateEnv();
+  for (let i = 0; i < 30; i++) assert.equal((await call(env, "/v1/translate", { body: translateInput })).response.status, 200);
+  assert.equal((await call(env, "/v1/translate", { body: translateInput })).response.status, 429);
+  env.AI = baseEnv.AI;
+  assert.equal((await call(env, "/v1/align", { body: alignInput })).response.status, 200);
+  assert.ok([...env.CACHE.values.keys()].some((k) => k.startsWith("rate:translate:")));
+  assert.ok([...env.CACHE.values.keys()].some((k) => k.startsWith("rate:align:")));
+  console.log("ok translate 30/min bucket does not consume align bucket");
+}
+{
+  const { DEFAULTS } = await import("../src/index.js");
+  assert.equal(DEFAULTS.alignFirstTimeoutMs, 12000);
+  assert.equal(DEFAULTS.translateHedgeMs, 6000);
+  let calls = 0;
+  const env = translateEnv({ AI: { async run(_m, args) {
+    const n = ++calls;
+    if (n === 1) await new Promise((resolve) => setTimeout(resolve, 6800));
+    return { response: n === 1 ? "Original." : "Replica wins.", usage: { neurons: n === 1 ? 99 : 2 } };
+  } } });
+  const started = performance.now();
+  const r = await call(env, "/v1/translate", { body: translateInput });
+  const ms = performance.now() - started;
+  assert.equal(r.body.translation, "Replica wins.");
+  assert.equal(calls, 2, "at most one replica");
+  assert.ok(ms >= 5900 && ms < 8000, `hedge elapsed ${ms}ms`);
+  const day = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "only adopted result is charged");
+  await new Promise((resolve) => setTimeout(resolve, 850));
+  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "late loser must not charge");
+  assert.equal((await call(env, "/v1/translate", { body: translateInput })).body.translation, "Replica wins.", "late loser must not replace cache");
+  assert.equal(calls, 2);
+  console.log(`ok translate hedge uses exactly one replica at 6s, winner-only charge (${Math.round(ms)}ms)`);
+}
+{
+  for (const flag of [undefined, "0", "1", "true"]) {
+    const seen = [];
+    const env = translateEnv({ LOCAL_DEV: flag, AI: { async run() { seen.push(performance.now()); return { response: "Friends are kind." }; } } });
+    const t0 = performance.now();
+    await call(env, "/v1/translate", { body: { ...translateInput, faultStallMs: 90 } });
+    const ms = seen[0] - t0;
+    assert.ok(["1", "true"].includes(flag) ? ms >= 75 : ms < 75, `fault flag=${flag}, ms=${ms}`);
+  }
+  const env = translateEnv({ LOCAL_DEV: "1" });
+  const t0 = performance.now();
+  const r = await call(env, "/v1/translate", { body: { ...translateInput, faultStallMs: 12000 } });
+  assert.equal(r.body.translation, "Friends are kind.");
+  assert.ok(performance.now() - t0 < 10000, "replica must not inherit first-call fault stall");
+  console.log("ok fault stall gated on LOCAL_DEV=1/true and applies only to initial translate call");
+}
+{
+  let calls = 0;
+  const timers = [];
+  const originalTimer = globalThis.setTimeout;
+  const authority = "  My friends are nice.  ";
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run(_m, args) {
+    calls++;
+    assert.equal(args.max_tokens, 1024);
+    assert.equal(args.chat_template_kwargs.enable_thinking, false);
+    assert.equal(JSON.parse(args.messages[1].content).translation, authority);
+    return { response: JSON.stringify({ pairs: [["朋友", "friends"]], groups: [] }) };
+  } } };
+  globalThis.setTimeout = (fn, ms, ...args) => { timers.push(ms); return originalTimer(fn, ms, ...args); };
+  try {
+    const r = await call(env, "/v1/align", { body: { ...alignInput, translation: authority } });
+    assert.equal(r.body.translation, authority);
+    assert.equal(r.body.links[0].e, "friends");
+    assert.equal(authority.slice(...r.body.links[0].span), "friends");
+    assert.ok(timers.includes(12000), "align attempt0 must use 12s timeout");
+    assert.equal(calls, 1);
+    assert.equal((await call(env, "/v1/align", { body: { ...alignInput, translation: authority } })).body.cached, true);
+  } finally { globalThis.setTimeout = originalTimer; }
+  for (const translation of [null, 123, "x".repeat(12001)]) assert.equal((await call(env, "/v1/align", { body: { ...alignInput, translation } })).response.status, 400);
+  env.AI = baseEnv.AI;
+  assert.equal((await call(env, "/v1/align", { body: alignInput })).body.translation, "Friends are kind.", "authority and legacy caches must differ");
+  console.log("ok align authority echoed verbatim, pairs-only model output, 1024 tokens, 12s default and separate cache");
+}
+{
+  let calls = 0;
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() {
+    calls++; await new Promise((r) => setTimeout(r, 6200));
+    return { response: '{"translation":"Friends are kind.","pairs":[["朋友","Friends"]],"groups":[]}' };
+  } } };
+  const r = await call(env, "/v1/align", { body: alignInput });
+  assert.equal(r.body.translation, "Friends are kind."); assert.equal(calls, 1, "align must never hedge after 6s");
+  console.log("ok align takes >6s without hedge");
+}
+
+{
+  // Accelerate only the hedge clock for the additional race orderings. The
+  // main hedge test above uses the real six-second clock.
+  const originalTimer = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 6000 ? 20 : ms, ...args);
+  try {
+    for (const replica of ["failure", "pending", "both-fail", "original-wins"]) {
+      let calls = 0;
+      const env = translateEnv({ AI: { async run() {
+        const n = ++calls;
+        if (n === 1) { await new Promise((r) => setTimeout(r, 45)); if (replica === "both-fail") throw new Error("original failure"); return { response: "Original survives.", usage: { neurons: 4 } }; }
+        if (replica === "failure" || replica === "both-fail") throw new Error("replica failure");
+        if (replica === "original-wins") await new Promise((r) => setTimeout(r, 70));
+        return { response: replica === "pending" ? "待确认" : "Replica late." };
+      } } });
+      const r = await call(env, "/v1/translate", { body: translateInput });
+      assert.equal(calls, 2);
+      assert.equal(r.body.translation, replica === "both-fail" ? "待确认" : "Original survives.");
+      if (replica === "both-fail") assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("translate:")), false);
+    }
+  } finally { globalThis.setTimeout = originalTimer; }
+  console.log("ok hedge waits for usable success across error/pending/late-replica races; never a third call");
+}
+{
+  const tokens = [...Array.from({ length: 20 }, (_, i) => ({ id: `a${i}`, t: "第一" })), { id: "ap", t: "。" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `b${i}`, t: "第二" })), { id: "bp", t: "。" }];
+  const authority = "  First sentence. Second sentence.  ";
+  const input = { paragraph: "第一".repeat(20) + "。" + "第二".repeat(20) + "。", tokens, lang: "zh", target: "en", translation: authority };
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run(_m, args) {
+    const text = JSON.parse(args.messages[1].content).text;
+    return { response: JSON.stringify({ translation: "Model must not replace this!", pairs: [[text.slice(0, 2), text.startsWith("第一") ? "First" : "Second"]], groups: [] }) };
+  } } };
+  const r = await call(env, "/v1/align", { body: input });
+  assert.equal(r.body.chunks.total, 2); assert.equal(r.body.translation, authority);
+  assert.deepEqual(r.body.links.find((link) => link.t === "b0").span, [18, 24]);
+  env.CACHE = new MemoryKV(); env.AI = { async run() { return { response: "invalid" }; } };
+  const failed = await call(env, "/v1/align", { body: input });
+  assert.equal(failed.body.translation, authority); assert.equal(failed.body.partial, true);
+  assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("align:")), false);
+  console.log("ok multi-chunk align ignores model rewrite, anchors to authority, echoes even when all chunks fail");
+}
+{
+  // Shared links must not drift to the next occurrence of a repeated phrase.
+  const tokens = ["外国", "朋友", "和", "另一位", "外国", "朋友", "。"].map((t, i) => ({ id: `r${i}`, t }));
+  const translation = "foreign friends and other foreign friends.";
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() { return { response: JSON.stringify({ pairs: [["外国朋友", "foreign friends"], ["和", "and"], ["另一位", "other"], ["外国朋友", "foreign friends"]], groups: [["外国朋友", "foreign friends"]] }) }; } } };
+  const r = await call(env, "/v1/align", { body: { lang: "zh", target: "en", paragraph: tokens.map((t) => t.t).join(""), tokens, translation } });
+  assert.equal(r.body.translation, translation);
+  assert.deepEqual(r.body.links[0].span, [0, 15]);
+  assert.deepEqual(r.body.links[1].span, [0, 15]);
+  assert.deepEqual(r.body.links[4].span, [26, 41]);
+  assert.deepEqual(r.body.links[5].span, [26, 41]);
+  assert.deepEqual(r.body.groups[0].span, [0, 15]);
+  console.log("ok authoritative shared phrase links retain identical spans across repeated phrases");
+}
+{
+  const nativeFetch = globalThis.fetch, originalTimer = globalThis.setTimeout;
+  let calls = 0, loserAborted = false;
+  globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 6000 ? 20 : ms, ...args);
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.max_tokens, 512);
+    assert.equal(body.response_format, undefined, "translate must request plain text");
+    assert.equal(body.chat_template_kwargs.enable_thinking, false);
+    const n = ++calls;
+    if (n === 1) return new Promise((_, reject) => { init.signal.addEventListener("abort", () => { loserAborted = true; reject(init.signal.reason); }, { once: true }); });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "HTTP replica wins." } }] }), { status: 200 });
+  };
+  try {
+    const env = { PROVIDER: "deepseek", DEEPSEEK_API_KEY: "synthetic-test-value", CACHE: new MemoryKV() };
+    const r = await call(env, "/v1/translate", { body: translateInput });
+    assert.equal(r.body.translation, "HTTP replica wins."); assert.equal(calls, 2); assert.equal(loserAborted, true);
+  } finally { globalThis.fetch = nativeFetch; globalThis.setTimeout = originalTimer; }
+  console.log("ok HTTP translate sends plain-text/512/no-thinking and aborts losing fetch");
+}
