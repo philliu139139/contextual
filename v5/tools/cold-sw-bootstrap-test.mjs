@@ -26,8 +26,8 @@ try{
   // Force competing fallback injections against the already-started document.
   const worker=await getWorker();await worker.evaluate(async()=>{const [tab]=await chrome.tabs.query({url:['https://p0fixture.test/*']});await Promise.all([1,2,3].map(()=>chrome.scripting.executeScript({target:{tabId:tab.id},files:['bootstrap.js']})));});
   await pause(2500);
-  const counts=await page.evaluate(()=>{const owned=[...document.querySelectorAll('[data-zhext-owned]')],hosts=owned.filter(h=>h.shadowRoot?.querySelector('.translation'));return {hosts:hosts.length,duplicates:owned.filter(h=>h.previousElementSibling?.hasAttribute('data-zhext-owned')).length,detached:hosts.filter(h=>!h.previousElementSibling?.querySelector('.zhext-v5-token')).length};});
-  assert.ok(counts.hosts>0);assert.equal(counts.duplicates,0);assert.equal(counts.detached,0,'each fixture paragraph has exactly one immediately adjacent translation host');
+  const counts=await page.evaluate(()=>{const owned=[...document.querySelectorAll('[data-zhext-owned]')],hosts=owned.filter(h=>h.shadowRoot?.querySelector('.translation'));return {hosts:hosts.length,duplicates:hosts.filter(h=>h.parentElement.querySelectorAll(':scope > [data-zhext-owned]').length>1).length,detached:hosts.filter(h=>!h.parentElement?.querySelector('.zhext-v5-token')).length};});
+  assert.ok(counts.hosts>0);assert.equal(counts.duplicates,0);assert.equal(counts.detached,0,'each fixture paragraph contains exactly one translation host');
   console.log(`PASS cold SW ${trial}/3: first translation=${elapsed}ms, filled=${await filled(page)}, hosts=${counts.hosts}, duplicate/unaligned hosts=${counts.duplicates}/${counts.detached}`);await page.close();
  }
  await (await getWorker()).evaluate(()=>chrome.storage.local.set({excludedHosts:['p0fixture.test']}));

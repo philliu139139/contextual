@@ -40,11 +40,11 @@ try{
   page.on('request',r=>{const h=new URL(r.url()).hostname;if(h==='contextual-proxy.adark7.workers.dev')return r.abort();if(r.isNavigationRequest())return r.respond({status:200,contentType:'text/html; charset=utf-8',body:html});return r.continue();});
   await page.goto(`https://p0fixture.test:8443/${name}.html`,{waitUntil:'load'});await page.bringToFront();
   // every body paragraph must get a status host / translation
-  await page.waitForFunction(expected=>{const b=[...document.querySelectorAll('[data-body]')];return b.length===expected&&b.every(e=>e.nextElementSibling?.hasAttribute('data-zhext-owned'));},{timeout:20000,polling:200},expected);
+  await page.waitForFunction(expected=>{const b=[...document.querySelectorAll('[data-body]')];return b.length===expected&&b.every(e=>!!e.querySelector(':scope > [data-zhext-owned]'));},{timeout:20000,polling:200},expected);
   await new Promise(r=>setTimeout(r,3000)); // let the 600ms scan loop and IntersectionObserver see everything
-  const r=await page.evaluate(()=>{const owned=[...document.querySelectorAll('[data-zhext-owned]')].filter(e=>e.shadowRoot&&e.id!=='zhext-proxy-issue');const wrong=owned.filter(h=>!h.previousElementSibling?.hasAttribute('data-body')).map(h=>h.previousElementSibling?.outerHTML.slice(0,80));return {owned:owned.length,wrong};});
+  const r=await page.evaluate(()=>{const owned=[...document.querySelectorAll('[data-zhext-owned]')].filter(e=>e.shadowRoot&&e.id!=='zhext-proxy-issue');const wrong=owned.filter(h=>!h.parentElement?.hasAttribute('data-body')).map(h=>h.parentElement?.outerHTML.slice(0,80));return {owned:owned.length,wrong};});
   assert.deepEqual(r.wrong,[],`${name}: excluded blocks were queued`);assert.equal(r.owned,expected,`${name}: expected exactly ${expected} queued body paragraphs`);
-  if(name==='wiki'){await page.evaluate(()=>{const root=document.querySelector('.mw-parser-output');root.insertAdjacentHTML('beforeend','<h2>Notes</h2><p id="lazy-backmatter">這是一段後來才加入頁面的中文文末資料，不應該建立翻譯狀態。</p>');});await new Promise(r=>setTimeout(r,1500));assert.equal(await page.$eval('#lazy-backmatter',el=>el.nextElementSibling?.hasAttribute('data-zhext-owned')||false),false,'lazy back-matter cutoff refreshes each scan');}
+  if(name==='wiki'){await page.evaluate(()=>{const root=document.querySelector('.mw-parser-output');root.insertAdjacentHTML('beforeend','<h2>Notes</h2><p id="lazy-backmatter">這是一段後來才加入頁面的中文文末資料，不應該建立翻譯狀態。</p>');});await new Promise(r=>setTimeout(r,1500));assert.equal(await page.$eval('#lazy-backmatter',el=>!!el.querySelector(':scope > [data-zhext-owned]')||false),false,'lazy back-matter cutoff refreshes each scan');}
   console.log(`PASS skip-blocks ${name}: ${expected} body paragraphs eligible, 0 excluded queued`);await page.close();
  }
 }finally{await browser?.close();mock.kill();}

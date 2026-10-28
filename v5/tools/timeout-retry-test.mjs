@@ -35,7 +35,7 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
  await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'p',hash:'h'});await h.send({type:'PREFETCH_CANCEL'});assert.ok((await h.drain([job]))[0].translation);assert.equal(h.calls.length,2);
 }
 {
- const h=harness({latency:1});const timeouts=[];h.ctx.AbortSignal={timeout:ms=>{timeouts.push(ms);return AbortSignal.timeout(ms)}};
+ const h=harness({latency:1});const timeouts=[];h.ctx.AbortSignal={any:AbortSignal.any,timeout:ms=>{timeouts.push(ms);return AbortSignal.timeout(ms)}};
  await h.drain([h.enqueue()]);assert.deepEqual(timeouts,[35000]);await vm.runInContext("proxy('/v1/ai',{}, {proxyUrl:'http://127.0.0.1:8787'},null,'test')",Object.assign(h.ctx,{fetch:async()=>({ok:true,json:async()=>({})})}));assert.deepEqual(timeouts,[35000,100000]);
 }
 {
@@ -73,5 +73,15 @@ for(const status of [400,429]){
 {
  const h=harness({latency:1,mode:'network'});vm.runInContext("settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});docFor=async()=>null;persistDoc=async()=>{};chrome.runtime.sendMessage=async()=>{};console.warn=()=>{}",h.ctx);
  const [reply]=await h.drain([h.send({type:'PARAGRAPH_REQUEST',docId:'d',paragraphId:'p',paragraph:'中文正文'}, {tab:{id:1},frameId:0,url:'https://fixture.test/article'})]);assert.equal(reply.data.status,'offline');assert.equal(reply.data.error.code,'proxy_unreachable');assert.equal(h.calls.length,3);
+}
+// Real combined signal behavior under a fake clock: timeout retries, jump cancellation does not.
+{
+ const h=harness({latency:40000});h.ctx.AbortSignal={any:AbortSignal.any,timeout:ms=>{const controller=new AbortController();h.ctx.setTimeout(()=>controller.abort(new DOMException('deadline','TimeoutError')),ms);return controller.signal;}};
+ const [error]=await h.drain([h.enqueue().catch(e=>e)]);assert.equal(error.code,'timeout');assert.equal(h.calls.length,3);assert.ok(h.calls.every(c=>c.aborted));assert.equal(vm.runInContext('visibleInflight',h.ctx),0);checkGates(h);
+}
+// Cancellation during response-body consumption must not be swallowed as an empty success.
+{
+ const h=harness({latency:1}),original=h.ctx.fetch;h.ctx.fetch=async(...args)=>{const response=await original(...args);return {...response,json:()=>new Promise((resolve,reject)=>args[1].signal.addEventListener('abort',()=>reject(args[1].signal.reason),{once:true}))};};
+ const job=h.enqueue('background','body pending').catch(e=>e);await h.advance(2);await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal((await job).code,'cancelled');assert.equal(vm.runInContext('bgInflight',h.ctx),0);await h.advance(10000);assert.equal(h.calls.length,1);
 }
 console.log('PASS timeout/network/upstream retry, packed singles, bounded exhaustion, quotas, gates, priority, cancellation/promotion, 35s align/100s AI, stable document recovery');

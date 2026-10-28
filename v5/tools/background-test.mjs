@@ -6,7 +6,7 @@ import { webcrypto } from 'node:crypto';
 const listeners={},session={};
 const event=n=>({addListener:f=>{listeners[n]=f}});
 const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},openOptionsPage:async()=>{}},storage:{session:{get:async k=>({[k]:session[k]}),set:async v=>Object.assign(session,structuredClone(v)),remove:async k=>delete session[k]},local:{get:async defaults=>typeof defaults==='object'?defaults:{},set:async()=>{}}},action:{onClicked:event('action')},sidePanel:{setOptions:async()=>{},open:async()=>{}},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),query:async()=>[],create:async()=>{}},scripting:{executeScript:async()=>{}}};
-const ctx=vm.createContext({chrome,importScripts:()=>{},crypto:webcrypto,URL,Intl,console,setTimeout,setInterval,clearInterval,AbortSignal,fetch});
+const ctx=vm.createContext({chrome,importScripts:()=>{},crypto:webcrypto,URL,Intl,console,setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController,fetch});
 vm.runInContext(fs.readFileSync(new URL('../background.js',import.meta.url),'utf8'),ctx);
 const send=(m,sender={url:'chrome-extension://test/side_panel.html'})=>new Promise(r=>listeners.message(m,sender,r));
 let failed=0;
