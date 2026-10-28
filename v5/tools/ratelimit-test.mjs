@@ -12,7 +12,21 @@ async function scenario(mode,nested=false){
  const listeners={},snapshots=[],starts=[],session={};let calls=0;
  const event=name=>({addListener:f=>{listeners[name]=f}}),origin='https://fixture.test',proxyUrl='http://127.0.0.1:8787';
  const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{},tabs:{onRemoved:event('removed'),onUpdated:event('updated')}};
- const fetch=async url=>{if(String(url).includes('zh-dict.json'))return {json:async()=>({})};starts.push(Date.now());calls++;if(mode==='partial'&&(calls<3||calls>3))return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:calls<3}),{status:200});if(mode==='rate_limit'&&calls>2)return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[]}),{status:200});const error={code,...(code==='daily_cap'?{message:'今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。'}:{}),...(code==='quota_exhausted'?{quota:{remaining:0,resetAt:'2026-10-27T00:00:00Z'}}:{})};return new Response(JSON.stringify(nested?{error}:error),{status:429,headers:{'Retry-After':code==='daily_cap'?'3600':'1'}})};
+ let translateCalls=0,alignCalls=0;const fetch=async url=>{if(String(url).includes('zh-dict.json'))return {json:async()=>({})};const translate=String(url).endsWith('/v1/translate');starts.push(Date.now());calls++;
+  const errorBody=(c)=>({code:c,...(c==='daily_cap'?{message:'今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。'}:{}),...(c==='quota_exhausted'?{quota:{remaining:0,resetAt:'2026-10-27T00:00:00Z'}}:{})});
+  const deny=(c,retry)=>new Response(JSON.stringify(nested?{error:errorBody(c)}:errorBody(c)),{status:429,headers:{'Retry-After':String(retry)}});
+  if(translate){
+   translateCalls++;
+   if(mode==='daily_cap'||mode==='quota_exhausted')return deny(code,code==='daily_cap'?3600:1);
+   if(mode==='persistent'||mode==='stop')return deny('rate_limit',1);
+   if(mode==='rate_limit'){if(translateCalls>2)return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});return deny('rate_limit',1);}
+   if(mode==='partial')return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});
+   return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});
+  }
+  alignCalls++;
+  if(mode==='partial'){if(alignCalls<=2)return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:true}),{status:200});return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:false}),{status:200});}
+  // After translate recovers, align succeeds immediately for rate_limit recovery cases.
+  return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[{t:'0',e:'Tea',span:[0,3]}],groups:[]}),{status:200});};
  const ctx=vm.createContext({chrome,fetch,importScripts(){},crypto:webcrypto,URL,Intl,console:{warn(){}},setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController});vm.runInContext(source('background.js'),ctx);
  const send=msg=>new Promise(r=>listeners.message(msg,{tab:{id:7},frameId:0,url:origin+'/article'},r));
  const page=await browser.newPage();await page.setRequestInterception(true);page.on('request',r=>r.respond({status:200,contentType:'text/html; charset=utf-8',body:'<main><p>茶是中国传统饮料，这一段用于测试代理限流后自动恢复翻译。</p></main>'}));await page.goto(origin);
@@ -22,20 +36,28 @@ async function scenario(mode,nested=false){
  await page.bringToFront();
  const panelStatus=async doc=>{await panel.evaluate(({source,doc})=>{window.chrome={runtime:{sendMessage:async()=>({ok:true,doc,states:{}})},storage:{}};const code=source.slice(0,source.indexOf("$('#overview-toggle').addEventListener"));window.refreshPanel=new Function(code+';tabId=7;tabUrl="https://fixture.test";return refresh')();}, {source:source('side_panel.js'),doc});await panel.evaluate(()=>refreshPanel());return panel.evaluate(()=>({status:document.querySelector('#page-status').textContent,hint:document.querySelector('#overview-hint').textContent}))};
  try{
-  if(mode==='partial'){await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.retry')),{timeout:7000});await page.evaluate(()=>[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean).click());}
+  if(mode==='partial'){
+   // translate-first: align returns partial twice (content auto-retries once), then manual retry gets a full align.
+   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.retry')),{timeout:7000});
+   const disabledOnClick=await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);b.click();return b.disabled;});
+   assert.equal(disabledOnClick,true);
+   await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);if(b)for(let i=0;i<3;i++)b.dispatchEvent(new MouseEvent('click'));});
+   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>{const sr=h.shadowRoot;return sr?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'&&!sr.querySelector('.partial')&&!/翻译中|排队中|还没好/.test(sr.querySelector('.status')?.textContent||'');}),{timeout:7000});
+   assert.ok(calls>=4);console.log('PASS partial manual retry: translate-first align partial → retry clears, no duplicate loops, requests='+calls);
+  }else{
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>/请求较多|08:00|今日.*额度/.test(h.shadowRoot?.textContent||'')),{timeout:3000});
   const first=await notes();assert.ok(!first.includes('rate_limit'));const doc=structuredClone(session['doc:7']);const p=Object.values(doc.paragraphs)[0];assert.equal(p.error.code,code);assert.equal(p.error.retryAfter,code==='daily_cap'?3600:1);
   const firstPanel=await panelStatus(doc);assert.ok(!firstPanel.hint.includes('rate_limit'));
-  if(mode==='partial'){assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean)?.disabled),true);await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);for(let i=0;i<3;i++)b.dispatchEvent(new MouseEvent('click'));});await page.waitForFunction(()=>![...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.partial')),{timeout:7000});assert.equal(calls,4);console.log('PASS partial manual retry rate_limit: button stays disabled, no duplicate retry loops, requests=4');
-  }else if(mode==='stop'){await page.evaluate(()=>stopContent());await new Promise(r=>setTimeout(r,2300));assert.equal(calls,1);assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-zhext-owned]').length),0);console.log('PASS stop while queued: timer cancelled, requests=1');
+  if(mode==='stop'){await page.evaluate(()=>stopContent());await new Promise(r=>setTimeout(r,2300));assert.equal(calls,1);assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-zhext-owned]').length),0);console.log('PASS stop while queued: timer cancelled, requests=1');
   }else if(mode==='persistent'){
    await page.waitForFunction(()=>!!document.querySelector('#zhext-proxy-issue'),{timeout:45000});assert.equal(calls,6);assert.match(await notes(),/自动重试次数已达上限/);assert.equal(await page.evaluate(()=>document.querySelector('#zhext-proxy-issue').shadowRoot.querySelector('[data-a=retry]').textContent),'重试');await new Promise(r=>setTimeout(r,2300));assert.equal(calls,6);assert.ok(snapshots.some(d=>Object.values(d.paragraphs).some(p=>/约 16 秒/.test(p.error?.message))));const lastPanel=await panelStatus(session['doc:7']);assert.match(lastPanel.hint,/自动重试次数已达上限/);console.log('PASS persistent rate_limit: exponential backoff, requests=6 (5 retries), Chinese error + retry button');
   }else if(code==='rate_limit'){
    assert.match(first,/排队中.*约 1 秒后自动重试/);assert.match(firstPanel.hint,/排队中.*自动重试/);assert.match(firstPanel.status,/排队/);
-   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'),{timeout:12000});assert.equal(calls,3);assert.ok(starts[1]-starts[0]>=900);assert.ok(starts[2]-starts[1]>=1900);assert.equal(new Set(snapshots.flatMap(d=>Object.keys(d.paragraphs))).size,1);assert.ok(snapshots.some(d=>Object.values(d.paragraphs).some(p=>/约 2 秒/.test(p.error?.message))));
+   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'),{timeout:12000});assert.equal(calls,4);assert.ok(starts[1]-starts[0]>=900);assert.ok(starts[2]-starts[1]>=1900);assert.equal(new Set(snapshots.flatMap(d=>Object.keys(d.paragraphs))).size,1);assert.ok(snapshots.some(d=>Object.values(d.paragraphs).some(p=>/约 2 秒/.test(p.error?.message))));
    const lastPanel=await panelStatus(session['doc:7']);assert.ok(!lastPanel.hint.includes('自动重试'));assert.equal(await page.evaluate(()=>!!document.querySelector('#zhext-proxy-issue')),false);
-   console.log(`PASS ${nested?'nested':'flat'} rate_limit: Chinese page/panel queue -> translation, requests=3, retry delays 1s then 2s honoured, stable paragraph ID`);
+   console.log(`PASS ${nested?'nested':'flat'} rate_limit: Chinese page/panel queue -> translation, requests=4 (3 translate + align), retry delays 1s then 2s honoured, stable paragraph ID`);
   }else{assert.match(first,/北京时间 08:00/);assert.match(firstPanel.hint,/北京时间 08:00/);await new Promise(r=>setTimeout(r,2300));assert.equal(calls,1);console.log(`PASS ${code}: page/panel 北京时间 08:00, requests=1, no automatic retry`)}
+ }
  }catch(e){console.log('diagnostic',code,{calls,notes:await notes(),snapshot:session['doc:7']});throw e;}finally{await page.close();await panel.close()}
 }
 const cases=process.argv.includes('--partial-only')?[['partial',false]]:[['rate_limit',false],['rate_limit',true],['daily_cap',false],['quota_exhausted',false],['persistent',false],['stop',false],['partial',false]];

@@ -95,9 +95,25 @@ function parseModelJson(value) {
 }
 
 async function callModel(env, provider, system, input, usage = {}, opts = {}) {
+  try { return await callModelImpl(env, provider, system, input, usage, opts); }
+  finally {
+    if ((env.LOCAL_DEV === "1" || env.LOCAL_DEV === "true") && usage.called && ["translate", "align"].includes(opts.endpoint)) {
+      try {
+        const fsModule = "node:fs/promises", pathModule = "node:path";
+        const { appendFile, mkdir } = await import(fsModule);
+        const { dirname } = await import(pathModule);
+        const path = env.USAGE_LOG || "/workspace/p0-dev/logs/tfirst-usage.jsonl";
+        await mkdir(dirname(path), { recursive: true });
+        await appendFile(path, JSON.stringify({ ts: new Date().toISOString(), endpoint: opts.endpoint, hedge: opts.hedge === true, prompt_tokens: usage.prompt_tokens ?? null, completion_tokens: usage.completion_tokens ?? null }) + "\n");
+      } catch { /* Local diagnostics must not break translation. */ }
+    }
+  }
+}
+async function callModelImpl(env, provider, system, input, usage, opts) {
   if (provider === "mock") throw new Error("mock provider");
   if (provider === "workers-ai") {
     if (!env.AI || typeof env.AI.run !== "function") throw new Error("AI binding unavailable");
+    usage.called = true;
     const run = env.AI.run(AI_MODEL, {
       messages: [
         { role: "system", content: system },
@@ -110,6 +126,7 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
     });
     // AI binding cancellation is not guaranteed; modelResult ignores late output.
     const output = await run;
+    Object.assign(usage, { prompt_tokens: output?.usage?.prompt_tokens ?? null, completion_tokens: output?.usage?.completion_tokens ?? null });
     const neurons = Number(output?.usage?.neurons);
     if (Number.isFinite(neurons)) usage.neurons = neurons;
     if (typeof output === "string") return output;
@@ -118,6 +135,7 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
   if (provider === "deepseek") {
     if (!env.DEEPSEEK_API_KEY) throw new Error("DeepSeek key unavailable");
     const model = env.DEEPSEEK_MODEL || "deepseek-chat";
+    usage.called = true;
     const response = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
       headers: {
@@ -139,10 +157,12 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
     });
     if (!response.ok) throw new Error("DeepSeek request failed");
     const payload = await response.json();
+    Object.assign(usage, { prompt_tokens: payload?.usage?.prompt_tokens ?? null, completion_tokens: payload?.usage?.completion_tokens ?? null });
     return payload?.choices?.[0]?.message?.content ?? "";
   }
   if (provider === "openai") {
     if (!env.OPENAI_BASE_URL || !env.OPENAI_MODEL) throw new Error("OpenAI-compatible endpoint unavailable");
+    usage.called = true;
     const response = await fetch(`${String(env.OPENAI_BASE_URL).replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
       headers: {
@@ -163,6 +183,7 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
     });
     if (!response.ok) throw new Error(`OpenAI-compatible request failed ${response.status}`);
     const payload = await response.json();
+    Object.assign(usage, { prompt_tokens: payload?.usage?.prompt_tokens ?? null, completion_tokens: payload?.usage?.completion_tokens ?? null });
     return payload?.choices?.[0]?.message?.content ?? "";
   }
   throw new Error("unknown provider");
@@ -191,7 +212,7 @@ async function modelResult(env, system, input, opts = {}) {
       controller.signal.throwIfAborted();
       return callModel(env, selected, system, input, usage, { ...opts, signal: controller.signal });
     }, controller.signal);
-    return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null };
+    return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null, usage };
   } catch (err) {
     return { raw: "", provider: "mock", mode: "mock", error: String(err?.message || err).slice(0, 80) };
   } finally {
@@ -355,8 +376,8 @@ function translationText(generated) {
 
 async function translateWithHedge(env, input, stallMs) {
   const first = new AbortController(), replica = new AbortController(), clock = new AbortController();
-  const opts = { timeoutMs: DEFAULTS.translateTimeoutMs, maxTokens: DEFAULTS.translateMaxTokens, plainText: true };
-  const run = (signal, stallMs = 0) => modelResult(env, TRANSLATE_PROMPT, { text: input.paragraph }, { ...opts, signal, stallMs });
+  const opts = { endpoint: "translate", timeoutMs: DEFAULTS.translateTimeoutMs, maxTokens: DEFAULTS.translateMaxTokens, plainText: true };
+  const run = (signal, stallMs = 0, hedge = false) => modelResult(env, TRANSLATE_PROMPT, { text: input.paragraph }, { ...opts, signal, stallMs, hedge });
   const initial = run(first.signal, stallMs);
   try {
     const early = await Promise.race([
@@ -370,7 +391,7 @@ async function translateWithHedge(env, input, stallMs) {
       if (!translationText(result)) throw result;
       return result;
     };
-    try { return await Promise.any([success(initial), success(run(replica.signal))]); }
+    try { return await Promise.any([success(initial), success(run(replica.signal, 0, true))]); }
     catch (failures) { return failures.errors.find((r) => r.mode === "live") || failures.errors[0]; }
   } finally {
     clock.abort();
@@ -457,7 +478,7 @@ async function handleAlign(request, env, installId) {
         if (hit?.translation && Array.isArray(hit.links) && Array.isArray(hit.groups)) { modes.add("live"); providers.add(env.PROVIDER || "workers-ai"); return { norm: { ...hit, links: new Map(hit.links) }, neurons: 0, reason: null, ms: 0, cached: true }; }
       }
       // Align retries only after failure/timeout; never launch a hedge.
-      const generated = await modelResult(env, authority === undefined ? ALIGN_PROMPT_V4 : ALIGN_EXISTING_PROMPT, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | "), ...(authority === undefined ? {} : { translation: authority }) }, { maxTokens: DEFAULTS.alignMaxTokens, timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || DEFAULTS.alignFirstTimeoutMs) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
+      const generated = await modelResult(env, authority === undefined ? ALIGN_PROMPT_V4 : ALIGN_EXISTING_PROMPT, { text: chunk.text, words: chunkTokens.map((tok) => tok.t).join(" | "), ...(authority === undefined ? {} : { translation: authority }) }, { endpoint: "align", maxTokens: DEFAULTS.alignMaxTokens, timeoutMs: attempt === 0 ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || DEFAULTS.alignFirstTimeoutMs) : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000) });
       modes.add(generated.mode);
       providers.add(generated.provider);
       if (generated.provider === "mock") return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };

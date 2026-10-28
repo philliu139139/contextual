@@ -519,3 +519,28 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   } finally { globalThis.fetch = nativeFetch; globalThis.setTimeout = originalTimer; }
   console.log("ok HTTP translate sends plain-text/512/no-thinking and aborts losing fetch");
 }
+
+// LOCAL_DEV logs actual model usage without network or repository artifacts.
+{
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {summarizeUsage}=await import('./summarize-usage.mjs');
+ const dir=await mkdtemp(join(tmpdir(),'tfirst-usage-')),path=join(dir,'usage.jsonl'),originalFetch=globalThis.fetch;
+ try{
+  globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[{message:{content:'Friends are kind.'}}],usage:{prompt_tokens:13,completion_tokens:7}})});
+  const env=translateEnv({PROVIDER:'openai',OPENAI_BASE_URL:'https://mock.invalid',OPENAI_MODEL:'mock',LOCAL_DEV:'true',USAGE_LOG:path});
+  await fetchHandler(request('/v1/translate',{body:translateInput}),env);
+  const rows=(await readFile(path,'utf8')).trim().split('\n').map(JSON.parse);assert.equal(rows.length,1);assert.equal(rows[0].endpoint,'translate');assert.equal(rows[0].hedge,false);assert.equal(rows[0].prompt_tokens,13);assert.equal(rows[0].completion_tokens,7);
+  const jsonl=await readFile(path,'utf8');assert.equal(summarizeUsage(jsonl).translate.requests,1);assert.equal(summarizeUsage(jsonl).translate.prompt_tokens,13);assert.equal(summarizeUsage(jsonl,{since:'2999-01-01T00:00:00Z'}).translate.requests,0);
+  await fetchHandler(request('/v1/translate',{body:translateInput}),translateEnv({...env,CACHE:new MemoryKV(),LOCAL_DEV:'false'}));assert.equal(await readFile(path,'utf8'),jsonl,'production must never write local usage');
+  // Record align calls, including Workers AI responses without token usage.
+  await fetchHandler(request('/v1/align',{body:{...alignInput,translation:'Friends are kind.'}}),translateEnv({LOCAL_DEV:'1',USAGE_LOG:path,AI:{async run(){return {response:JSON.stringify({pairs:[['朋友','Friends']],groups:[]})};}}}));
+  let all=(await readFile(path,'utf8')).trim().split('\n').map(JSON.parse);assert.equal(all.at(-1).endpoint,'align');assert.equal(all.at(-1).prompt_tokens,null);assert.equal(summarizeUsage(all.map(JSON.stringify).join('\n')).align.requests,1);
+  const originalTimer=globalThis.setTimeout;let count=0;
+  globalThis.setTimeout=(fn,ms,...args)=>originalTimer(fn,ms===6000?5:ms,...args);
+  globalThis.fetch=async(_url,init)=>{if(++count===1)return new Promise((resolve,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));return {ok:true,json:async()=>({choices:[{message:{content:'Hedged translation.'}}],usage:{prompt_tokens:17,completion_tokens:9}})};};
+  try{await fetchHandler(request('/v1/translate',{body:translateInput}),{...env,CACHE:new MemoryKV()});}finally{globalThis.setTimeout=originalTimer;}
+  // Loser logging finishes asynchronously after its abort.
+  for(let i=0;i<40;i++){all=(await readFile(path,'utf8')).trim().split('\n').map(JSON.parse);if(all.length===4)break;await new Promise(r=>originalTimer(r,2));}
+  assert.equal(all.length,4);const summary=summarizeUsage(all.map(JSON.stringify).join('\n'));assert.equal(summary.translate.requests,3);assert.equal(summary.translate.hedge,1);assert.equal(summary.translate.prompt_tokens,30);assert.equal(summary.translate.completion_tokens,16);assert.equal(count,2);
+  console.log('ok LOCAL_DEV usage JSONL, align null usage, hedge/aborted replica accounting and filtered summary; production does not write');
+ }finally{globalThis.fetch=originalFetch;await rm(dir,{recursive:true,force:true});}
+}

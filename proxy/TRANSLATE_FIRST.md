@@ -62,3 +62,5 @@ PROXY_SRC=/workspace/zh-ext-wt/p0-tfirst/proxy/src LOCAL_DEV=1 \
 ```
 
 `bench-translate.mjs` 自起 18788、跑 serial/c6/stalled，写 `/workspace/p0-dev/logs/bench-1028/tfirst-proxy-latency.{json,md}`，然后关掉自己的 18788；不碰 8787。
+
+LOCAL_DEV 为 `"1"`／`"true"` 时，每个实际上游调用（含 hedge 副本、失败／被取消调用）在结束时写 `/workspace/p0-dev/logs/tfirst-usage.jsonl`（`USAGE_LOG` 可覆盖）；缓存不记，缺失 tokens 记 null；用 `node test/summarize-usage.mjs [路径] [--since ISO]` 汇总请求数、hedge 数及 prompt/completion tokens，生产不导入文件系统、不写日志。
