@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8'),drain=source.slice(source.indexOf(' function drain()'),source.indexOf(' const queuePart=')),inView=source.match(/ const inView=el=>.*?;\};/)[0];
-function setup(){const calls=[],done=[],waiting=[],document={visibilityState:'visible'},ctx=vm.createContext({waiting,document,innerHeight:600,stopped:false,running:0,runningBackground:0,queued:new Set(),excludedBlock:()=>false,statusHost(){},partStatus(){},workEl:job=>job.el||job});vm.runInContext(inView+drain,ctx);const job=(id,top,height=40)=>{const el={isConnected:true,getBoundingClientRect:()=>({width:100,height,top:el.top,bottom:el.top+height}),top};const j={el,run:priority=>{calls.push({id,priority});return new Promise(r=>done.push(r));}};waiting.push(j);return j;};return {calls,done,waiting,ctx,document,job,drain:()=>vm.runInContext('drain()',ctx)};}
+function setup(){const calls=[],done=[],waiting=[],document={visibilityState:'visible'},ctx=vm.createContext({waiting,document,innerHeight:600,stopped:false,running:0,runningBackground:0,queued:new Set(),excludedBlock:()=>false,statusHost(){},partStatus(){},workEl:job=>job.el||job,setTimeout:(f,ms)=>0,clearTimeout(){}});vm.runInContext(inView+drain,ctx);const job=(id,top,height=40)=>{const el={isConnected:true,getBoundingClientRect:()=>({width:100,height,top:el.top,bottom:el.top+height}),top};const j={el,run:priority=>{calls.push({id,priority});return new Promise(r=>done.push(r));}};waiting.push(j);return j;};return {calls,done,waiting,ctx,document,job,drain:()=>vm.runInContext('drain()',ctx)};}
 let h=setup();h.job('above',-100);h.job('belowFar',1100);h.job('visibleLow',200);h.job('belowNear',700);h.job('visibleTop',-10);h.drain();assert.deepEqual(h.calls.map(c=>c.id),['visibleTop','visibleLow']);assert.deepEqual(h.calls.map(c=>c.priority),['visible','visible']);
 h=setup();for(let i=0;i<30;i++)h.job(i,100);h.drain();assert.equal(h.calls.length,20);const promoted=h.job('promoted',850);promoted.el.top=0;h.done.shift()();for(let i=0;i<10;i++)await Promise.resolve();assert.deepEqual(h.calls.at(-1),{id:'promoted',priority:'visible'});
 h=setup();for(let i=0;i<12;i++)h.job(i,700+i);h.drain();assert.equal(h.calls.length,6);assert.ok(h.calls.every(c=>c.priority==='background'));h.job('visible reserve',100);h.drain();assert.equal(h.calls.at(-1).priority,'visible');
@@ -46,8 +46,10 @@ console.log('PASS visible completion gate, 20 visible + 6 background, jump cance
 
 // Observer admission and dispatch both limit prefetch to one screen below the viewport.
 for(const height of [400,900]){let options;const ctx=vm.createContext({innerHeight:height,IntersectionObserver:class{constructor(callback,opts){options=opts;}}});const start=source.indexOf('new IntersectionObserver'),end=source.indexOf(';for(const el of candidates)',start);vm.runInContext(source.slice(start,end),ctx);assert.equal(options.rootMargin,`0px 0px ${height}px 0px`,'prefetch margin follows viewport height');}
-h=setup();h.job('far below',1200);h.job('above',-100);h.job('next screen',1199);h.drain();assert.deepEqual(h.calls.map(c=>c.id),['next screen']);
-console.log('PASS next-screen prefetch: viewport-derived IO margin and dispatch rejects stale/far queue entries');
+h=setup();h.job('far below',1200);h.job('above',-100);h.job('next screen',1199);h.drain();
+assert.equal(h.calls[0].id,'next screen','near next-screen stays ahead of above/far');
+assert.deepEqual(h.calls.map(c=>c.id),['next screen','far below','above'],'admitted offscreen jobs still drain once nearer work is started');
+console.log('PASS next-screen prefetch: viewport-derived IO margin; admitted offscreen jobs remain drainable');
 
 // The jump payload protects visible and next-screen pending identities, never remote work.
 const geom=top=>({isConnected:true,getBoundingClientRect:()=>({width:100,height:40,top,bottom:top+40})});page.near=geom(900);page.far=geom(1300);page.visible=geom(100);page.above=geom(-100);
