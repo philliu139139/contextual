@@ -30,6 +30,7 @@ await test('IO unobserves only after successful enqueue', () => {
 await test('ensureNearViewportQueued exists and is bounded to ~2 viewports', () => {
   has('function ensureNearViewportQueued()', 'fn');
   has('r.top>=innerHeight*2)continue;enqueue(el);', '2-viewport bound');
+  has('pendingHosts.has(el)', 'orphan-only (no status host yet)');
   has('watchedList', 'watchedList');
 });
 
