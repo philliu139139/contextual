@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { harness } from './scheduler-test.mjs';
 import {
   bench1028AlignMs,
+  bench1028AlignMsSerialHeavy,
   isAlignStall,
   BENCH1028_ALIGN_MEDIAN_CONC_MS,
   BENCH1028_ALIGN_OCCASIONAL_LONG_MS,
@@ -34,6 +35,9 @@ const COLD_EVIDENCE_PATH = '/workspace/p0-dev/logs/d3c-cold-bench1028-old-vs-r13
 // Live d3c evidence documented 39/144; PM cites ~53/144 cold — accept the stall class.
 const OLD_COLD_TRANSLATED_MIN = 30;
 const OLD_COLD_TRANSLATED_MAX = 65;
+const ALIGN_TIMEOUT_MS = 35000; // product background.js ALIGN_TIMEOUT_MS
+const POST_READ_MS = 5 * 60 * 1000;
+const SLOT_EVIDENCE_PATH = '/workspace/p0-dev/logs/d3c-cold-bench1028-slot-occupancy.json';
 
 const awaitsAlignInReply = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';await completeAlignment\(pending\)/.test(bgSource);
 const releasesAfterTranslate = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';void completeAlignment\(pending\)/.test(bgSource);
@@ -44,6 +48,7 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
   const timers = new Map(), waiting = [], queued = new Set(), processed = new Set();
   const snaps = [];
   const inflight = new Map();
+  const slotOccupancy = []; // per-slot lifecycle for Audit
   const els = Array.from({ length: N }, (_, i) => ({
     id: i,
     isConnected: true,
@@ -53,6 +58,102 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       return { width: 500, height: PARA_H, top: this.top, bottom: this.top + PARA_H };
     },
   }));
+
+  const activeAlignCount = () => [...inflight.values()].filter((x) => x.kind === 'align' && !x.settled && x._started).length;
+
+  /** Align with ALIGN_MAX_INFLIGHT=2 + 35s timeout on stalls (models product AbortSignal.timeout). */
+  const beginAlign = (el, aKey, alignMs, { onDone }) => {
+    const rec = inflight.get(aKey);
+    const tryStart = () => {
+      if (activeAlignCount() >= 2) {
+        const id = ++seq;
+        timers.set(id, { at: now + 50, f: tryStart });
+        return;
+      }
+      rec._started = true;
+      rec.alignStartedAt = now;
+      const stalled = isAlignStall(alignMs);
+      if (stalled) {
+        stallLog.push({ id: el.id, at: now, kind: holdAlign ? 'hold-align-stall' : 'void-align-stall' });
+        rec.waitingOn = 'stalled_fetch';
+        // Product: AbortSignal.timeout(ALIGN_TIMEOUT_MS) aborts; retryAlign up to 2 retries.
+        // Model wall time to final reject ≈ 35 + 1 + 35 + 4 + 35 = 110s, then settle.
+        const attempts = [];
+        const scheduleAttempt = (attempt) => {
+          attempts.push(attempt);
+          rec.attempt = attempt;
+          rec.attemptStartedAt = now;
+          rec.waitingOn = 'stalled_fetch';
+          const tid = ++seq;
+          timers.set(tid, {
+            at: now + ALIGN_TIMEOUT_MS,
+            f: () => {
+              rec.timeoutFired = true;
+              rec.aborted = true;
+              stallLog.push({ id: el.id, at: now, kind: 'align-timeout-fired', attempt });
+              if (attempt < 2) {
+                const backoff = attempt === 0 ? 1000 : 4000;
+                rec.waitingOn = 'timeout_backoff';
+                const bid = ++seq;
+                timers.set(bid, { at: now + backoff, f: () => scheduleAttempt(attempt + 1) });
+                return;
+              }
+              // Exhausted retries — release align slot (and content if holdAlign via onDone).
+              rec.settled = true;
+              rec.outcome = 'timeout_exhausted';
+              rec.settledAt = now;
+              slotOccupancy.push({
+                id: el.id, kind: 'align', holdAlign,
+                startedAt: rec.startedAt, alignStartedAt: rec.alignStartedAt,
+                settledAt: now, durationMs: now - rec.alignStartedAt,
+                waitingOn: 'stalled_fetch', timeoutFired: true, aborted: true,
+                outcome: 'timeout_exhausted', attempts: attempts.length,
+              });
+              onDone({ ok: false, timedOut: true });
+            },
+          });
+        };
+        scheduleAttempt(0);
+        return;
+      }
+      rec.waitingOn = 'align_http';
+      const effectiveMs = Math.min(alignMs, ALIGN_TIMEOUT_MS);
+      const tid = ++seq;
+      timers.set(tid, {
+        at: now + effectiveMs,
+        f: () => {
+          const timedOut = alignMs > ALIGN_TIMEOUT_MS;
+          rec.settled = true;
+          rec.settledAt = now;
+          if (timedOut) {
+            rec.timeoutFired = true;
+            rec.aborted = true;
+            rec.outcome = 'timeout';
+            stallLog.push({ id: el.id, at: now, kind: 'align-timeout-fired', attempt: 0 });
+            slotOccupancy.push({
+              id: el.id, kind: 'align', holdAlign,
+              startedAt: rec.startedAt, alignStartedAt: rec.alignStartedAt,
+              settledAt: now, durationMs: now - rec.alignStartedAt,
+              waitingOn: 'align_http', timeoutFired: true, aborted: true, outcome: 'timeout',
+            });
+            onDone({ ok: false, timedOut: true });
+          } else {
+            rec.outcome = 'ok';
+            aligned.add(el.id);
+            slotOccupancy.push({
+              id: el.id, kind: 'align', holdAlign,
+              startedAt: rec.startedAt, alignStartedAt: rec.alignStartedAt,
+              settledAt: now, durationMs: now - rec.alignStartedAt,
+              waitingOn: 'align_http', timeoutFired: false, aborted: false, outcome: 'ok',
+            });
+            onDone({ ok: true, timedOut: false });
+          }
+        },
+      });
+    };
+    tryStart();
+  };
+
   const ctx = vm.createContext({
     waiting, queued, processed,
     document: { visibilityState: 'visible' },
@@ -79,8 +180,14 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
           at: now + TRANSLATE_MS,
           f: () => {
             inflight.get(tKey).settled = true;
+            inflight.get(tKey).settledAt = now;
             translated.add(el.id);
             el._status = '还没好';
+            slotOccupancy.push({
+              id: el.id, kind: 'translate', holdAlign,
+              startedAt: inflight.get(tKey).startedAt, settledAt: now,
+              durationMs: TRANSLATE_MS, outcome: 'ok',
+            });
             resolve();
           },
         });
@@ -90,55 +197,27 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
         const alignMs = alignMsFor(el.id);
         inflight.set(aKey, { id: el.id, kind: 'align', priority, startedAt: now, settled: false, alignMs });
         await new Promise((resolve) => {
-          const tryStart = () => {
-            const active = [...inflight.values()].filter((x) => x.kind === 'align' && !x.settled && x._started).length;
-            if (active >= 2) {
-              const id = ++seq;
-              timers.set(id, { at: now + 50, f: tryStart });
-              return;
-            }
-            inflight.get(aKey)._started = true;
-            if (isAlignStall(alignMs)) {
-              stallLog.push({ id: el.id, at: now, kind: 'hold-align-stall' });
-              // Never settle — slot stays pinned (models never-settle / very long).
-              return;
-            }
-            const id = ++seq;
-            timers.set(id, {
-              at: now + alignMs,
-              f: () => {
-                inflight.get(aKey).settled = true;
-                aligned.add(el.id);
-                el._status = 'done';
-                processed.add(el);
-                queued.delete(el);
-                resolve();
-              },
-            });
-          };
-          tryStart();
+          beginAlign(el, aKey, alignMs, {
+            onDone: () => {
+              el._status = 'done';
+              processed.add(el);
+              queued.delete(el);
+              resolve();
+            },
+          });
         });
       } else {
         el._status = 'done';
         processed.add(el);
         queued.delete(el);
         if (priority === 'visible') {
-          // Align continues off the content slot (matches void completeAlignment).
+          // Align continues off the content slot (void completeAlignment); still gated to 2 + timeout.
           const aKey = `a-${el.id}-${requested.length}`;
           const alignMs = alignMsFor(el.id);
-          inflight.set(aKey, { id: el.id, kind: 'align', priority, startedAt: now, settled: false, _started: true, alignMs });
-          if (isAlignStall(alignMs)) {
-            stallLog.push({ id: el.id, at: now, kind: 'void-align-stall' });
-          } else {
-            const id = ++seq;
-            timers.set(id, {
-              at: now + alignMs,
-              f: () => {
-                inflight.get(aKey).settled = true;
-                aligned.add(el.id);
-              },
-            });
-          }
+          inflight.set(aKey, { id: el.id, kind: 'align', priority, startedAt: now, settled: false, alignMs });
+          beginAlign(el, aKey, alignMs, {
+            onDone: () => {},
+          });
         }
       }
       return 'ok';
@@ -180,7 +259,7 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
   const snap = (label) => {
     const unsettled = [...inflight.entries()]
       .filter(([, v]) => !v.settled)
-      .map(([k, v]) => ({ key: k, ...v, age: now - v.startedAt }));
+      .map(([k, v]) => ({ key: k, ...v, age: now - (v.alignStartedAt ?? v.startedAt) }));
     const s = {
       label, now,
       translated: translated.size,
@@ -192,24 +271,20 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       waitingIds: waiting.slice(0, 12).map((j) => (j.el || j).id),
       unsettledCount: unsettled.length,
       unsettledSample: unsettled.slice(0, 8),
-      translateQueueProxy: waiting.length, // content waiting ≈ translate admission backlog
+      alignInflightActive: activeAlignCount(),
+      translateQueueProxy: waiting.length,
       rateWindowNote: 'content-side; bg translateStarts not modeled here',
     };
     snaps.push(s);
     return s;
   };
 
-  const neverTranslatedIds = () => {
-    const req = new Set(requested.map((r) => r.id));
-    return els.map((e) => e.id).filter((id) => !translated.has(id));
-  };
+  const neverTranslatedIds = () => els.map((e) => e.id).filter((id) => !translated.has(id));
   const slotPinProof = () => {
     const neverIds = neverTranslatedIds();
     const waitingIds = waiting.map((j) => (j.el || j).id);
     const neverInWaiting = neverIds.filter((id) => waitingIds.includes(id));
     const visibleInflight = running - runningBackground;
-    // Slot pinning: content visible slots full while never-translated sit in waiting (never requested or not yet).
-    // Drain-rank (r10): running===0 and waiting still non-empty — NOT slot pin.
     const cause = visibleInflight >= 10 && neverInWaiting.length > 0
       ? 'slot_pinning'
       : (running === 0 && waiting.length > 0 ? 'drain_rank_idle' : 'other');
@@ -226,10 +301,39 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       stallLog: stallLog.slice(),
     };
   };
+  const slotReport = () => {
+    const unsettled = [...inflight.values()].filter((v) => !v.settled);
+    // Per-attempt age: product holds alignInflight across retries, but each fetch aborts at 35s.
+    const attemptAge = (v) => now - (v.attemptStartedAt ?? v.alignStartedAt ?? v.startedAt);
+    const overTimeout = unsettled.filter((v) => v.kind === 'align' && v._started && v.waitingOn !== 'timeout_backoff' && attemptAge(v) > ALIGN_TIMEOUT_MS + 1);
+    return {
+      now,
+      translated: translated.size,
+      untranslated: N - translated.size,
+      aligned: aligned.size,
+      running,
+      visibleInflight: running - runningBackground,
+      alignInflightActive: activeAlignCount(),
+      unsettledAlign: unsettled.filter((v) => v.kind === 'align').map((v) => ({
+        id: v.id,
+        age: now - (v.alignStartedAt ?? v.startedAt),
+        attemptAge: attemptAge(v),
+        attempt: v.attempt ?? 0,
+        waitingOn: v.waitingOn || null,
+        timeoutFired: !!v.timeoutFired, aborted: !!v.aborted, started: !!v._started,
+      })),
+      slotsHeldBeyondTimeout: overTimeout.map((v) => ({
+        id: v.id, attemptAge: attemptAge(v), waitingOn: v.waitingOn || null, attempt: v.attempt ?? 0,
+      })),
+      occupancySample: slotOccupancy.filter((o) => o.kind === 'align').slice(0, 40),
+      timeoutEvents: stallLog.filter((s) => s.kind === 'align-timeout-fired'),
+      stallEvents: stallLog.filter((s) => String(s.kind).includes('stall')),
+    };
+  };
   return {
-    els, requested, translated, aligned, snaps, stallLog,
+    els, requested, translated, aligned, snaps, stallLog, slotOccupancy,
     get now() { return now; },
-    snap, admit, setScroll, drain, advance, neverTranslatedIds, slotPinProof,
+    snap, admit, setScroll, drain, advance, neverTranslatedIds, slotPinProof, slotReport,
   };
 }
 
@@ -273,6 +377,7 @@ async function runCold(holdAlign, opts = {}) {
   const stallLog = [];
   const h = contentHarness({ holdAlign, alignMsFor: opts.alignMsFor, stallLog });
   const articleHeight = N * PARA_H;
+  const postReadMs = opts.postReadMs ?? 180000;
 
   h.setScroll(0); h.admit(); h.drain();
   await h.advance(500); h.drain(); h.snap('after-load');
@@ -286,15 +391,18 @@ async function runCold(holdAlign, opts = {}) {
   }
   const endRead = h.snap('end-of-read');
   const pinAtEnd = h.slotPinProof();
+  const slotsAtEnd = h.slotReport();
 
-  for (let i = 0; i < 180; i++) {
+  const postChunks = Math.ceil(postReadMs / 1000);
+  for (let i = 0; i < postChunks; i++) {
     h.drain();
     await h.advance(1000);
-    if (h.translated.size >= N) break;
+    if (opts.stopWhenAllTranslated && h.translated.size >= N && h.slotReport().alignInflightActive === 0) break;
   }
   h.drain();
-  const final = h.snap('catchup');
-  return { h, endRead, final, pinAtEnd };
+  const final = h.snap(postReadMs >= POST_READ_MS ? 'plus-5min' : 'catchup');
+  const slotsAtFinal = h.slotReport();
+  return { h, endRead, final, pinAtEnd, slotsAtEnd, slotsAtFinal };
 }
 
 let failures = 0;
@@ -533,6 +641,108 @@ await test('d3c after jump-home stop: top-screen visible aligns within 30s (visi
   const midStillVisible = queueSnap.deferred.filter((d) => String(d.id).startsWith('mid') && d.p === 'visible');
   assert.equal(midStillVisible.length, 0, 'mid deferred must be demoted off keep set, not sticky-visible');
   await h.drain([...midJobs, ...topJobs].map((j) => j.catch(() => null)));
+});
+
+
+await test('bench1028+stalls +5min: old still untranslated; r13 0 untranslated & no slot beyond timeout', async () => {
+  assert.equal(releasesAfterTranslate, true);
+  // Serial-heavy + stalls: old holdAlign throughput stays below 144 over +5min; r13 voids content slots.
+  const alignMsFor = (id) => bench1028AlignMsSerialHeavy(id, { stallIds: BENCH1028_STALL_IDS });
+
+  const old = await runCold(true, { alignMsFor, postReadMs: POST_READ_MS, stopWhenAllTranslated: false });
+  const neu = await runCold(false, { alignMsFor, postReadMs: POST_READ_MS, stopWhenAllTranslated: false });
+
+  const evidence = {
+    scenario: 'cold paced read + bench-1028 latency + stall ids {5,12,20} + 5min after end-of-read',
+    ALIGN_TIMEOUT_MS,
+    old4006809: {
+      endOfRead: { translated: old.endRead.translated, untranslated: N - old.endRead.translated, slots: old.slotsAtEnd },
+      plus5min: { translated: old.final.translated, untranslated: N - old.final.translated, slots: old.slotsAtFinal },
+    },
+    r13: {
+      endOfRead: { translated: neu.endRead.translated, untranslated: N - neu.endRead.translated, slots: neu.slotsAtEnd },
+      plus5min: { translated: neu.final.translated, untranslated: N - neu.final.translated, slots: neu.slotsAtFinal },
+    },
+  };
+  fs.writeFileSync(SLOT_EVIDENCE_PATH, JSON.stringify(evidence, null, 2));
+  console.log('SLOT_OCCUPANCY_EVIDENCE', SLOT_EVIDENCE_PATH);
+  console.log('SLOT_OCCUPANCY_NUMBERS', JSON.stringify({
+    oldEnd: old.endRead.translated,
+    oldPlus5: old.final.translated,
+    oldUntranslatedPlus5: N - old.final.translated,
+    oldSlotsBeyondTimeout: old.slotsAtFinal.slotsHeldBeyondTimeout.length,
+    newEnd: neu.endRead.translated,
+    newPlus5: neu.final.translated,
+    newUntranslatedPlus5: N - neu.final.translated,
+    newSlotsBeyondTimeout: neu.slotsAtFinal.slotsHeldBeyondTimeout.length,
+    newAlignInflight: neu.slotsAtFinal.alignInflightActive,
+    oldTimeoutEvents: old.slotsAtFinal.timeoutEvents?.length,
+    newTimeoutEvents: neu.slotsAtFinal.timeoutEvents?.length,
+  }));
+
+  // Old: paragraphs still untranslated 5 min after end of read
+  assert.ok(
+    old.final.translated < N,
+    `old must still have untranslated after +5min (got ${old.final.translated}/${N})`,
+  );
+  assert.ok(N - old.final.translated >= 1, 'old leaves ≥1 untranslated after +5min');
+
+  // r13: 0 untranslated; no align slot held beyond ALIGN_TIMEOUT_MS
+  assert.equal(neu.final.translated, N, `r13 must reach 0 untranslated after +5min (got ${neu.final.translated})`);
+  assert.equal(neu.endRead.translated, N, 'r13 already 144/144 at end-of-read (void path)');
+  assert.equal(neu.slotsAtFinal.slotsHeldBeyondTimeout.length, 0,
+    `r13 must not hold align slots beyond ${ALIGN_TIMEOUT_MS}ms: ${JSON.stringify(neu.slotsAtFinal.slotsHeldBeyondTimeout)}`);
+  // In-flight aligns within the 35s window are OK; none may exceed it.
+  for (const u of neu.slotsAtFinal.unsettledAlign || []) {
+    if (u.started && u.waitingOn !== 'timeout_backoff') {
+      assert.ok((u.attemptAge ?? u.age) <= ALIGN_TIMEOUT_MS + 50,
+        `r13 unsettled align id=${u.id} attemptAge=${u.attemptAge} exceeds timeout`);
+    }
+  }
+  assert.ok(
+    (neu.slotsAtFinal.timeoutEvents || []).length >= 1 || (neu.h.stallLog || []).some((s) => s.kind === 'align-timeout-fired'),
+    'r13 must show align 35s timeout firing on stalled fetches',
+  );
+  assert.ok(
+    (old.slotsAtFinal.timeoutEvents || []).length >= 1,
+    'old path also fires 35s timeout on stalls (product AbortSignal.timeout) but content slots stay hold-gated',
+  );
+});
+
+await test('product bg: stalled align fetch aborts at 35s and releases alignInflight', async () => {
+  // Models Magpie/upstream never-returning; AbortSignal.timeout(ALIGN_TIMEOUT_MS) must abort.
+  const h = harness({ latency: (p) => (p.translation !== undefined ? 600000 : 50) }); // translate fast; align hangs until timeout
+  h.ctx.AbortSignal = {
+    any: AbortSignal.any,
+    timeout: (ms) => {
+      const controller = new AbortController();
+      h.ctx.setTimeout(() => controller.abort(new DOMException('deadline', 'TimeoutError')), ms);
+      return controller.signal;
+    },
+  };
+  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};`, h.ctx);
+  const sender = { tab: { id: 1 }, frameId: 0, url: 'https://fixture.test/article' };
+  // Two visible paragraphs → both enqueue align after translate (void path).
+  const jobs = [0, 1, 2].map((i) => h.send({
+    type: 'PARAGRAPH_REQUEST', docId: 'stall', paragraphId: 's' + i, hash: 'h' + i,
+    paragraph: '中文测试段落内容足够长用于对齐。' + i, priority: 'visible',
+  }, sender));
+  await h.advance(500); // translates finish (50ms latency)
+  await h.advance(500); // aligns dequeue
+  const midInf = vm.runInContext('alignInflight', h.ctx);
+  assert.ok(midInf >= 1, `align started (inflight=${midInf})`);
+  await h.advance(20000); // still inside first 35s window
+  const before = vm.runInContext('alignInflight', h.ctx);
+  assert.ok(before >= 1, 'align still held before timeout');
+  // Exhaust retries: 35s +1s +35s +4s +35s ≈ 110s per job, 3 jobs with 2 slots
+  await h.advance(200000);
+  await h.drain(jobs.map((j) => j.catch(() => null)));
+  const after = vm.runInContext('alignInflight', h.ctx);
+  const alignCalls = h.calls.filter((c) => c.payload.translation !== undefined);
+  const aborted = alignCalls.filter((c) => c.aborted).length;
+  console.log('BG_STALL_TIMEOUT', JSON.stringify({ midInf, before, after, aborted, alignCalls: alignCalls.length }));
+  assert.equal(after, 0, `alignInflight must be 0 after timeouts (got ${after}; before35s≈${before})`);
+  assert.ok(aborted >= 1, 'stalled align fetch must be aborted by ALIGN_TIMEOUT_MS');
 });
 
 

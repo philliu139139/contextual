@@ -35,3 +35,16 @@ export function bench1028AlignMs(id, { stallIds = null } = {}) {
 export function isAlignStall(ms) {
   return !Number.isFinite(ms) || ms >= 1e9;
 }
+
+/**
+ * Serial-heavy mix (median ~23s, max ~58s) for +5min catch-up gates:
+ * old holdAlign must still leave untranslated paragraphs after 5 min.
+ */
+export function bench1028AlignMsSerialHeavy(id, { stallIds = null } = {}) {
+  if (stallIds && stallIds.has(id)) return Infinity;
+  const serial = BENCH1028_ALIGN_SERIAL_MS;
+  const conc = BENCH1028_ALIGN_CONC3_MS;
+  // 5 of 6 draws from serial; 1 from conc — mean well above 20s.
+  if (id % 6 === 0) return conc[id % conc.length];
+  return serial[id % serial.length];
+}
