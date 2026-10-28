@@ -49,6 +49,72 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
   const snaps = [];
   const inflight = new Map();
   const slotOccupancy = []; // per-slot lifecycle for Audit
+  // Product HTTP limits (background.js): TRANSLATE_WINDOW=56, ALIGN_WINDOW≈27/28, ALIGN_MAX_INFLIGHT=2, gaps 150ms.
+  const TRANSLATE_GAP = 150, TRANSLATE_WINDOW = 56, ALIGN_GAP = 150, ALIGN_WINDOW_LIMIT = 27;
+  const translateHttpStarts = [], alignHttpStarts = [];
+  const translateHttpDemand = [], alignHttpDemand = [];
+  let lastTranslateHttpAt = -Infinity, lastAlignHttpAt = -Infinity, alignInflightMax = 0;
+  let translateHttpPumpTimer = null, alignHttpPumpTimer = null;
+  // Match background.js: starts with ts <= now-60000 leave the window (strict open end).
+  const maxInWindow = (ts, windowMs = 60000) => {
+    if (!ts.length) return 0;
+    let max = 0, j = 0;
+    for (let i = 0; i < ts.length; i++) {
+      while (ts[i] - ts[j] >= windowMs) j++;
+      max = Math.max(max, i - j + 1);
+    }
+    return max;
+  };
+  const inWindowCount = (ts) => ts.filter((x) => now - x < 60000).length;
+  const pumpTranslateHttp = () => {
+    if (translateHttpPumpTimer !== null) { timers.delete(translateHttpPumpTimer); translateHttpPumpTimer = null; }
+    while (translateHttpDemand.length) {
+      const windowCount = inWindowCount(translateHttpStarts);
+      const gapWait = Math.max(0, lastTranslateHttpAt + TRANSLATE_GAP - now);
+      const windowWait = windowCount >= TRANSLATE_WINDOW
+        ? Math.max(0, translateHttpStarts[translateHttpStarts.length - TRANSLATE_WINDOW] + 60000 - now)
+        : 0;
+      const wait = Math.max(gapWait, windowWait);
+      if (wait > 0) {
+        const id = ++seq;
+        translateHttpPumpTimer = id;
+        timers.set(id, { at: now + wait, f: () => { translateHttpPumpTimer = null; pumpTranslateHttp(); } });
+        return;
+      }
+      translateHttpDemand.shift();
+      lastTranslateHttpAt = now;
+      translateHttpStarts.push(now);
+    }
+  };
+  const pumpAlignHttp = () => {
+    if (alignHttpPumpTimer !== null) { timers.delete(alignHttpPumpTimer); alignHttpPumpTimer = null; }
+    while (alignHttpDemand.length) {
+      const windowCount = inWindowCount(alignHttpStarts);
+      const gapWait = Math.max(0, lastAlignHttpAt + ALIGN_GAP - now);
+      const windowWait = windowCount >= ALIGN_WINDOW_LIMIT
+        ? Math.max(0, alignHttpStarts[alignHttpStarts.length - ALIGN_WINDOW_LIMIT] + 60000 - now)
+        : 0;
+      const wait = Math.max(gapWait, windowWait);
+      if (wait > 0) {
+        const id = ++seq;
+        alignHttpPumpTimer = id;
+        timers.set(id, { at: now + wait, f: () => { alignHttpPumpTimer = null; pumpAlignHttp(); } });
+        return;
+      }
+      alignHttpDemand.shift();
+      lastAlignHttpAt = now;
+      alignHttpStarts.push(now);
+    }
+  };
+  const rateStats = () => ({
+    translateHttpStarts: translateHttpStarts.length,
+    alignHttpStarts: alignHttpStarts.length,
+    translateHttpDemandPending: translateHttpDemand.length,
+    alignHttpDemandPending: alignHttpDemand.length,
+    translateMax60: maxInWindow(translateHttpStarts),
+    alignMax60: maxInWindow(alignHttpStarts),
+    alignInflightMax,
+  });
   const els = Array.from({ length: N }, (_, i) => ({
     id: i,
     isConnected: true,
@@ -72,6 +138,10 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       }
       rec._started = true;
       rec.alignStartedAt = now;
+      alignInflightMax = Math.max(alignInflightMax, activeAlignCount());
+      // Shadow HTTP admit under product gap+window (inflight≤2 already enforced above).
+      alignHttpDemand.push(now);
+      pumpAlignHttp();
       const stalled = isAlignStall(alignMs);
       if (stalled) {
         stallLog.push({ id: el.id, at: now, kind: holdAlign ? 'hold-align-stall' : 'void-align-stall' });
@@ -174,6 +244,9 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       el._status = '翻译中…';
       const tKey = `t-${el.id}-${requested.length}`;
       inflight.set(tKey, { id: el.id, kind: 'translate', priority, startedAt: now, settled: false });
+      // Content slot uses ungated TRANSLATE_MS (void-align thesis). Shadow-admit HTTP under product limits for rate stats.
+      translateHttpDemand.push(now);
+      pumpTranslateHttp();
       await new Promise((resolve) => {
         const id = ++seq;
         timers.set(id, {
@@ -273,7 +346,8 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       unsettledSample: unsettled.slice(0, 8),
       alignInflightActive: activeAlignCount(),
       translateQueueProxy: waiting.length,
-      rateWindowNote: 'content-side; bg translateStarts not modeled here',
+      ...rateStats(),
+      rateWindowNote: 'content slot ungated; HTTP starts shadow-admitted under background.js limits',
     };
     snaps.push(s);
     return s;
@@ -333,7 +407,7 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
   return {
     els, requested, translated, aligned, snaps, stallLog, slotOccupancy,
     get now() { return now; },
-    snap, admit, setScroll, drain, advance, neverTranslatedIds, slotPinProof, slotReport,
+    snap, admit, setScroll, drain, advance, neverTranslatedIds, slotPinProof, slotReport, rateStats,
   };
 }
 
@@ -405,6 +479,14 @@ async function runCold(holdAlign, opts = {}) {
   return { h, endRead, final, pinAtEnd, slotsAtEnd, slotsAtFinal };
 }
 
+
+function assertClientHttpLimits(rate, label) {
+  assert.ok(rate.translateMax60 <= 56, `${label} translate ≤56/60s, got ${rate.translateMax60}`);
+  assert.ok(rate.alignMax60 <= 27, `${label} align ≤27/60s, got ${rate.alignMax60}`);
+  assert.ok(rate.alignInflightMax <= 2, `${label} ALIGN_MAX_INFLIGHT≤2, got ${rate.alignInflightMax}`);
+  console.log('HTTP_RATE_LIMITS', label, JSON.stringify(rate));
+}
+
 let failures = 0;
 async function test(name, fn) {
   try {
@@ -468,6 +550,8 @@ await test('d3c jump~59% then home then paced read: 144/144 translated at end-of
   }, null, 2));
   assert.equal(endRead.translated, N, `d3c end-of-read translated ${endRead.translated}/${N}`);
   assert.ok(final.aligned >= 1, 'align catch-up makes progress after read');
+  const d3cRate = h.rateStats();
+  assertClientHttpLimits(d3cRate, 'd3c-jump-r13');
 });
 
 await test('d3c regression witness: hold-through-align still fails under bench-1028 latency', async () => {
@@ -573,6 +657,10 @@ await test('cold paced read bench-1028: old ~53/144 slot-pin; r13 144/144', asyn
   assert.ok(old.pinAtEnd.neverInWaitingCount >= 26, 'old leaves ≥26 never-translated still waiting (slot-pinned)');
   assert.equal(neu.endRead.translated, N, `r13 cold end-of-read must be ${N}/${N} (got ${neu.endRead.translated})`);
   assert.equal(neu.pinAtEnd.neverCount, 0, 'r13 must have no never-translated at end-of-read');
+  const coldRate = neu.h.rateStats();
+  const coldStallRate = neuStall.h.rateStats();
+  assertClientHttpLimits(coldRate, 'cold-bench1028-r13');
+  assertClientHttpLimits(coldStallRate, 'cold-bench1028-r13-stalls');
 });
 
 await test('d3c after jump-home stop: top-screen visible aligns within 30s (visible-first over mid backlog)', async () => {
