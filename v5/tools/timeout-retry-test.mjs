@@ -44,7 +44,7 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
  const msg={type:'PARAGRAPH_REQUEST',docId:'d',paragraphId:'stable',hash:'hash',paragraph:'中文段落'},sender={tab:{id:1},frameId:0,url:'https://fixture.test/article'};
  const [failed]=await h.drain([h.send(msg,sender)]);assert.equal(failed.data.error.code,'timeout');assert.equal(failed.data.status,'error');
  h.ctx.fetch=async()=>({ok:true,json:async()=>({translation:'Recovered',links:[],groups:[]})});
- const [ok]=await h.drain([h.send(msg,sender)]);assert.equal(ok.data.status,'ok');assert.equal(vm.runInContext("Object.values(docs.get(1).paragraphs).some(p=>['error','offline','waiting'].includes(p.status))",h.ctx),false);assert.equal(vm.runInContext('Object.keys(docs.get(1).paragraphs).length',h.ctx),1);
+ const [ok]=await h.drain([h.send(msg,sender)]);assert.equal(ok.data.status,'translated');await h.advance(50);assert.equal(vm.runInContext("docs.get(1).paragraphs.stable.status",h.ctx),'ok');assert.equal(vm.runInContext("Object.values(docs.get(1).paragraphs).some(p=>['error','offline','waiting'].includes(p.status))",h.ctx),false);assert.equal(vm.runInContext('Object.keys(docs.get(1).paragraphs).length',h.ctx),1);
 }
 // Other visible work continues while one job waits in timeout backoff.
 {
