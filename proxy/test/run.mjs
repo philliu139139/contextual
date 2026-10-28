@@ -408,6 +408,33 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   console.log("ok fault stall gated on LOCAL_DEV=1/true and applies only to initial translate call");
 }
 {
+  for (const flag of [undefined, "1"]) {
+    const seen = [];
+    const para = `茶葉貿易${flag ?? "x"}很重要。`;
+    const env = translateEnv({ LOCAL_DEV: flag, FAULT_STALL_MATCH: "茶葉貿易", FAULT_STALL_MS: "90", AI: { async run() { seen.push(performance.now()); return { response: "Tea trade." }; } } });
+    const t0 = performance.now();
+    await call(env, "/v1/translate", { body: { ...translateInput, paragraph: para } });
+    const ms = seen[0] - t0;
+    assert.ok(flag ? ms >= 75 : ms < 75, `env stall flag=${flag}, ms=${ms}`);
+    if (flag) {
+      env.CACHE = new MemoryKV(); seen.length = 0;
+      const t1 = performance.now();
+      await call(env, "/v1/translate", { body: { ...translateInput, paragraph: para } });
+      assert.ok(seen[0] - t1 < 75, "env stall fires once per distinct paragraph");
+      seen.length = 0;
+      const t2 = performance.now();
+      await call(env, "/v1/translate", { body: { ...translateInput, paragraph: "朋友很友善。" } });
+      assert.ok(seen[0] - t2 < 75, "non-matching paragraph not stalled");
+    }
+  }
+  const env = translateEnv({ LOCAL_DEV: "1", FAULT_STALL_MATCH: "茶葉", FAULT_STALL_MS: "12000" });
+  const t0 = performance.now();
+  const r = await call(env, "/v1/translate", { body: { ...translateInput, paragraph: "茶葉要救。" } });
+  assert.equal(r.body.translation, "Friends are kind.");
+  assert.ok(performance.now() - t0 < 10000, "hedge rescues env-stalled paragraph");
+  console.log("ok env FAULT_STALL_MATCH/MS gated on LOCAL_DEV, once per paragraph, hedge rescues");
+}
+{
   let calls = 0;
   const timers = [];
   const originalTimer = globalThis.setTimeout;

@@ -400,6 +400,7 @@ async function translateWithHedge(env, input, stallMs) {
   }
 }
 
+const envStalled = new Set();
 async function handleTranslate(request, env) {
   const parsed = await readJson(request);
   if (parsed.error) return error(parsed.error, parsed.error === "payload_too_large" ? 413 : 400, "请求格式无效");
@@ -415,7 +416,14 @@ async function handleTranslate(request, env) {
   if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
   const local = env.LOCAL_DEV === "1" || env.LOCAL_DEV === "true";
   const fault = Number(input.faultStallMs);
-  const generated = await translateWithHedge(env, input, local && Number.isFinite(fault) ? Math.min(60000, Math.max(0, fault)) : 0);
+  let stall = local && Number.isFinite(fault) ? Math.min(60000, Math.max(0, fault)) : 0;
+  // LOCAL_DEV-only env stall hook (browser can't send faultStallMs): first call per distinct matching paragraph per process.
+  const match = env.FAULT_STALL_MATCH, envStall = Number(env.FAULT_STALL_MS);
+  if (local && match && Number.isFinite(envStall) && envStall > 0 && input.paragraph.includes(match) && !envStalled.has(input.paragraph)) {
+    envStalled.add(input.paragraph);
+    stall = Math.max(stall, Math.min(60000, envStall));
+  }
+  const generated = await translateWithHedge(env, input, stall);
   const translation = translationText(generated) || "待确认";
   const response = { translation, mode: generated.mode, provider: generated.provider, cached: false };
   // Charge only the adopted result; a late/aborted loser never changes the budget/cache.
