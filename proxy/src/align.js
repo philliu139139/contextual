@@ -108,15 +108,15 @@ export function parseAlignOutput(raw) {
   return { translation, pairs: tuples(section(pi, gi)), groups: tuples(section(gi, -1)), salvaged: true };
 }
 
-export function normalizePairs(raw, chunkText, chunkTokens) {
+export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTranslation) {
   const result = parseAlignOutput(raw);
-  if (!result || typeof result.translation !== "string") return null;
-  const translation = result.translation.trim();
-  if (!translation || translation === "待确认" || translation.length > 6000 || !Array.isArray(result.pairs)) return null;
+  if (!result || (authoritativeTranslation === undefined && typeof result.translation !== "string")) return null;
+  const translation = authoritativeTranslation ?? result.translation.trim();
+  if (!translation || translation === "待确认" || translation.length > (authoritativeTranslation === undefined ? 6000 : 12000) || !Array.isArray(result.pairs)) return null;
   // A full source sentence cannot faithfully end in an unfinished English clause.
   const sentenceEnd = /[。！？.!?][”’」』）)\]"']*$/u;
   const danglingEnd = /[,，:：;；\-–—][”’」』）)\]"']*$/u;
-  if (sentenceEnd.test(chunkText.trim()) && danglingEnd.test(translation)) return null;
+  if (authoritativeTranslation === undefined && sentenceEnd.test(chunkText.trim()) && danglingEnd.test(translation)) return null;
   const ranges = tokenRanges(chunkText, chunkTokens);
   const covered = (span) => ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
   const links = new Map();
