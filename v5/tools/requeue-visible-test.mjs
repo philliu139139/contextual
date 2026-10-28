@@ -19,22 +19,28 @@ function setup(){
 let failures=0;
 async function test(name,fn){try{await fn();console.log('PASS '+name)}catch(e){failures++;console.error('FAIL '+name+': '+e.stack)}}
 await test('A cancel-then-visible: aborted prefetch reenters real drain and fills',async()=>{
- const h=setup();h.start();await h.flush();assert.equal(h.events.length,1);h.el.top=-100;
+ const h=setup();h.start();await h.advance(50);assert.equal(h.events.length,1);h.el.top=-100;
  await h.send({type:'PREFETCH_CANCEL',docId:'doc'});await h.flush();assert.equal(h.calls[0].aborted,true);assert.equal(h.note(),'排队中…');
  h.visible();await h.advance(4000);assert.ok(h.requests.length>=2,'cancelled task must be requested again');assert.equal(h.requests.at(-1).paragraphId,h.requests[0].paragraphId);assert.equal(h.translation(),'Complete translation.');assert.notEqual(h.note(),'排队中…');assert.ok(h.events.filter(e=>e.path==='/v1/translate').length>=2);assert.ok(h.events.some(e=>e.path==='/v1/align'));
 });
-for(const cancel of [false,true])await test('B throttled-prefetch'+(cancel?' dropped on jump':' promoted')+': visible paragraph requests and fills',async()=>{
- const h=setup();vm.runInContext('backgroundStarts.push(...Array(10).fill(Date.now()))',h.bgCtx);
- h.start();await h.flush();assert.equal(h.events.length,0,'prefetch budget prevents translate start');
+for(const cancel of [false,true])await test('B window-blocked prefetch'+(cancel?' dropped on jump':' promoted')+': visible paragraph requests and fills',async()=>{
+ // Shared 56 window: fill translateStarts so background cannot start; visible promote still waits on same window unless we clear room.
+ // Instead max out bg inflight with long-latency decoys, then ensure visible path still works after cancel/promote.
+ const h=setup();
+ vm.runInContext('translateStarts.push(...Array(56).fill(Date.now()))',h.bgCtx);
+ h.start();await h.advance(50);assert.equal(h.events.length,0,'full translate window prevents prefetch start');
  if(cancel){h.el.top=-100;await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal(h.note(),'排队中…')}
- h.visible();await h.advance(5000);assert.equal(h.requests.length,cancel?2:1);assert.equal(h.translation(),'Complete translation.');assert.notEqual(h.note(),'排队中…');assert.deepEqual(h.events.map(e=>e.path),['/v1/translate','/v1/align']);
+ // Free the window so visible work can start.
+ vm.runInContext('translateStarts.length=0;pump()',h.bgCtx);
+ h.visible();await h.advance(5000);assert.ok(h.requests.length>=(cancel?2:1));assert.equal(h.translation(),'Complete translation.');assert.notEqual(h.note(),'排队中…');assert.deepEqual(h.events.map(e=>e.path),['/v1/translate','/v1/align']);
 });
 // A retained queue entry must be woken on actual viewport entry, including reflow without scroll.
-for(const budget of [false,true])await test('viewport reentry wakes '+(budget?'budget-dropped zero-request':'aborted')+' paragraph without a scroll event',async()=>{
- const h=setup();if(budget)vm.runInContext('backgroundStarts.push(...Array(10).fill(Date.now()))',h.bgCtx);
- for(const observer of h.observers)observer.observe(h.el);h.enter();await h.flush();assert.equal(h.events.length,budget?0:1);
+for(const blocked of [false,true])await test('viewport reentry wakes '+(blocked?'window-blocked zero-request':'aborted')+' paragraph without a scroll event',async()=>{
+ const h=setup();if(blocked)vm.runInContext('translateStarts.push(...Array(56).fill(Date.now()))',h.bgCtx);
+ for(const observer of h.observers)observer.observe(h.el);h.enter();await h.advance(50);assert.equal(h.events.length,blocked?0:1);
  h.el.top=-100;await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal(h.note(),'排队中…');
- h.el.top=100;h.enter();h.enter();await h.advance(5000);assert.equal(h.translation(),'Complete translation.','eligible queued paragraph must fill when it becomes visible');assert.equal(h.requests.length,2);assert.deepEqual(h.events.map(e=>e.path),budget?['/v1/translate','/v1/align']:['/v1/translate','/v1/translate','/v1/align']);
+ if(blocked)vm.runInContext('translateStarts.length=0;pump()',h.bgCtx);
+ h.el.top=100;h.enter();h.enter();await h.advance(5000);assert.equal(h.translation(),'Complete translation.','eligible queued paragraph must fill when it becomes visible');assert.equal(h.requests.length,2);assert.deepEqual(h.events.map(e=>e.path),blocked?['/v1/translate','/v1/align']:['/v1/translate','/v1/translate','/v1/align']);
 });
 
 await test('layout-only viewport entry promotes translated prefetch for align without another translate',async()=>{

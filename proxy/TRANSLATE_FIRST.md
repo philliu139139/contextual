@@ -7,10 +7,12 @@
 两个接口均为 POST JSON，沿用现有 CORS 来源限制，以及 UUID 格式的
 `X-Install-Id`、`X-Request-Id` 校验（不是账户认证），共用全局日预算。
 
-- `/v1/translate`：`{lang, target, paragraph, tokens?}`；paragraph 长度 1..1200（JS string length）。
-  tokens 若存在，按 align 的非空词列表规则校验。当前与 align 一样译为英文，lang/target 保留作契约与缓存区分。
-  返回 `{translation, mode, provider, cached}`；translation 为纯文本，无词语对齐。
-  上游失败或输出不可用时返回 `translation:"待确认"`，不缓存。
+- `/v1/translate`：单段 `{lang, target, paragraph, tokens?}`，或预取合批 `{lang, target, paragraphs:[..]}`（1..3 段，每段 1..1200，合计 ≤1200；不可同时带 `paragraph`/`tokens`）。
+  tokens 仅单段可选，按 align 的非空词列表规则校验。当前与 align 一样译为英文，lang/target 保留作契约与缓存区分。
+  单段返回 `{translation, mode, provider, cached}`；合批返回 `{translations:[..], mode, provider, cached, cachedFlags:[..]}`。translation(s) 为纯文本，无词语对齐。
+  合批按段查 KV：命中不进模型，未命中合并一次上游调用；若输出无法拆成对应条数，回退为逐段请求，不丢段。
+  rate:translate 与 chargeBudget 按一次 HTTP 计（回退时 neurons 累加后仍只 charge 一次）。
+  上游失败或输出不可用时返回 `translation:"待确认"`（合批则对应元素为待确认），不缓存该段。
 - `/v1/align`：`{lang, target, paragraph, tokens, translation?}`；沿用 tokens 校验。
   translation 可选，须为 string，最长 12000；空白字符串沿用旧的生成译文行为。
   返回 `{translation, links, groups, chunks, missing, partial, provider, mode, cached, usage?}`。
@@ -27,9 +29,9 @@
 | 项目 | Translate | Align |
 |---|---|---|
 | 超时默认值 | 每次调用 20000ms | 首次 12000ms，失败重试 25000ms |
-| max_tokens | 512 | 1024 |
+| max_tokens | 512（合批按段数放大，上限 2048） | 1024 |
 | hedge | 首次调用 4000ms 仍未返回时，恰好再发一份 | 无；仅原有失败重试 |
-| 每安装每分钟桶 | translate: 30 | align: 30 |
+| 每安装每分钟桶 | translate: 60 | align: 30 |
 | KV 限流 key | rate:translate:installId:minute | rate:align:installId:minute |
 
 Align 超时可由 `ALIGN_FIRST_TIMEOUT_MS` / `ALIGN_RETRY_TIMEOUT_MS` 覆盖。
@@ -63,4 +65,4 @@ PROXY_SRC=/workspace/zh-ext-wt/p0-tfirst/proxy/src LOCAL_DEV=1 \
 
 `bench-translate.mjs` 自起 18788、跑 serial/c6/stalled，写 `/workspace/p0-dev/logs/bench-1028/tfirst-proxy-latency.{json,md}`，然后关掉自己的 18788；不碰 8787。
 
-LOCAL_DEV 为 `"1"`／`"true"` 时，每个实际上游调用（含 hedge 副本、失败／被取消调用）在结束时写 `/workspace/p0-dev/logs/tfirst-usage.jsonl`（`USAGE_LOG` 可覆盖）；缓存不记，缺失 tokens 记 null；用 `node test/summarize-usage.mjs [路径] [--since ISO]` 汇总请求数、hedge 数及 prompt/completion tokens，生产不导入文件系统、不写日志。
+LOCAL_DEV 为 `"1"`／`"true"` 时，每个实际上游调用（含 hedge 副本、失败／被取消调用）在结束时写 `/workspace/p0-dev/logs/tfirst-usage.jsonl`（`USAGE_LOG` 可覆盖）；一行一次上游调用，含 `paragraphs` 字段（单段 1，合批为未命中段数）；缓存不记，缺失 tokens 记 null；用 `node test/summarize-usage.mjs [路径] [--since ISO]` 汇总请求数、hedge 数及 prompt/completion tokens，生产不导入文件系统、不写日志。

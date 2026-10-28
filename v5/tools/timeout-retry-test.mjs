@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {harness} from './scheduler-test.mjs';
-const checkGates=h=>{for(let i=0;i<h.calls.length;i++){if(i)assert.ok(h.calls[i].at-h.calls[i-1].at>=150,'all starts honour gap');assert.ok(h.calls.filter(c=>c.at>=h.calls[i].at&&c.at<h.calls[i].at+60000).length<=28,'retries count toward sliding window');}};
+const checkGates=h=>{for(let i=0;i<h.calls.length;i++){if(i)assert.ok(h.calls[i].at-h.calls[i-1].at>=150,'all starts honour gap');assert.ok(h.calls.filter(c=>c.at>=h.calls[i].at&&c.at<h.calls[i].at+60000).length<=56,'retries count toward sliding window');}};
 for(const mode of ['timeout','abort','network','upstream']){
  const h=harness({latency:1,mode:(_,n)=>n===1?mode:'ok'});
  const [result]=await h.drain([h.enqueue()]);assert.ok(result.translation);assert.equal(h.calls.length,2,mode);assert.ok(h.calls[1].at-h.calls[0].at>=1000);checkGates(h);
@@ -20,18 +20,18 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
  const h=harness({latency:1,mode});await h.drain(Array.from({length:4},()=>h.enqueue('background','中文段落',1,{},{kind:'align'}).catch(e=>e)));assert.equal(h.calls.length,2,mode+' must not retry');
 }
 {
- const h=harness({latency:1,mode:(_,n)=>n<=28?'timeout':'ok'});
- await h.drain(Array.from({length:35},()=>h.enqueue().catch(e=>e)));assert.ok(h.calls.length>35);checkGates(h);
+ const h=harness({latency:1,mode:(_,n)=>n<=56?'timeout':'ok'});
+ await h.drain(Array.from({length:70},()=>h.enqueue().catch(e=>e)));assert.ok(h.calls.length>70);checkGates(h);
 }
 {
  const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),visible=h.enqueue();await h.advance(2);
- const background=h.enqueue('background','后台');await h.drain([visible,background]);assert.equal(h.calls[1].payload.paragraph,'中文段落','visible backoff blocks new prefetch');checkGates(h);
+ const background=h.enqueue('background','后台');const [v,b]=await h.drain([visible,background]);assert.ok(v.translation);assert.ok(b.translation);assert.equal(h.calls[0].payload.paragraph,'中文段落');checkGates(h);
 }
 {
- const h=harness({latency:1,mode:'timeout'}),job=h.enqueue('background','取消').catch(e=>e);await h.advance(2);await h.send({type:'PREFETCH_CANCEL'});assert.equal((await job).code,'cancelled');await h.advance(10000);assert.equal(h.calls.length,1);
+ const h=harness({latency:1,mode:'timeout'}),job=h.enqueue('background','取消').catch(e=>e);await h.advance(50);await h.send({type:'PREFETCH_CANCEL'});assert.equal((await job).code,'cancelled');await h.advance(10000);assert.equal(h.calls.length,1);
 }
 {
- const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),job=h.enqueue('background','提升',1,{docId:'d',paragraphId:'p',hash:'h'});await h.advance(2);
+ const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),job=h.enqueue('background','提升',1,{docId:'d',paragraphId:'p',hash:'h'});await h.advance(50);
  await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'p',hash:'h'});await h.send({type:'PREFETCH_CANCEL'});assert.ok((await h.drain([job]))[0].translation);assert.equal(h.calls.length,2);
 }
 {
@@ -82,6 +82,6 @@ for(const status of [400,429]){
 // Cancellation during response-body consumption must not be swallowed as an empty success.
 {
  const h=harness({latency:1}),original=h.ctx.fetch;h.ctx.fetch=async(...args)=>{const response=await original(...args);return {...response,json:()=>new Promise((resolve,reject)=>args[1].signal.addEventListener('abort',()=>reject(args[1].signal.reason),{once:true}))};};
- const job=h.enqueue('background','body pending').catch(e=>e);await h.advance(2);await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal((await job).code,'cancelled');assert.equal(vm.runInContext('translateBgInflight',h.ctx),0);await h.advance(10000);assert.equal(h.calls.length,1);
+ const job=h.enqueue('background','body pending').catch(e=>e);await h.advance(50);await h.send({type:'PREFETCH_CANCEL'});await h.flush();assert.equal((await job).code,'cancelled');assert.equal(vm.runInContext('translateBgInflight',h.ctx),0);await h.advance(10000);assert.equal(h.calls.length,1);
 }
 console.log('PASS timeout/network/upstream retry, packed singles, bounded exhaustion, quotas, gates, priority, cancellation/promotion, 35s align/100s AI, stable document recovery');

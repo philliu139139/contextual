@@ -3,18 +3,19 @@ const DEFAULT_PROXY = 'https://contextual-proxy.adark7.workers.dev';
 const SENSITIVE = ['icbc.com.cn','ccb.com','boc.cn','abchina.com','cmbchina.com','alipay.com','paypal.com','mail.google.com','outlook.live.com','mail.qq.com','mail.163.com','nhs.uk','mayoclinic.org','12306.cn'];
 const safeHosts = ['127.0.0.1:8787','localhost:8787'];const LIVE_HOST = new URL(DEFAULT_PROXY).host;const proxyAllowed=u=>!u.username&&!u.password&&((u.protocol==='https:'&&u.host===LIVE_HOST)||(u.protocol==='http:'&&safeHosts.includes(u.host)));
 // Separate translate/align queues: align never starts while any admitted translate is pending, and never shares translate slots/quota.
-const docs = new Map();let activeRequests=0;const activePerTab=new Map();const alignStarts=[],translateStarts=[],backgroundStarts=[];const MAX_TRANSLATE_INFLIGHT=8,BACKGROUND_INFLIGHT=6,ALIGN_MAX_INFLIGHT=2,TRANSLATE_GAP=150,ALIGN_GAP=150,PREFETCH_LIMIT=10,ALIGN_TIMEOUT_MS=35000;let translateVisibleInflight=0,translateBgInflight=0,alignInflight=0,lastTranslateAt=-Infinity,lastAlignAt=-Infinity,pumpTimer=null;const translateQueue=[],alignQueue=[],inflightBatches=new Set(),alignBackoffs=new Set();
+const docs = new Map();let activeRequests=0;const activePerTab=new Map();const alignStarts=[],translateStarts=[],backgroundStarts=[];const MAX_TRANSLATE_INFLIGHT=8,BACKGROUND_INFLIGHT=6,ALIGN_MAX_INFLIGHT=2,TRANSLATE_GAP=150,ALIGN_GAP=150,ALIGN_TIMEOUT_MS=35000,TRANSLATE_WINDOW=56,ALIGN_WINDOW=28,TRANSLATE_BATCH_MAX=3,TRANSLATE_BATCH_CHARS=1200;let translateVisibleInflight=0,translateBgInflight=0,alignInflight=0,lastTranslateAt=-Infinity,lastAlignAt=-Infinity,pumpTimer=null;const translateQueue=[],alignQueue=[],inflightBatches=new Set(),alignBackoffs=new Set();
 const queueFor=job=>job.kind==='translate'?translateQueue:alignQueue;
 const translatePending=()=>translateQueue.length>0||translateVisibleInflight+translateBgInflight>0||[...alignBackoffs].some(e=>e.job.kind==='translate');
 // Retain only active requests, including admission/settings/dictionary waits. No stale promotion IDs.
 const pendingParagraphs=new Map(),deferredParagraphs=new Map();let alignPausedUntil=0;
 const sameParagraph=(a,b)=>a.docId===b.docId&&a.paragraphId===b.paragraphId&&a.hash===b.hash;
 function promoteParagraph(msg,sender){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0||typeof msg.docId!=='string'||typeof msg.paragraphId!=='string')return;
- for(const pending of pendingParagraphs.get(tabId)||[])if(sameParagraph(pending,msg)){pending.priority='visible';pending.promoted=true;}
- for(const job of [...translateQueue,...alignQueue,...[...alignBackoffs].map(entry=>entry.job)])if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)&&job.priority==='background'){job.priority='visible';job.single=true;}
- for(const batch of inflightBatches)for(const job of batch.jobs)if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)){job.priority='visible';if(batch.jobs.length>1&&!job.promotedCopy){job.promotedCopy=true;queueFor(job).push({...job,promotedCopy:false,priority:'visible',single:true,enqueuedAt:Date.now()});}}
- for(const pending of deferredParagraphs.values())if(pending.sender.tab?.id===tabId&&sameParagraph(pending.msg,msg)){pending.msg.promoted=true;pending.msg.priority='visible';void completeAlignment(pending);}
- pump();}
+ let changed=false;
+ for(const pending of pendingParagraphs.get(tabId)||[])if(sameParagraph(pending,msg)){pending.priority='visible';pending.promoted=true;changed=true;}
+ for(const job of [...translateQueue,...alignQueue,...[...alignBackoffs].map(entry=>entry.job)])if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)&&job.priority==='background'){job.priority='visible';job.single=true;changed=true;}
+ for(const batch of inflightBatches)for(const job of batch.jobs)if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)){job.priority='visible';changed=true;if(batch.kind==='align'&&batch.jobs.length>1&&!job.promotedCopy){job.promotedCopy=true;queueFor(job).push({...job,promotedCopy:false,priority:'visible',single:true,enqueuedAt:Date.now()});}}
+ for(const pending of deferredParagraphs.values())if(pending.sender.tab?.id===tabId&&sameParagraph(pending.msg,msg)){pending.msg.promoted=true;pending.msg.priority='visible';changed=true;void completeAlignment(pending);}
+ if(changed)pump();}
 function cancelPrefetch(sender,msg={}){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0)return;
  const cancelled=()=>Object.assign(new Error('cancelled'),{code:'cancelled'}),keep=Array.isArray(msg.keepParagraphs)?msg.keepParagraphs:[];
  for(const pending of pendingParagraphs.get(tabId)||[])if(pending.priority==='background'&&!pending.promoted)pending.cancelled=true;
@@ -51,8 +52,10 @@ async function proxy(path,payload,settingsValue,timing=null,installValue=null,ba
 function alignError(err){if(err.code==='cancelled')return err;if(['TimeoutError','AbortError'].includes(err.name))return Object.assign(new Error('翻译请求超时，正在自动重试'),{code:'timeout'});if(err.name==='TypeError')return Object.assign(new Error('网络连接失败，请稍后重试'),{code:'network'});return err;}
 function transientAlign(err){const code=String(err?.code||'');if(['rate_limit','daily_cap','quota_exhausted','cancelled','sensitive','excluded'].includes(code)||err?.status>=400&&err.status<500)return false;return ['timeout','network','proxy_error','proxy_unreachable'].includes(code)||err?.status>=500||/^5\d\d$/.test(code)||/^upstream(?:_|$)/.test(code);}
 function retryAlign(job,err){if(job.promotedCopy)return;if(!transientAlign(err)||(job.attempts||0)>=2){job.reject(err);return;}job.attempts=(job.attempts||0)+1;job.single=true;const entry={job,timer:null};entry.timer=setTimeout(()=>{alignBackoffs.delete(entry);job.enqueuedAt=Date.now();queueFor(job).push(job);pump();},job.attempts===1?1000:4000);alignBackoffs.add(entry);}
-async function alignViaScheduler({msg,tokens,settings,timing,priority='visible',sender,kind='align',translation}){const installValue=await installId();if(msg.cancelled&&!msg.promoted)throw Object.assign(new Error('cancelled'),{code:'cancelled'});return new Promise((resolve,reject)=>{const job={msg,tokens,settings,timing,installValue,kind,translation,priority:msg.promoted?'visible':priority==='background'?'background':'visible',sender,resolve,reject,enqueuedAt:Date.now(),attempts:0,single:Boolean(msg.promoted)||kind==='translate'||translation!==undefined};queueFor(job).push(job);pump();});}
-// Translate and align each allow 28/60s; background translate keeps a ten-start share. Align never borrows translate slots.
+async function alignViaScheduler({msg,tokens,settings,timing,priority='visible',sender,kind='align',translation}){const installValue=await installId();if(msg.cancelled&&!msg.promoted)throw Object.assign(new Error('cancelled'),{code:'cancelled'});return new Promise((resolve,reject)=>{const prio=msg.promoted?'visible':priority==='background'?'background':'visible';const job={msg,tokens,settings,timing,installValue,kind,translation,priority:prio,sender,resolve,reject,enqueuedAt:Date.now(),attempts:0,single:Boolean(msg.promoted)||(kind==='translate'?prio==='visible':translation!==undefined)};queueFor(job).push(job);
+ // Coalesce background translates briefly so siblings can pack into one request (visible starts immediately).
+ if(kind==='translate'&&prio==='background'){if(pumpTimer===null)pumpTimer=setTimeout(()=>{pumpTimer=null;pump();},40);}else pump();});}
+// Translate 56/60s, align 28/60s; background translate may batch up to 3/1200chars and shares the translate window. Align never borrows translate slots.
 // Resolve storage before enqueue so the gap/window gate sits directly before fetch.
 function pump(){
  if(pumpTimer!==null){clearTimeout(pumpTimer);pumpTimer=null;}
@@ -65,17 +68,28 @@ function pump(){
   let at=-1;
   for(const {job,index}of candidates){
    const background=job.priority==='background';
-   if(background?(translateVisibleInflight>0||[...alignBackoffs].some(e=>e.job.kind==='translate'&&e.job.priority==='visible')||translateBgInflight>=BACKGROUND_INFLIGHT):translateVisibleInflight>=MAX_TRANSLATE_INFLIGHT)continue;
-   const windowAt=Math.max(translateStarts.length>=28?translateStarts[0]+60000:0,background&&backgroundStarts.length>=PREFETCH_LIMIT?backgroundStarts[0]+60000:0);
+   if(background?(translateBgInflight>=BACKGROUND_INFLIGHT||translateVisibleInflight+translateBgInflight>=MAX_TRANSLATE_INFLIGHT+BACKGROUND_INFLIGHT):translateVisibleInflight>=MAX_TRANSLATE_INFLIGHT)continue;
+   const windowAt=translateStarts.length>=TRANSLATE_WINDOW?translateStarts[0]+60000:0;
    const wait=Math.max(lastTranslateAt+TRANSLATE_GAP-now,windowAt-now);
    if(wait>0){nextWait=Math.min(nextWait,wait);continue;}at=index;break;
   }
   if(at<0)return false;
-  const head=translateQueue.splice(at,1)[0],isBackground=head.priority==='background';
+  const head=translateQueue.splice(at,1)[0],isBackground=head.priority==='background',jobs=[head];
+  let packedChars=head.msg.paragraph.length;
+  // Prefetch only: pack up to 3 background paragraphs / 1200 chars. Visible stays one-per-request.
+  if(isBackground&&!head.single){for(let i=0;i<translateQueue.length&&jobs.length<TRANSLATE_BATCH_MAX;){const j=translateQueue[i];if(j.priority!=='background'||j.single||j.sender.tab?.id!==head.sender.tab?.id||JSON.stringify(j.settings)!==JSON.stringify(head.settings)){i++;continue;}const next=packedChars+j.msg.paragraph.length;if(next>TRANSLATE_BATCH_CHARS)break;jobs.push(translateQueue.splice(i,1)[0]);packedChars=next;}}
   lastTranslateAt=now;translateStarts.push(now);if(isBackground){backgroundStarts.push(now);translateBgInflight++;}else translateVisibleInflight++;
-  const batch={jobs:[head],isBackground,kind:'translate',controller:new AbortController()};inflightBatches.add(batch);
-  const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:1}:null;
-  void (async()=>{try{head.resolve(await proxy('/v1/translate',{lang:'zh',target:'en',paragraph:head.msg.paragraph,tokens:head.tokens},head.settings,timing,head.installValue,batch.controller.signal));}catch(err){retryAlign(head,alignError(err));}finally{inflightBatches.delete(batch);if(isBackground)translateBgInflight--;else translateVisibleInflight--;pump();}})();
+  const batch={jobs,isBackground,kind:'translate',controller:new AbortController()};inflightBatches.add(batch);
+  const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:jobs.length}:null;
+  void (async()=>{try{
+   if(jobs.length===1){head.resolve(await proxy('/v1/translate',{lang:'zh',target:'en',paragraph:head.msg.paragraph,tokens:head.tokens},head.settings,timing,head.installValue,batch.controller.signal));}
+   else{
+    const data=await proxy('/v1/translate',{lang:'zh',target:'en',paragraphs:jobs.map(j=>j.msg.paragraph)},head.settings,timing,head.installValue,batch.controller.signal);
+    const list=Array.isArray(data?.translations)?data.translations:null;
+    if(!list||list.length!==jobs.length){for(const j of jobs){j.single=true;j.enqueuedAt=Date.now();translateQueue.push(j);}}
+    else jobs.forEach((j,k)=>j.resolve({translation:list[k],mode:data.mode,provider:data.provider,cached:Boolean(data.cachedFlags?.[k])}));
+   }
+  }catch(err){err=alignError(err);jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);if(isBackground)translateBgInflight--;else translateVisibleInflight--;pump();}})();
   return true;
  };
  const startAlign=()=>{
@@ -88,7 +102,7 @@ function pump(){
    const background=job.priority==='background';
    // Align is visible-first; background align (rare pack leftovers) must not run while any translate is visible-inflight elsewhere — already gated by translatePending.
    if(background&&alignInflight>=ALIGN_MAX_INFLIGHT)continue;
-   const windowAt=alignStarts.length>=28?alignStarts[0]+60000:0;
+   const windowAt=alignStarts.length>=ALIGN_WINDOW?alignStarts[0]+60000:0;
    const wait=Math.max(lastAlignAt+ALIGN_GAP-now,windowAt-now);
    if(wait>0){nextWait=Math.min(nextWait,wait);continue;}at=index;break;
   }

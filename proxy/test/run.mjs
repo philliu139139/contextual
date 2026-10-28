@@ -359,13 +359,13 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
 }
 {
   const env = translateEnv();
-  for (let i = 0; i < 30; i++) assert.equal((await call(env, "/v1/translate", { body: translateInput })).response.status, 200);
+  for (let i = 0; i < 60; i++) assert.equal((await call(env, "/v1/translate", { body: translateInput })).response.status, 200);
   assert.equal((await call(env, "/v1/translate", { body: translateInput })).response.status, 429);
   env.AI = baseEnv.AI;
   assert.equal((await call(env, "/v1/align", { body: alignInput })).response.status, 200);
   assert.ok([...env.CACHE.values.keys()].some((k) => k.startsWith("rate:translate:")));
   assert.ok([...env.CACHE.values.keys()].some((k) => k.startsWith("rate:align:")));
-  console.log("ok translate 30/min bucket does not consume align bucket");
+  console.log("ok translate 60/min bucket does not consume align bucket");
 }
 {
   const { DEFAULTS } = await import("../src/index.js");
@@ -547,6 +547,68 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   console.log("ok HTTP translate sends plain-text/512/no-thinking and aborts losing fetch");
 }
 
+
+{
+  // Batch translate: up to 3 paragraphs / 1200 chars; per-paragraph cache; one chargeBudget; parse fallback.
+  let calls = 0, seenMax = [];
+  const env = translateEnv({ AI: { async run(_m, args) {
+    calls++;
+    seenMax.push(args.max_tokens);
+    const texts = JSON.parse(args.messages[1].content).texts;
+    assert.ok(Array.isArray(texts) && texts.length >= 2);
+    return { response: JSON.stringify(texts.map((t, i) => `T${i}:${t.slice(0, 8)}`)), usage: { neurons: 9 } };
+  } } });
+  const paragraphs = ["第一段内容。", "第二段内容。", "第三段内容。"];
+  const r = await call(env, "/v1/translate", { body: { lang: "zh", target: "en", paragraphs } });
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.translations.length, 3);
+  assert.equal(r.body.cached, false);
+  assert.deepEqual(r.body.cachedFlags, [false, false, false]);
+  assert.equal(calls, 1);
+  assert.ok(seenMax[0] >= 1024 && seenMax[0] <= 2048, `scaled max_tokens ${seenMax[0]}`);
+  const day = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 9, requests: 1 }, "one charge per HTTP");
+  // Per-paragraph cache hits skip the model.
+  calls = 0;
+  const again = await call(env, "/v1/translate", { body: { lang: "zh", target: "en", paragraphs } });
+  assert.equal(again.body.cached, true);
+  assert.deepEqual(again.body.cachedFlags, [true, true, true]);
+  assert.equal(calls, 0);
+  // Mixed: one new paragraph forces one model call only for the miss.
+  calls = 0;
+  env.AI = { async run(_m, args) {
+    calls++;
+    const texts = JSON.parse(args.messages[1].content).texts;
+    assert.equal(texts.length, 1);
+    return { response: JSON.stringify(["Only new."]), usage: { neurons: 2 } };
+  } };
+  const mixed = await call(env, "/v1/translate", { body: { lang: "zh", target: "en", paragraphs: ["第一段内容。", "全新段落。"] } });
+  assert.equal(mixed.body.translations[0], r.body.translations[0]);
+  assert.equal(mixed.body.translations[1], "Only new.");
+  assert.deepEqual(mixed.body.cachedFlags, [true, false]);
+  assert.equal(calls, 1);
+  // Validation
+  for (const bad of [
+    { lang: "zh", target: "en", paragraphs: [] },
+    { lang: "zh", target: "en", paragraphs: ["a", "b", "c", "d"] },
+    { lang: "zh", target: "en", paragraphs: ["字".repeat(500), "字".repeat(500), "字".repeat(201)] },
+    { lang: "zh", target: "en", paragraph: "x", paragraphs: ["a", "b"] },
+  ]) assert.equal((await call(translateEnv(), "/v1/translate", { body: bad })).response.status, 400);
+  // Unparseable batch output falls back to per-paragraph requests (no lost paragraphs).
+  let fallbackCalls = 0;
+  const env2 = translateEnv({ AI: { async run(_m, args) {
+    fallbackCalls++;
+    const content = args.messages[1].content;
+    if (content.includes('"texts"')) return { response: "not-json-array", usage: { neurons: 1 } };
+    return { response: "Solo ok.", usage: { neurons: 1 } };
+  } } });
+  const fb = await call(env2, "/v1/translate", { body: { lang: "zh", target: "en", paragraphs: ["甲。", "乙。"] } });
+  assert.equal(fb.response.status, 200);
+  assert.deepEqual(fb.body.translations, ["Solo ok.", "Solo ok."]);
+  assert.ok(fallbackCalls >= 3, `batch attempt + 2 singles, got ${fallbackCalls}`);
+  console.log("ok translate batch 3/1200, per-paragraph cache, one budget charge, parse fallback");
+}
+
 // LOCAL_DEV logs actual model usage without network or repository artifacts.
 {
  const {mkdtemp,readFile,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {summarizeUsage}=await import('./summarize-usage.mjs');
@@ -555,7 +617,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   globalThis.fetch=async()=>({ok:true,json:async()=>({choices:[{message:{content:'Friends are kind.'}}],usage:{prompt_tokens:13,completion_tokens:7}})});
   const env=translateEnv({PROVIDER:'openai',OPENAI_BASE_URL:'https://mock.invalid',OPENAI_MODEL:'mock',LOCAL_DEV:'true',USAGE_LOG:path});
   await fetchHandler(request('/v1/translate',{body:translateInput}),env);
-  const rows=(await readFile(path,'utf8')).trim().split('\n').map(JSON.parse);assert.equal(rows.length,1);assert.equal(rows[0].endpoint,'translate');assert.equal(rows[0].hedge,false);assert.equal(rows[0].prompt_tokens,13);assert.equal(rows[0].completion_tokens,7);
+  const rows=(await readFile(path,'utf8')).trim().split('\n').map(JSON.parse);assert.equal(rows.length,1);assert.equal(rows[0].endpoint,'translate');assert.equal(rows[0].hedge,false);assert.equal(rows[0].paragraphs,1);assert.equal(rows[0].prompt_tokens,13);assert.equal(rows[0].completion_tokens,7);
   const jsonl=await readFile(path,'utf8');assert.equal(summarizeUsage(jsonl).translate.requests,1);assert.equal(summarizeUsage(jsonl).translate.prompt_tokens,13);assert.equal(summarizeUsage(jsonl,{since:'2999-01-01T00:00:00Z'}).translate.requests,0);
   await fetchHandler(request('/v1/translate',{body:translateInput}),translateEnv({...env,CACHE:new MemoryKV(),LOCAL_DEV:'false'}));assert.equal(await readFile(path,'utf8'),jsonl,'production must never write local usage');
   // Record align calls, including Workers AI responses without token usage.
