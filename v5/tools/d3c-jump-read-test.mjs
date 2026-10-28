@@ -292,4 +292,73 @@ await test('d3c regression witness: hold-through-align still fails (documents ol
   }));
 });
 
+
+await test('d3c after jump-home stop: top-screen visible aligns within 30s (visible-first over mid backlog)', async () => {
+  // Real background.js: mid-screen visible translates enqueue sticky-visible deferred aligns;
+  // PREFETCH_CANCEL with keep=top demotes mid; top visibles then align ahead.
+  // On 7432b30 (no demote) mid FIFO backlog makes top wait >>30s at ALIGN latency 3s.
+  const ALIGN_LAT = 3000;
+  const MID = 40;
+  const TOP = 3;
+  const h = harness({ latency: (payload) => (payload.translation !== undefined ? ALIGN_LAT : 200) });
+  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};`, h.ctx);
+  const sender = { tab: { id: 1 }, frameId: 0, url: 'https://fixture.test/article' };
+  const req = (paragraphId, priority = 'visible') => h.send({
+    type: 'PARAGRAPH_REQUEST', docId: 'd3c', paragraphId, hash: 'h' + paragraphId,
+    paragraph: '中文测试段落内容足够长用于对齐。' + paragraphId, priority,
+  }, sender);
+
+  // Jump mid: translate many visibles; each void-completeAlignment enqueues align.
+  const midJobs = Array.from({ length: MID }, (_, i) => req('mid' + i, 'visible'));
+  await h.advance(MID * 250 + 500);
+  // Let a handful of mid aligns start so queue has real backlog (not only deferred timers).
+  await h.advance(ALIGN_LAT + 500);
+  const midAlignStarts = h.calls.filter((c) => c.payload.translation !== undefined).length;
+  assert.ok(midAlignStarts >= 1, 'mid backlog started aligning');
+
+  // Home: keep only top-screen pending aligns (none yet — demote all mid deferred/queue).
+  await h.send({ type: 'PREFETCH_CANCEL', docId: 'd3c', keepParagraphs: [] }, sender);
+  await h.flush();
+
+  const stopAt = h.now;
+  const topJobs = Array.from({ length: TOP }, (_, i) => req('top' + i, 'visible'));
+  // Wait until top paragraphs are aligned (status ok / deferred cleared for top*).
+  let alignedTop = 0;
+  for (let i = 0; i < 800; i++) {
+    await h.advance(50);
+    const topOk = vm.runInContext(
+      `(()=>{const doc=docs.get(1);if(!doc)return 0;return ['top0','top1','top2'].filter(id=>doc.paragraphs[id]?.status==='ok').length;})()`,
+      h.ctx,
+    );
+    if (topOk >= TOP) { alignedTop = TOP; break; }
+    alignedTop = topOk;
+  }
+  const visibleAlignMs = h.now - stopAt;
+  console.log('D3C_VISIBLE_ALIGN_MS', JSON.stringify({
+    visibleAlignMs, alignedTop, midAlignStarts,
+    demoteSupported: /alignRequested/.test(bgSource),
+    alignCalls: h.calls.filter((c) => c.payload.translation !== undefined).length,
+  }));
+  assert.equal(alignedTop, TOP, `top screen must fully align (got ${alignedTop}/${TOP})`);
+  assert.ok(visibleAlignMs <= 30000, `top-screen visible aligns within 30s after stop (got ${visibleAlignMs}ms)`);
+
+  // Ordering: first align HTTP after stopAt for a top* must precede any new mid* align start after stopAt
+  // (mid may finish in-flight started before cancel; only new starts count).
+  const post = h.calls.filter((c) => c.at >= stopAt && c.payload.translation !== undefined);
+  const firstTop = post.findIndex((c) => String(c.payload.paragraph || '').includes('中文测试段落内容足够长用于对齐。top')
+    || (Array.isArray(c.payload.tokens) && false));
+  // Align payload uses tokens + translation; paragraph text is in translation request only.
+  // Identify via deferred/msg: inspect call body — align has translation string matching Early mock from translate.
+  // Safer: after cancel, next ALIGN_MAX_INFLIGHT=2 starts should be for remaining visible priority.
+  // Check queue ranks: any alignQueue background jobs, visible jobs for top are ahead.
+  const queueSnap = vm.runInContext(`({
+    align: alignQueue.map(j=>({id:j.msg.paragraphId,p:j.priority})),
+    deferred: [...deferredParagraphs.values()].map(p=>({id:p.msg.paragraphId,p:p.msg.priority,promoted:!!p.msg.promoted}))
+  })`, h.ctx);
+  const midStillVisible = queueSnap.deferred.filter((d) => String(d.id).startsWith('mid') && d.p === 'visible');
+  assert.equal(midStillVisible.length, 0, 'mid deferred must be demoted off keep set, not sticky-visible');
+  await h.drain([...midJobs, ...topJobs].map((j) => j.catch(() => null)));
+});
+
+
 if (failures) process.exitCode = 1;

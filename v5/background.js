@@ -12,7 +12,8 @@ const sameParagraph=(a,b)=>a.docId===b.docId&&a.paragraphId===b.paragraphId&&a.h
 function promoteParagraph(msg,sender){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0||typeof msg.docId!=='string'||typeof msg.paragraphId!=='string')return;
  let changed=false;
  for(const pending of pendingParagraphs.get(tabId)||[])if(sameParagraph(pending,msg)){pending.priority='visible';pending.promoted=true;changed=true;}
- for(const job of [...translateQueue,...alignQueue,...[...alignBackoffs].map(entry=>entry.job)])if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)&&job.priority==='background'){job.priority='visible';job.single=true;changed=true;}
+ for(const job of [...translateQueue,...[...alignBackoffs].map(entry=>entry.job)])if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)&&job.priority==='background'){job.priority='visible';job.single=true;changed=true;}
+ for(let i=0;i<alignQueue.length;i++){const job=alignQueue[i];if(job.sender.tab?.id!==tabId||!sameParagraph(job.msg,msg))continue;if(job.priority!=='visible'){job.priority='visible';job.single=true;changed=true;}if(i>0){alignQueue.splice(i,1);alignQueue.unshift(job);changed=true;}break;}
  for(const batch of inflightBatches)for(const job of batch.jobs)if(job.sender.tab?.id===tabId&&sameParagraph(job.msg,msg)){job.priority='visible';changed=true;if(batch.kind==='align'&&batch.jobs.length>1&&!job.promotedCopy){job.promotedCopy=true;queueFor(job).push({...job,promotedCopy:false,priority:'visible',single:true,enqueuedAt:Date.now()});}}
  for(const pending of deferredParagraphs.values())if(pending.sender.tab?.id===tabId&&sameParagraph(pending.msg,msg)){pending.msg.promoted=true;pending.msg.priority='visible';changed=true;void completeAlignment(pending);}
  if(changed)pump();}
@@ -20,9 +21,10 @@ function cancelPrefetch(sender,msg={}){const tabId=sender.tab?.id;if(!Number.isI
  const cancelled=()=>Object.assign(new Error('cancelled'),{code:'cancelled'}),keep=Array.isArray(msg.keepParagraphs)?msg.keepParagraphs:[];
  for(const pending of pendingParagraphs.get(tabId)||[])if(pending.priority==='background'&&!pending.promoted)pending.cancelled=true;
  for(const entry of alignBackoffs)if(entry.job.sender.tab?.id===tabId&&entry.job.priority==='background'){clearTimeout(entry.timer);alignBackoffs.delete(entry);entry.job.reject(cancelled());}
- for(const q of [translateQueue,alignQueue])for(let i=q.length-1;i>=0;i--)if(q[i].sender.tab?.id===tabId&&q[i].priority==='background'){const [job]=q.splice(i,1);job.reject(cancelled());}
+ for(let i=translateQueue.length-1;i>=0;i--)if(translateQueue[i].sender.tab?.id===tabId&&translateQueue[i].priority==='background'){const [job]=translateQueue.splice(i,1);job.reject(cancelled());}
+ for(let i=alignQueue.length-1;i>=0;i--){const job=alignQueue[i];if(job.sender.tab?.id!==tabId)continue;if(job.priority==='background'){alignQueue.splice(i,1);job.reject(cancelled());continue;}if(job.priority==='visible'&&!keep.some(p=>sameParagraph(job.msg,p))){job.priority='background';job.msg.priority='background';job.msg.promoted=false;}}
  for(const batch of inflightBatches)if(batch.isBackground&&batch.jobs[0].sender.tab?.id===tabId&&!batch.jobs.some(j=>j.priority==='visible'||j.msg.promoted||keep.some(p=>sameParagraph(j.msg,p))))batch.controller.abort(cancelled());
- for(const [key,pending] of [...deferredParagraphs])if(pending.sender.tab?.id===tabId&&pending.msg.priority==='background'&&!pending.msg.promoted&&!keep.some(p=>sameParagraph(pending.msg,p))){clearTimeout(pending.timer);deferredParagraphs.delete(key);}
+ for(const [key,pending] of [...deferredParagraphs]){if(pending.sender.tab?.id!==tabId||keep.some(p=>sameParagraph(pending.msg,p)))continue;if(pending.msg.priority==='background'&&!pending.msg.promoted&&!pending.alignRequested){clearTimeout(pending.timer);deferredParagraphs.delete(key);continue;}if(pending.msg.priority==='visible'||pending.msg.promoted){pending.msg.priority='background';pending.msg.promoted=false;clearTimeout(pending.timer);pending.timer=null;}}
  pump();}
 // Diagnostics use one cached switch: no per-request clock reads or log payloads while disabled.
 let debugTiming=false;void chrome.storage.local.get({debugTiming:false}).then(s=>{debugTiming=s.debugTiming===true;}).catch(()=>{});
@@ -138,12 +140,13 @@ async function notifyParagraph(msg,sender,data,type='PARAGRAPH_PARTIAL'){
 }
 async function completeAlignment(pending){
  if(pending.running)return;const {msg,sender,result,settings:s,timing,tokens}=pending;if(deferredParagraphs.get(deferredKey(msg,sender))!==pending)return;
+ pending.alignRequested=true;
  if(alignmentTight()){
-  if(msg.priority==='visible'&&!pending.timer)pending.timer=setTimeout(()=>{pending.timer=null;void completeAlignment(pending);},Math.max(1000,alignPausedUntil-Date.now(),(alignStarts[0]||Date.now())+60001-Date.now()));
+  if((msg.priority==='visible'||msg.promoted)&&!pending.timer)pending.timer=setTimeout(()=>{pending.timer=null;void completeAlignment(pending);},Math.max(1000,alignPausedUntil-Date.now(),(alignStarts[0]||Date.now())+60001-Date.now()));
   return;
  }
  pending.running=true;
- try{const aligned=await alignViaScheduler({msg,sender,tokens,settings:s,timing,priority:'visible',kind:'align',translation:result.translation});
+ try{const alignPriority=(msg.priority==='visible'||msg.promoted)?'visible':'background';const aligned=await alignViaScheduler({msg,sender,tokens,settings:s,timing,priority:alignPriority,kind:'align',translation:result.translation});
   if(deferredParagraphs.get(deferredKey(msg,sender))!==pending)return;
   if(aligned.deferred){pending.running=false;void completeAlignment(pending);return;}
   Object.assign(result,{links:aligned.links||[],groups:aligned.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],status:'ok',alignmentReady:true,error:null});
@@ -154,7 +157,7 @@ async function completeAlignment(pending){
   if(err.code==='rate_limit'||err.status===429){alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;result.status='translated';result.error={code:'align_deferred',message:'还没好'};}
   else if(err.code!=='cancelled'&&deferredParagraphs.get(deferredKey(msg,sender))===pending){result.status=err.code==='network'?'offline':'error';result.error={code:err.code==='network'?'proxy_unreachable':err.code||'align_error',status:err.status,message:err.message||'对齐暂不可用，正在自动重试'};deferredParagraphs.delete(deferredKey(msg,sender));await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');}
  }finally{pending.running=false;const doc=docs.get(sender.tab.id);if(doc?.docId===msg.docId)await persistDoc(sender.tab.id,doc);}
- if(deferredParagraphs.has(deferredKey(msg,sender))&&msg.priority==='visible'&&Date.now()<alignPausedUntil)void completeAlignment(pending);
+ if(deferredParagraphs.has(deferredKey(msg,sender))&&(msg.priority==='visible'||msg.promoted)&&Date.now()<alignPausedUntil)void completeAlignment(pending);
 }
 async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0)throw new Error('无效页面来源');const s=await settings(),url=sender.url||'',gate=unsafe(url,Boolean(msg.password));if(gate||excluded(url,s))throw Object.assign(new Error(gate||'此站点已排除'),{code:gate?'sensitive':'excluded'});const dict=await dictionary(),tokens=segment(msg.paragraph,dict);const tokenPayload=tokens.map(t=>({id:String(t.i),t:t.w}));let aligned={translation:'',links:[],groups:[],status:'offline'};try{const prior=docs.get(tabId),saved=prior?.docId===msg.docId?prior.paragraphs?.[msg.paragraphId]:null;
  if(saved&&saved.hash===msg.hash&&saved.translation&&saved.translation!=='待确认')aligned={translation:saved.translation};
