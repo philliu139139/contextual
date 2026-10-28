@@ -27,6 +27,12 @@ const SCROLL_STEP = Math.floor(VIEW * 0.9);
 const SCROLL_DT = 2500;
 const PRESSES = 39;
 const TRANSLATE_MS = 3000;
+// Worker translateWithHedge replica delay (proxy/src/index.js DEFAULTS.translateHedgeMs).
+const TRANSLATE_HEDGE_MS = 4000;
+// Worker REQUESTS_PER_MINUTE (proxy/src/index.js) — align is 30, not the client ALIGN_WINDOW=28.
+const WORKER_TRANSLATE_PER_MIN = 60, WORKER_ALIGN_PER_MIN = 30;
+// ESTIMATE_NEURONS from proxy/src/index.js (chargeBudget fallback).
+const NEURON_TRANSLATE = 12, NEURON_ALIGN = 40;
 // bench-1028: median conc ~11.43s, serial median ~23.49s, max ~58.31s, + stalls
 const JUMP_FRAC = 0.59;
 const EVIDENCE_PATH = '/workspace/p0-dev/logs/d3c-jump-read-evidence.json';
@@ -53,6 +59,10 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
   const TRANSLATE_GAP = 150, TRANSLATE_WINDOW = 56, ALIGN_GAP = 150, ALIGN_WINDOW_LIMIT = 27;
   const translateHttpStarts = [], alignHttpStarts = [];
   const translateHttpDemand = [], alignHttpDemand = [];
+  // Model-call timeline: translate primary at Worker admit; hedge replica at admit+HEDGE_MS iff mock latency ≥ hedge.
+  const translateModelCallStarts = []; // includes hedge replicas
+  const hedgeReplicaStarts = [];
+  let hedgesFired = 0;
   let lastTranslateHttpAt = -Infinity, lastAlignHttpAt = -Infinity, alignInflightMax = 0;
   let translateHttpPumpTimer = null, alignHttpPumpTimer = null;
   // Match background.js: starts with ts <= now-60000 leave the window (strict open end).
@@ -84,6 +94,21 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       translateHttpDemand.shift();
       lastTranslateHttpAt = now;
       translateHttpStarts.push(now);
+      // Primary model call (callModel inside translateWithHedge).
+      translateModelCallStarts.push(now);
+      // Hedge replica: only if primary still pending at +translateHedgeMs (mock: TRANSLATE_MS ≥ HEDGE_MS).
+      if (TRANSLATE_MS >= TRANSLATE_HEDGE_MS) {
+        const hedgeAt = now + TRANSLATE_HEDGE_MS;
+        const hid = ++seq;
+        timers.set(hid, {
+          at: hedgeAt,
+          f: () => {
+            hedgesFired++;
+            hedgeReplicaStarts.push(hedgeAt);
+            translateModelCallStarts.push(hedgeAt);
+          },
+        });
+      }
     }
   };
   const pumpAlignHttp = () => {
@@ -106,15 +131,39 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
       alignHttpStarts.push(now);
     }
   };
-  const rateStats = () => ({
-    translateHttpStarts: translateHttpStarts.length,
-    alignHttpStarts: alignHttpStarts.length,
-    translateHttpDemandPending: translateHttpDemand.length,
-    alignHttpDemandPending: alignHttpDemand.length,
-    translateMax60: maxInWindow(translateHttpStarts),
-    alignMax60: maxInWindow(alignHttpStarts),
-    alignInflightMax,
-  });
+  const rateStats = () => {
+    const translateHttp = translateHttpStarts.length;
+    const alignHttp = alignHttpStarts.length;
+    const translateMax60 = maxInWindow(translateHttpStarts);
+    const alignMax60 = maxInWindow(alignHttpStarts);
+    // Worker would 429 when rolling incoming exceeds REQUESTS_PER_MINUTE (client windows are tighter → expect 0).
+    const worker429Translate = translateMax60 > WORKER_TRANSLATE_PER_MIN ? translateMax60 - WORKER_TRANSLATE_PER_MIN : 0;
+    const worker429Align = alignMax60 > WORKER_ALIGN_PER_MIN ? alignMax60 - WORKER_ALIGN_PER_MIN : 0;
+    const neuronsWithoutHedges = translateHttp * NEURON_TRANSLATE + alignHttp * NEURON_ALIGN;
+    const neuronsWithHedges = (translateHttp + hedgesFired) * NEURON_TRANSLATE + alignHttp * NEURON_ALIGN;
+    return {
+      translateHttpStarts: translateHttp,
+      alignHttpStarts: alignHttp,
+      translateHttpDemandPending: translateHttpDemand.length,
+      alignHttpDemandPending: alignHttpDemand.length,
+      translateMax60,
+      alignMax60,
+      alignInflightMax,
+      hedgesFired,
+      translateModelCalls: translateModelCallStarts.length,
+      translateModelCallsMax60: maxInWindow(translateModelCallStarts),
+      workerIncomingTranslateMax60: translateMax60,
+      workerIncomingAlignMax60: alignMax60,
+      workerAlignPerMinLimit: WORKER_ALIGN_PER_MIN,
+      workerTranslatePerMinLimit: WORKER_TRANSLATE_PER_MIN,
+      worker429RateLimitCount: worker429Translate + worker429Align,
+      neuronsWithoutHedges,
+      neuronsWithHedges,
+      neuronEstimateNote: `ESTIMATE_NEURONS translate=${NEURON_TRANSLATE} align=${NEURON_ALIGN}; hedge adds one translate model call (not a second Worker HTTP)`,
+      translateMs: TRANSLATE_MS,
+      translateHedgeMs: TRANSLATE_HEDGE_MS,
+    };
+  };
   const els = Array.from({ length: N }, (_, i) => ({
     id: i,
     isConnected: true,
@@ -484,7 +533,31 @@ function assertClientHttpLimits(rate, label) {
   assert.ok(rate.translateMax60 <= 56, `${label} translate ≤56/60s, got ${rate.translateMax60}`);
   assert.ok(rate.alignMax60 <= 27, `${label} align ≤27/60s, got ${rate.alignMax60}`);
   assert.ok(rate.alignInflightMax <= 2, `${label} ALIGN_MAX_INFLIGHT≤2, got ${rate.alignInflightMax}`);
+  // Worker REQUESTS_PER_MINUTE.align=30 / translate=60 (proxy/src/index.js). Client windows are lower → 0×429.
+  assert.equal(rate.workerAlignPerMinLimit, 30, `${label} Worker align/min must be 30 (not client ALIGN_WINDOW=28)`);
+  assert.equal(rate.worker429RateLimitCount, 0, `${label} Worker 429 rate_limit count must be 0, got ${rate.worker429RateLimitCount}`);
+  // Hedge replicas only fire when mock translate latency ≥ translateHedgeMs (currently TRANSLATE_MS=3000 < 4000 → 0).
+  assert.equal(
+    rate.hedgesFired,
+    rate.translateMs >= rate.translateHedgeMs ? rate.translateHttpStarts : 0,
+    `${label} hedgesFired inconsistent with TRANSLATE_MS vs HEDGE_MS`,
+  );
+  assert.equal(
+    rate.translateModelCalls,
+    rate.translateHttpStarts + rate.hedgesFired,
+    `${label} translate model calls = HTTP + hedges`,
+  );
   console.log('HTTP_RATE_LIMITS', label, JSON.stringify(rate));
+  console.log('HEDGE_NEURON_STATS', label, JSON.stringify({
+    translateHttp: rate.translateHttpStarts,
+    hedgesFired: rate.hedgesFired,
+    translateModelCallsMax60: rate.translateModelCallsMax60,
+    workerIncomingTranslateMax60: rate.workerIncomingTranslateMax60,
+    workerIncomingAlignMax60: rate.workerIncomingAlignMax60,
+    worker429RateLimitCount: rate.worker429RateLimitCount,
+    neuronsWithoutHedges: rate.neuronsWithoutHedges,
+    neuronsWithHedges: rate.neuronsWithHedges,
+  }));
 }
 
 let failures = 0;
