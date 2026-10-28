@@ -11,7 +11,10 @@ async function scenario(mode,nested=false){
  const code=['persistent','stop','partial'].includes(mode)?'rate_limit':mode;
  const listeners={},snapshots=[],starts=[],session={};let calls=0;
  const event=name=>({addListener:f=>{listeners[name]=f}}),origin='https://fixture.test',proxyUrl='http://127.0.0.1:8787';
- const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{},tabs:{onRemoved:event('removed'),onUpdated:event('updated')}};
+ const pageMsgListeners=[]; // filled once page chrome.runtime.onMessage is installed
+ const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),
+  // r13 voids completeAlignment: PARAGRAPH_PARTIAL / PARAGRAPH_ALIGNED arrive via tabs.sendMessage.
+  sendMessage:async(tabId,msg)=>{for(const f of pageMsgListeners)try{f(msg)}catch{};return true;}}};
  let translateCalls=0,alignCalls=0;const fetch=async url=>{if(String(url).includes('zh-dict.json'))return {json:async()=>({})};const translate=String(url).endsWith('/v1/translate');starts.push(Date.now());calls++;
   const errorBody=(c)=>({code:c,...(c==='daily_cap'?{message:'今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。'}:{}),...(c==='quota_exhausted'?{quota:{remaining:0,resetAt:'2026-10-27T00:00:00Z'}}:{})});
   const deny=(c,retry)=>new Response(JSON.stringify(nested?{error:errorBody(c)}:errorBody(c)),{status:429,headers:{'Retry-After':String(retry)}});
@@ -24,26 +27,41 @@ async function scenario(mode,nested=false){
    return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});
   }
   alignCalls++;
-  if(mode==='partial'){if(alignCalls<=2)return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:true}),{status:200});return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:false}),{status:200});}
+  if(mode==='partial'){if(alignCalls<=1)return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:true}),{status:200});return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:false}),{status:200});}
   // After translate recovers, align succeeds immediately for rate_limit recovery cases.
   return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[{t:'0',e:'Tea',span:[0,3]}],groups:[]}),{status:200});};
  const ctx=vm.createContext({chrome,fetch,importScripts(){},crypto:webcrypto,URL,Intl,console:{warn(){}},setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController});vm.runInContext(source('background.js'),ctx);
  const send=msg=>new Promise(r=>listeners.message(msg,{tab:{id:7},frameId:0,url:origin+'/article'},r));
  const page=await browser.newPage();await page.setRequestInterception(true);page.on('request',r=>r.respond({status:200,contentType:'text/html; charset=utf-8',body:'<main><p>茶是中国传统饮料，这一段用于测试代理限流后自动恢复翻译。</p></main>'}));await page.goto(origin);
- await page.exposeFunction('sendToBackground',send);await page.evaluate(()=>{window.chrome={runtime:{sendMessage:m=>sendToBackground(m),onMessage:{addListener:f=>{window.stopContent=()=>f({type:'STOP'})},removeListener(){}}},storage:{onChanged:{addListener(){},removeListener(){}}}}});await page.addScriptTag({content:source('content.js')});
+ await page.exposeFunction('sendToBackground',send);
+ // r13 voids completeAlignment: PARAGRAPH_PARTIAL/ALIGNED are delivered via chrome.tabs.sendMessage.
+ // Bridge them into the page's chrome.runtime.onMessage listeners (same realm as content.js).
+ await page.evaluate(()=>{
+   const listeners=[];
+   window.__zhextPageMsgListeners=listeners;
+   window.chrome={runtime:{
+     sendMessage:m=>sendToBackground(m),
+     onMessage:{addListener:f=>{listeners.push(f);window.stopContent=()=>f({type:'STOP'});},removeListener(f){const i=listeners.indexOf(f);if(i>=0)listeners.splice(i,1);}},
+   },storage:{onChanged:{addListener(){},removeListener(){}}}};
+ });
+ chrome.tabs.sendMessage=async(_tabId,msg)=>{
+   await page.evaluate(m=>{for(const f of (window.__zhextPageMsgListeners||[]))try{f(m);}catch{}},msg);
+   return true;
+ };
+ await page.addScriptTag({content:source('content.js')});
  const notes=()=>page.evaluate(()=>[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.status')?.textContent||'').join(' '));
  const panel=await browser.newPage();await panel.setContent('<div id="compact-cards"></div><div id="large-card-host"></div><div id="cards-layer"></div><div id="page-status"></div><div id="overview-hint">初始提示</div><div id="overview-metrics"></div><div id="coverage-line"></div><div id="coverage-note"></div>');
  await page.bringToFront();
  const panelStatus=async doc=>{await panel.evaluate(({source,doc})=>{window.chrome={runtime:{sendMessage:async()=>({ok:true,doc,states:{}})},storage:{}};const code=source.slice(0,source.indexOf("$('#overview-toggle').addEventListener"));window.refreshPanel=new Function(code+';tabId=7;tabUrl="https://fixture.test";return refresh')();}, {source:source('side_panel.js'),doc});await panel.evaluate(()=>refreshPanel());return panel.evaluate(()=>({status:document.querySelector('#page-status').textContent,hint:document.querySelector('#overview-hint').textContent}))};
  try{
   if(mode==='partial'){
-   // translate-first: align returns partial twice (content auto-retries once), then manual retry gets a full align.
+   // translate-first + void align: first ALIGNED is partial (no sync-partial auto-retry); manual retry ALIGNED is full.
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.retry')),{timeout:7000});
    const disabledOnClick=await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);b.click();return b.disabled;});
    assert.equal(disabledOnClick,true);
    await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);if(b)for(let i=0;i<3;i++)b.dispatchEvent(new MouseEvent('click'));});
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>{const sr=h.shadowRoot;return sr?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'&&!sr.querySelector('.partial')&&!/翻译中|排队中|还没好/.test(sr.querySelector('.status')?.textContent||'');}),{timeout:7000});
-   assert.ok(calls>=4);console.log('PASS partial manual retry: translate-first align partial → retry clears, no duplicate loops, requests='+calls);
+   assert.ok(calls>=3);console.log('PASS partial manual retry: translate-first align partial → retry clears, no duplicate loops, requests='+calls);
   }else{
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>/请求较多|08:00|今日.*额度/.test(h.shadowRoot?.textContent||'')),{timeout:3000});
   const first=await notes();assert.ok(!first.includes('rate_limit'));const doc=structuredClone(session['doc:7']);const p=Object.values(doc.paragraphs)[0];assert.equal(p.error.code,code);assert.equal(p.error.retryAfter,code==='daily_cap'?3600:1);
