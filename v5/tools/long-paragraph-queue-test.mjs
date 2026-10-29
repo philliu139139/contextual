@@ -10,7 +10,7 @@ try{
  assert.match((await notes()).status,/翻译中/);await page.evaluate(()=>finish[1]());
  await page.evaluate(()=>{finish[0]('waiting');finish[2]('error');});await page.waitForFunction(()=>sent.length===4,{timeout:4000});
  assert.match((await notes()).parts.join(' '),/自动重试/);await page.evaluate(()=>finish[3]());await page.waitForSelector('.zhext-v5-token[data-word="中国"]');
- const state=await notes();assert.match(state.status,/今日额度/);assert.ok(state.parts[0].includes('中国 translation'));assert.ok(state.parts[1].includes('茶叶 translation'));assert.match(state.parts[2],/今日额度/);
+ const state=await notes();assert.match(state.status,/今天的 AI 额度用完了，明早 8 点恢复/);assert.ok(state.parts[0].includes('中国 translation'));assert.ok(state.parts[1].includes('茶叶 translation'));assert.match(state.parts[2],/今天的 AI 额度用完了，明早 8 点恢复/);
  const requests=await page.evaluate(()=>sent);assert.deepEqual(requests.map(r=>r.paragraph.length),[1200,1200,600,1200]);assert.equal(requests[0].paragraphId,requests[3].paragraphId);assert.equal(requests[3].retryAttempt,1);
  await page.click('.zhext-v5-token[data-word="茶叶"]');const click=await page.evaluate(()=>clicks.at(-1));assert.equal(click.token.w,'茶叶');assert.equal(click.token.s,1198);assert.equal(click.paragraphId,requests[1].paragraphId);
  assert.equal(await page.$eval('p',p=>p.textContent.length),3000);assert.equal(await page.$$eval('p > [data-zhext-owned]',els=>els.length),1);
