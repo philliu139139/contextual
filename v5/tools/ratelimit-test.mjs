@@ -1,4 +1,6 @@
 // Real background + content + side-panel code; only Chrome messaging/storage and fetch are mocked.
+// PM contract (r16b): 429 rate_limit → one auto-retry (60s floor), then failure UI + 「重试」;
+// daily_cap → 「今天的 AI 额度用完了，明早 8 点恢复」, no auto-retry, never 待确认.
 import vm from 'node:vm';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -11,9 +13,8 @@ async function scenario(mode,nested=false){
  const code=['persistent','stop','partial'].includes(mode)?'rate_limit':mode;
  const listeners={},snapshots=[],starts=[],session={};let calls=0;
  const event=name=>({addListener:f=>{listeners[name]=f}}),origin='https://fixture.test',proxyUrl='http://127.0.0.1:8787';
- const pageMsgListeners=[]; // filled once page chrome.runtime.onMessage is installed
+ const pageMsgListeners=[];
  const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),
-  // r13 voids completeAlignment: PARAGRAPH_PARTIAL / PARAGRAPH_ALIGNED arrive via tabs.sendMessage.
   sendMessage:async(tabId,msg)=>{for(const f of pageMsgListeners)try{f(msg)}catch{};return true;}}};
  let translateCalls=0,alignCalls=0;const fetch=async url=>{if(String(url).includes('zh-dict.json'))return {json:async()=>({})};const translate=String(url).endsWith('/v1/translate');starts.push(Date.now());calls++;
   const errorBody=(c)=>({code:c,...(c==='daily_cap'?{message:'今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。'}:{}),...(c==='quota_exhausted'?{quota:{remaining:0,resetAt:'2026-10-27T00:00:00Z'}}:{})});
@@ -22,20 +23,20 @@ async function scenario(mode,nested=false){
    translateCalls++;
    if(mode==='daily_cap'||mode==='quota_exhausted')return deny(code,code==='daily_cap'?3600:1);
    if(mode==='persistent'||mode==='stop')return deny('rate_limit',1);
-   if(mode==='rate_limit'){if(translateCalls>2)return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});return deny('rate_limit',1);}
+   // rate_limit: fail once, succeed on the single auto-retry.
+   if(mode==='rate_limit'){if(translateCalls>=2)return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});return deny('rate_limit',1);}
    if(mode==='partial')return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});
    return new Response(JSON.stringify({translation:'Tea is a traditional drink.'}),{status:200});
   }
   alignCalls++;
   if(mode==='partial'){if(alignCalls<=1)return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:true}),{status:200});return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:false}),{status:200});}
-  // After translate recovers, align succeeds immediately for rate_limit recovery cases.
   return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[{t:'0',e:'Tea',span:[0,3]}],groups:[]}),{status:200});};
  const ctx=vm.createContext({chrome,fetch,importScripts(){},crypto:webcrypto,URL,Intl,console:{warn(){}},setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController});vm.runInContext(source('background.js'),ctx);
  const send=msg=>new Promise(r=>listeners.message(msg,{tab:{id:7},frameId:0,url:origin+'/article'},r));
  const page=await browser.newPage();await page.setRequestInterception(true);page.on('request',r=>r.respond({status:200,contentType:'text/html; charset=utf-8',body:'<main><p>茶是中国传统饮料，这一段用于测试代理限流后自动恢复翻译。</p></main>'}));await page.goto(origin);
+ // Compress content's waiting-loop timers (≥50s → 80ms) so the 60s floor does not wall-clock the suite.
+ await page.evaluate(()=>{const real=window.setTimeout.bind(window);window.setTimeout=(fn,ms=0,...a)=>real(fn,Number(ms)>=50000?80:ms,...a);});
  await page.exposeFunction('sendToBackground',send);
- // r13 voids completeAlignment: PARAGRAPH_PARTIAL/ALIGNED are delivered via chrome.tabs.sendMessage.
- // Bridge them into the page's chrome.runtime.onMessage listeners (same realm as content.js).
  await page.evaluate(()=>{
    const listeners=[];
    window.__zhextPageMsgListeners=listeners;
@@ -50,12 +51,12 @@ async function scenario(mode,nested=false){
  };
  await page.addScriptTag({content:source('content.js')});
  const notes=()=>page.evaluate(()=>[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.status')?.textContent||'').join(' '));
+ const hasRetry=()=>page.evaluate(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('button.retry')));
  const panel=await browser.newPage();await panel.setContent('<div id="compact-cards"></div><div id="large-card-host"></div><div id="cards-layer"></div><div id="page-status"></div><div id="overview-hint">初始提示</div><div id="overview-metrics"></div><div id="coverage-line"></div><div id="coverage-note"></div>');
  await page.bringToFront();
  const panelStatus=async doc=>{await panel.evaluate(({source,doc})=>{window.chrome={runtime:{sendMessage:async()=>({ok:true,doc,states:{}})},storage:{}};const code=source.slice(0,source.indexOf("$('#overview-toggle').addEventListener"));window.refreshPanel=new Function(code+';tabId=7;tabUrl="https://fixture.test";return refresh')();}, {source:source('side_panel.js'),doc});await panel.evaluate(()=>refreshPanel());return panel.evaluate(()=>({status:document.querySelector('#page-status').textContent,hint:document.querySelector('#overview-hint').textContent}))};
  try{
   if(mode==='partial'){
-   // translate-first + void align: first ALIGNED is partial (no sync-partial auto-retry); manual retry ALIGNED is full.
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.retry')),{timeout:7000});
    const disabledOnClick=await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);b.click();return b.disabled;});
    assert.equal(disabledOnClick,true);
@@ -63,20 +64,57 @@ async function scenario(mode,nested=false){
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>{const sr=h.shadowRoot;return sr?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'&&!sr.querySelector('.partial')&&!/翻译中|排队中|还没好/.test(sr.querySelector('.status')?.textContent||'');}),{timeout:7000});
    assert.ok(calls>=3);console.log('PASS partial manual retry: translate-first align partial → retry clears, no duplicate loops, requests='+calls);
   }else{
-  await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>/请求较多|08:00|今日.*额度/.test(h.shadowRoot?.textContent||'')),{timeout:3000});
-  const first=await notes();assert.ok(!first.includes('rate_limit'));const doc=structuredClone(session['doc:7']);const p=Object.values(doc.paragraphs)[0];assert.equal(p.error.code,code);assert.equal(p.error.retryAfter,code==='daily_cap'?3600:1);
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>/请求较多|今天的 AI 额度用完了|08:00|今日.*额度/.test(h.shadowRoot?.textContent||'')),{timeout:5000});
+  const first=await notes();assert.ok(!first.includes('rate_limit'));assert.ok(!first.includes('待确认'),'never show 待确认 on cap/limit');
+  const doc=structuredClone(session['doc:7']);const p=Object.values(doc.paragraphs)[0];
+  assert.equal(p.error.code,code==='quota_exhausted'?'daily_cap':code);
   const firstPanel=await panelStatus(doc);assert.ok(!firstPanel.hint.includes('rate_limit'));
-  if(mode==='stop'){await page.evaluate(()=>stopContent());await new Promise(r=>setTimeout(r,2300));assert.equal(calls,1);assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-zhext-owned]').length),0);console.log('PASS stop while queued: timer cancelled, requests=1');
+  if(mode==='stop'){
+   await page.evaluate(()=>stopContent());await new Promise(r=>setTimeout(r,400));
+   assert.equal(calls,1);assert.equal(await page.evaluate(()=>document.querySelectorAll('[data-zhext-owned]').length),0);
+   console.log('PASS stop while queued: timer cancelled, requests=1');
   }else if(mode==='persistent'){
-   await page.waitForFunction(()=>!!document.querySelector('#zhext-proxy-issue'),{timeout:45000});assert.equal(calls,6);assert.match(await notes(),/自动重试次数已达上限/);assert.equal(await page.evaluate(()=>document.querySelector('#zhext-proxy-issue').shadowRoot.querySelector('[data-a=retry]').textContent),'重试');await new Promise(r=>setTimeout(r,2300));assert.equal(calls,6);assert.ok(snapshots.some(d=>Object.values(d.paragraphs).some(p=>/约 16 秒/.test(p.error?.message))));const lastPanel=await panelStatus(session['doc:7']);assert.match(lastPanel.hint,/自动重试次数已达上限/);console.log('PASS persistent rate_limit: exponential backoff, requests=6 (5 retries), Chinese error + retry button');
+   assert.match(first,/请求较多，约 60 秒后自动重试一次/);
+   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>{
+     const t=h.shadowRoot?.querySelector('.status')?.textContent||'';
+     return /请求较多，请稍后重试/.test(t)&&!!h.shadowRoot?.querySelector('button.retry');
+   }),{timeout:15000});
+   assert.equal(calls,2,'persistent 429: exactly one auto-retry then stop (2 translate calls)');
+   assert.equal(translateCalls,2);
+   const after=await notes();
+   assert.match(after,/请求较多，请稍后重试/);
+   assert.ok(await hasRetry(),'failure UI includes 「重试」');
+   assert.ok(!after.includes('待确认'));
+   // No further automatic proxy calls beyond the single retry.
+   await new Promise(r=>setTimeout(r,500));
+   assert.equal(calls,2);
+   console.log('PASS persistent rate_limit: one auto-retry (60s floor) then failure+重试, calls=2');
   }else if(code==='rate_limit'){
-   assert.match(first,/排队中.*约 1 秒后自动重试/);assert.match(firstPanel.hint,/排队中.*自动重试/);assert.match(firstPanel.status,/排队/);
-   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'),{timeout:12000});assert.equal(calls,4);assert.ok(starts[1]-starts[0]>=900);assert.ok(starts[2]-starts[1]>=1900);assert.equal(new Set(snapshots.flatMap(d=>Object.keys(d.paragraphs))).size,1);assert.ok(snapshots.some(d=>Object.values(d.paragraphs).some(p=>/约 2 秒/.test(p.error?.message))));
-   const lastPanel=await panelStatus(session['doc:7']);assert.ok(!lastPanel.hint.includes('自动重试'));assert.equal(await page.evaluate(()=>!!document.querySelector('#zhext-proxy-issue')),false);
-   console.log(`PASS ${nested?'nested':'flat'} rate_limit: Chinese page/panel queue -> translation, requests=4 (3 translate + align), retry delays 1s then 2s honoured, stable paragraph ID`);
-  }else{assert.match(first,/北京时间 08:00/);assert.match(firstPanel.hint,/北京时间 08:00/);await new Promise(r=>setTimeout(r,2300));assert.equal(calls,1);console.log(`PASS ${code}: page/panel 北京时间 08:00, requests=1, no automatic retry`)}
+   assert.match(first,/请求较多，约 60 秒后自动重试一次/);
+   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'),{timeout:15000});
+   assert.equal(translateCalls,2,'one deny + one auto-retry success');
+   assert.ok(calls>=3,'translate×2 + align');
+   assert.ok(!await hasRetry(),'success path has no failure 重试');
+   const lastPanel=await panelStatus(session['doc:7']);
+   assert.ok(!/自动重试/.test(lastPanel.hint||''));
+   console.log(`PASS ${nested?'nested':'flat'} rate_limit: waiting → one auto-retry → translation, translateCalls=2`);
+  }else{
+   // daily_cap / quota_exhausted
+   assert.match(first,/今天的 AI 额度用完了，明早 8 点恢复/);
+   assert.ok(!first.includes('待确认'));
+   // daily_cap: no enabled 重试 (button absent or disabled), no auto-retry
+   const retryState=await page.evaluate(()=>{
+     const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('button.retry')).find(Boolean);
+     return b?{present:true,disabled:b.disabled,text:b.textContent}: {present:false};
+   });
+   assert.ok(!retryState.present||retryState.disabled,'daily_cap must not offer an enabled 重试');
+   await new Promise(r=>setTimeout(r,800));
+   assert.equal(calls,1,'daily_cap: no auto-retry');
+   assert.equal(translateCalls,1);
+   console.log(`PASS ${code}: 今天的 AI 额度用完了，明早 8 点恢复; calls=1; never 待确认`);
+  }
  }
- }catch(e){console.log('diagnostic',code,{calls,notes:await notes(),snapshot:session['doc:7']});throw e;}finally{await page.close();await panel.close()}
+ }catch(e){console.log('diagnostic',code,{calls,translateCalls,notes:await notes(),snapshot:session['doc:7']});throw e;}finally{await page.close();await panel.close()}
 }
 const cases=process.argv.includes('--partial-only')?[['partial',false]]:[['rate_limit',false],['rate_limit',true],['daily_cap',false],['quota_exhausted',false],['persistent',false],['stop',false],['partial',false]];
 try{for(const [code,nested]of cases){try{await scenario(code,nested)}catch(e){failures++;console.log('FAIL',code,nested,e.message)}}}finally{await browser.close();process.exitCode=failures?1:0}
