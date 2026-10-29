@@ -354,8 +354,14 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
     assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("translate:")), false);
   }
   const env = translateEnv({ AI: { async run() { throw new Error("unavailable"); } } });
-  assert.equal((await call(env, "/v1/translate", { body: translateInput })).body.translation, "待确认");
-  console.log("ok translate failures/pending/JSON never cached");
+  const failed = await call(env, "/v1/translate", { body: translateInput });
+  assert.equal(failed.response.status, 502);
+  assert.equal(failed.body.code, "upstream_error");
+  assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("translate:")), false);
+  // Explicit mock provider still soft-fails to 待确认 (no provider configured).
+  const mockEnv = translateEnv({ PROVIDER: "mock" });
+  assert.equal((await call(mockEnv, "/v1/translate", { body: translateInput })).body.translation, "待确认");
+  console.log("ok translate failures/pending/JSON never cached; upstream throw is explicit error");
 }
 {
   const env = translateEnv();
@@ -489,8 +495,13 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
       } } });
       const r = await call(env, "/v1/translate", { body: translateInput });
       assert.equal(calls, 2);
-      assert.equal(r.body.translation, replica === "both-fail" ? "待确认" : "Original survives.");
-      if (replica === "both-fail") assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("translate:")), false);
+      if (replica === "both-fail") {
+        assert.equal(r.response.status, 502);
+        assert.equal(r.body.code, "upstream_error");
+        assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("translate:")), false);
+      } else {
+        assert.equal(r.body.translation, "Original survives.");
+      }
     }
   } finally { globalThis.setTimeout = originalTimer; }
   console.log("ok hedge waits for usable success across error/pending/late-replica races; never a third call");
