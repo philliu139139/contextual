@@ -95,14 +95,17 @@ function pump(){
   return true;
  };
  const startAlign=()=>{
-  if(translatePending()||alignInflight>=ALIGN_MAX_INFLIGHT)return false;
+  // Promoted/clicked visible aligns may bypass translate-first so a word click is not starved by a hung translate.
+  const promoteBypass=j=>j.priority==='visible'&&(j.msg?.promoted||j.userClick);
+  if(alignInflight>=ALIGN_MAX_INFLIGHT)return false;
+  if(translatePending()&&!alignQueue.some(promoteBypass))return false;
   const rank=j=>j.priority==='visible'?0:1;
   const candidates=alignQueue.map((job,index)=>({job,index})).sort((a,b)=>rank(a.job)-rank(b.job)||a.index-b.index);
   let at=-1;
   for(const {job,index}of candidates){
+   if(translatePending()&&!promoteBypass(job))continue;
    if(job.translation!==undefined&&alignmentTight()){alignQueue.splice(index,1);job.resolve({deferred:true});pump();return true;}
    const background=job.priority==='background';
-   // Align is visible-first; background align (rare pack leftovers) must not run while any translate is visible-inflight elsewhere — already gated by translatePending.
    if(background&&alignInflight>=ALIGN_MAX_INFLIGHT)continue;
    const windowAt=alignStarts.length>=ALIGN_WINDOW?alignStarts[0]+60000:0;
    const wait=Math.max(lastAlignAt+ALIGN_GAP-now,windowAt-now);
@@ -117,10 +120,10 @@ function pump(){
   void (async()=>{try{const aligned=await proxy('/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}}catch(err){err=alignError(err);if(head.translation!==undefined&&(err.code==='rate_limit'||err.status===429))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);alignInflight--;pump();}})();
   return true;
  };
- // Drain as many translates as slots allow before considering align.
+ // Drain translates first; promoted/clicked aligns may still start while translatePending.
  while(startTranslate()){}
- if(!translatePending())while(startAlign()){}
- else if(alignQueue.length)nextWait=Math.min(nextWait,250);
+ while(startAlign()){}
+ if(translatePending()&&alignQueue.length&&!alignQueue.some(j=>j.priority==='visible'&&(j.msg?.promoted||j.userClick)))nextWait=Math.min(nextWait,250);
  if(Number.isFinite(nextWait)&&(translateQueue.length||alignQueue.length))pumpTimer=setTimeout(()=>{pumpTimer=null;pump();},Math.max(0,nextWait));
 }
 async function installId(){const got=await chrome.storage.local.get('installId');if(got.installId)return got.installId;const id=uuid();await chrome.storage.local.set({installId:id});return id;}
@@ -223,7 +226,13 @@ chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{if(m.type==='WORD
  if(m.type==='START_CONTENT'){if(!sender.tab?.id)return {ok:false};await chrome.sidePanel.setOptions({tabId:sender.tab.id,path:`side_panel.html?tabId=${sender.tab.id}`,enabled:true}).catch(()=>{});try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})},files:['content.js']});await markStarted(sender);return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}};}}
  if(m.type==='OPEN_OPTIONS'){await chrome.runtime.openOptionsPage();return {ok:true};}
  if(m.type==='STOP'){const tabId=sender.tab?.id;clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);await chrome.storage.session.remove(`doc:${tabId}`);return {ok:true};}
- if(m.type==='WORD_CLICK'){const d=await docFor(sender.tab?.id);if(!d||d.docId!==m.docId)return {ok:false,error:{code:'stale'}};const p=d.paragraphs?.[m.paragraphId],entry=m.lexicon||p?.lexicon?.[m.token.w];const failEn=p?.status==='align_failed'||p?.error?.code==='align_failed'?'对齐失败':(p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted')?'今天的 AI 额度用完了，明早 8 点恢复':(p?.status==='error'||p?.status==='offline')?(p?.error?.message||p?.translation||''):'';const item={word:m.token.w,tokenId:String(m.token.i),lexicon:entry||{},paragraphId:m.paragraphId,sentenceZh:p?.paragraph||'',sentenceEn:failEn||(p?.alignmentReady===false||p?.status==='translated'||p?.status==='fallback'?'还没好':p?.translation||'')};d.lastWord=item;docs.set(sender.tab.id,d);await persistDoc(sender.tab.id,d);chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item}).catch(()=>{});return {ok:true};}
+ if(m.type==='WORD_CLICK'){const d=await docFor(sender.tab?.id);if(!d||d.docId!==m.docId)return {ok:false,error:{code:'stale'}};const p=d.paragraphs?.[m.paragraphId],entry=m.lexicon||p?.lexicon?.[m.token.w];const failEn=p?.status==='align_failed'||p?.error?.code==='align_failed'?'对齐失败':(p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted')?'今天的 AI 额度用完了，明早 8 点恢复':(p?.status==='error'||p?.status==='offline')?(p?.error?.message||p?.translation||''):'';const item={word:m.token.w,tokenId:String(m.token.i),lexicon:entry||{},paragraphId:m.paragraphId,sentenceZh:p?.paragraph||'',sentenceEn:failEn||(p?.alignmentReady===false||p?.status==='translated'||p?.status==='fallback'?'还没好':p?.translation||'')};d.lastWord=item;docs.set(sender.tab.id,d);await persistDoc(sender.tab.id,d);chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item}).catch(()=>{});
+ // Belt-and-suspenders: re-drive deferred/not-aligned paragraph on click (visible-originated pendingAligns / scroll gate miss).
+ if(p&&(p.status==='translated'||p.status==='fallback'||p.alignmentReady===false)){
+  const pending=[...deferredParagraphs.values()].find(x=>x.sender.tab?.id===sender.tab.id&&sameParagraph(x.msg,{docId:m.docId,paragraphId:m.paragraphId,hash:p.hash||m.hash}));
+  if(pending){pending.msg.promoted=true;pending.msg.priority='visible';void completeAlignment(pending);}
+ }
+ return {ok:true};}
  if(m.type==='AI_REQUEST'){if(!sender.url?.startsWith(chrome.runtime.getURL('side_panel.html')))return {ok:false,error:{code:'untrusted'}};const s=await settings();try{return {ok:true,data:await proxy('/v1/ai',m.payload,s)};}catch(e){const message=e.code==='rate_limit'?'AI 请求太频繁，请稍后再试':e.code==='quota_exhausted'||e.code==='daily_cap'?'今天的 AI 额度用完了，明早 8 点恢复':e.code==='daily_cap'?e.message:e.name==='TypeError'||e.name==='TimeoutError'||e.name==='AbortError'?'连接失败，请检查代理地址或网络后重试':'AI 请求失败，请稍后重试';return {ok:false,error:{code:e.code||'error',message}};}}
  if(m.type==='GET_PANEL_STATE'){const tabId=Number(m.tabId);if(!sender.url?.startsWith(chrome.runtime.getURL('side_panel.html')))return {ok:false,error:{code:'untrusted'}};const d=await docFor(tabId);const local=await chrome.storage.local.get('v5.wordStates');return {ok:true,doc:d||null,states:local['v5.wordStates']||{}};}
  if(m.type==='WORD_STATE_SET'){if(!sender.url?.startsWith(chrome.runtime.getURL('side_panel.html'))||!['new','learning','known','ignored'].includes(m.state))return {ok:false,error:{code:'untrusted'}};const local=await chrome.storage.local.get('v5.wordStates'),states=local['v5.wordStates']||{};states[m.key]={state:m.state,updatedAt:new Date().toISOString()};await chrome.storage.local.set({'v5.wordStates':states});return {ok:true};}
