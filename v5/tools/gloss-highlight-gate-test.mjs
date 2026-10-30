@@ -1,0 +1,187 @@
+// No wrong highlight: gloss-overlap gate + partial note when focus missing from incomplete align.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const bg = fs.readFileSync(path.join(root, 'background.js'), 'utf8');
+
+function extract(name) {
+  const m = bg.match(new RegExp(`function ${name}\\([^{]*\\)\\{`));
+  assert.ok(m, name);
+  let i = m.index + m[0].length - 1, d = 0;
+  for (; i < bg.length; i++) {
+    if (bg[i] === '{') d++;
+    else if (bg[i] === '}') { d--; if (!d) return bg.slice(m.index, i + 1); }
+  }
+  throw new Error('unclosed ' + name);
+}
+
+assert.match(bg, /partial:Boolean\(aligned\.partial\),/);
+assert.doesNotMatch(bg, /partial:Boolean\(aligned\.partial\)&&!mergedLinks\.some/);
+
+const gateStart = bg.indexOf('const FUNC_ZH_GATE');
+const gateEnd = bg.indexOf('function glossOverlapHighlight');
+assert.ok(gateStart >= 0 && gateEnd > gateStart, 'FUNC_ZH_GATE must precede glossOverlapHighlight');
+const gateConsts = bg.slice(gateStart, gateEnd);
+
+const names = [
+  'enSentenceBounds', 'highlightUseful', 'lightStem', 'glossContentSenses', 'glossAnchors',
+  'locateGlossSpan', 'collectGlossHits', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
+  'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote',
+];
+const ctx = {};
+vm.runInNewContext(
+  gateConsts + names.map(extract).join('\n')
+  + ';Object.assign(this,{' + names.join(',') + '});',
+  ctx
+);
+
+let failures = 0;
+function test(name, fn) {
+  try { fn(); console.log('PASS ' + name); }
+  catch (e) { failures++; console.error('FAIL ' + name + ': ' + (e.stack || e.message)); }
+}
+
+const badCases = [
+  { zh: '英國', e: 'the', gloss: 'United Kingdom (UK); Britain' },
+  { zh: '茶', e: 'plants', gloss: 'tea; tea plant' },
+  { zh: '在', e: 'cold', gloss: 'to exist; to be alive; (of sb or sth) to be (located) at; (used before a verb to indicate an action in progress)' },
+];
+const goodCases = [
+  { zh: '貢茶', e: 'Tribute Tea', gloss: 'tribute tea；fine quality tea' },
+  { zh: '茶館', e: 'Tea houses', gloss: 'teahouse' },
+  { zh: '根據', e: 'According', gloss: 'according to; based on; basis' },
+  { zh: '宋代', e: 'Song Dynasty', gloss: 'Song dynasty (960-1279)' },
+  { zh: '乾隆', e: 'Qianlong', gloss: 'the Qianlong era；Qianlong Emperor (1711–1799), sixth Qing emperor' },
+  { zh: '茶', e: 'tea', gloss: 'tea; tea plant' },
+];
+
+test('glossOverlap rejects the three live wrong highlights', () => {
+  for (const c of badCases) {
+    assert.equal(ctx.glossOverlapHighlight(c.e, { gloss: c.gloss }, c.zh), false, `${c.zh}→${c.e}`);
+  }
+});
+
+test('glossOverlap accepts the six good highlights', () => {
+  for (const c of goodCases) {
+    assert.equal(ctx.glossOverlapHighlight(c.e, { gloss: c.gloss }, c.zh), true, `${c.zh}→${c.e}`);
+  }
+});
+
+test('function-word allowlist: 在→at ok, 在→cold fail', () => {
+  const gloss = 'to exist; to be alive; (of sb or sth) to be (located) at';
+  assert.equal(ctx.glossOverlapHighlight('at', { gloss }, '在'), true);
+  assert.equal(ctx.glossOverlapHighlight('cold', { gloss }, '在'), false);
+});
+
+// Live-shaped sentences (茶 article): wrong AI span must not survive on the card / in-page focus link.
+const liveEnUk = 'Tea drinking later spread to the United Kingdom and beyond.';
+const liveEnTea = 'Tea plants are grown across southern China.';
+const liveEnZai = 'Tea thrives in cold highlands as well as warm plains.';
+const liveEnGood = 'Tribute Tea was served in Tea houses. According to Song Dynasty records, Qianlong drank it.';
+
+test('wordHighlight+sanitize: 英國/茶/在 wrong spans → no wrong card highlight', () => {
+  const rows = [
+    { zh: '英國', gloss: 'United Kingdom (UK); Britain', en: liveEnUk, bad: 'the', okSub: 'United Kingdom' },
+    { zh: '茶', gloss: 'tea; tea plant', en: liveEnTea, bad: 'plants', okSub: 'Tea' },
+    { zh: '在', gloss: 'to exist; to be alive; (of sb or sth) to be (located) at', en: liveEnZai, bad: 'cold', okSub: null },
+  ];
+  for (const row of rows) {
+    const at = row.en.toLowerCase().indexOf(row.bad);
+    const p = {
+      status: 'ok', alignmentReady: true, partial: true, translation: row.en,
+      links: [{ t: '1', e: row.bad, span: [at, at + row.bad.length], status: 'ok' }],
+    };
+    const entry = { gloss: row.gloss, word: row.zh };
+    const hl = ctx.wordHighlight(p, '1', entry, row.zh);
+    assert.notEqual(String(hl.highlightEn).toLowerCase(), row.bad, `${row.zh} must not keep ${row.bad}`);
+    if (row.okSub) {
+      assert.match(String(hl.highlightEn), new RegExp(row.okSub, 'i'), `${row.zh} should locate ${row.okSub}`);
+    } else {
+      assert.equal(hl.highlightEn, '', `${row.zh} with no glossable span stays empty`);
+    }
+    ctx.sanitizeFocusLink(p, '1', entry, row.zh);
+    const link = p.links.find((l) => l.t === '1');
+    assert.notEqual(String(link.e).toLowerCase(), row.bad, `in-page link for ${row.zh} must not keep ${row.bad}`);
+    if (!row.okSub) {
+      assert.equal(link.e, '');
+      assert.equal(ctx.wordAlignNote(p, '1'), '部分未译');
+    }
+  }
+});
+
+test('wordHighlight keeps good live highlights', () => {
+  for (const c of [
+    { zh: '貢茶', e: 'Tribute Tea', gloss: 'tribute tea；fine quality tea' },
+    { zh: '茶館', e: 'Tea houses', gloss: 'teahouse' },
+    { zh: '根據', e: 'According', gloss: 'according to; based on; basis' },
+    { zh: '宋代', e: 'Song Dynasty', gloss: 'Song dynasty (960-1279)' },
+    { zh: '乾隆', e: 'Qianlong', gloss: 'the Qianlong era；Qianlong Emperor' },
+  ]) {
+    const at = liveEnGood.toLowerCase().indexOf(c.e.toLowerCase());
+    assert.ok(at >= 0, c.e);
+    const p = {
+      status: 'ok', partial: false, translation: liveEnGood,
+      links: [{ t: '1', e: c.e, span: [at, at + c.e.length], status: 'ok' }],
+    };
+    const hl = ctx.wordHighlight(p, '1', { gloss: c.gloss }, c.zh);
+    assert.equal(hl.highlightEn, c.e, c.zh);
+  }
+});
+
+test('incomplete align + missing focus → no highlight + 部分未译 note', () => {
+  const p = {
+    status: 'ok',
+    alignmentReady: true,
+    partial: true,
+    translation: liveEnGood,
+    links: [
+      { t: '0', e: 'Tribute Tea', span: [0, 11], status: 'ok' },
+      // focus token 7 absent / empty
+      { t: '7', e: '', span: null, status: '待确认' },
+    ],
+  };
+  assert.equal(ctx.wordHighlight(p, '7', { gloss: 'teahouse' }, '茶館').highlightEn, '');
+  assert.equal(ctx.wordAlignNote(p, '7'), '部分未译');
+});
+
+test('incomplete align + wrong focus link cleared → 部分未译 when locate also fails', () => {
+  const en = 'Nothing matching here at all.';
+  const p = {
+    status: 'ok', alignmentReady: true, partial: true, translation: en,
+    links: [{ t: '3', e: 'the', span: [0, 3], status: 'ok' }],
+  };
+  const entry = { gloss: 'United Kingdom (UK); Britain' };
+  ctx.sanitizeFocusLink(p, '3', entry, '英國');
+  assert.equal(p.links[0].e, '');
+  assert.equal(ctx.wordHighlight(p, '3', entry, '英國').highlightEn, '');
+  assert.equal(ctx.wordAlignNote(p, '3'), '部分未译');
+});
+
+
+
+test('tea appears twice in sentence → gloss re-locate yields no highlight', () => {
+  // AI pointed at wrong span; gloss "tea" occurs twice → must not guess.
+  const en = 'I prefer tea, but green tea is fine too.';
+  const bad = 'prefer';
+  const at = en.toLowerCase().indexOf(bad);
+  const p = {
+    status: 'ok', alignmentReady: true, partial: true, translation: en,
+    links: [{ t: '1', e: bad, span: [at, at + bad.length], status: 'ok' }],
+  };
+  const entry = { gloss: 'tea; tea plant', word: '茶' };
+  assert.equal(ctx.glossOverlapHighlight(bad, entry, '茶'), false);
+  const hits = ctx.collectGlossHits(en, 'tea', ctx.enSentenceBounds(en, at));
+  assert.equal(hits.length, 2, 'fixture must have tea twice');
+  const hl = ctx.wordHighlight(p, '1', entry, '茶');
+  assert.equal(hl.highlightEn, '', 'ambiguous tea must not re-locate');
+  ctx.sanitizeFocusLink(p, '1', entry, '茶');
+  assert.equal(p.links[0].e, '');
+  assert.equal(ctx.wordAlignNote(p, '1'), '部分未译');
+});
+
+if (failures) process.exit(1);
+console.log('PASS gloss-highlight-gate-test');
