@@ -87,3 +87,27 @@ assert.notEqual(en7.slice(span[0], span[1]), hit);
 assert.equal(en7.slice(span[0], span[1]).toLowerCase(), hit.toLowerCase());
 assert.equal(en7.toLowerCase().indexOf(hit.toLowerCase()), 0);
 console.log('PASS align-gloss-repair: case-insensitive phrase/span match contract');
+
+// Forced-incomplete: partial + 英國 unconfirmed + United Kingdom once → repair must NOT invent e
+{
+  const enUk = 'According to ITC statistics, Turkey, Ireland, and the United Kingdom are among the higher-consumption markets.';
+  const alignedUk = {
+    partial: true,
+    links: [
+      { t: '1', e: 'Ireland', span: [enUk.indexOf('Ireland'), enUk.indexOf('Ireland') + 7], status: 'ok' },
+      { t: '2', e: '', span: null, status: '待确认' },
+    ],
+  };
+  const fixedUk = ctx.repairLinksWithGloss(
+    alignedUk,
+    [{ id: '1', t: '愛爾蘭' }, { id: '2', t: '英國' }],
+    { '愛爾蘭': { gloss: 'Ireland' }, '英國': { gloss: 'United Kingdom (UK); Britain' } },
+    enUk,
+    '2' // focusOnly on 英國 — the live WORD_CLICK re-align path
+  );
+  const uk = fixedUk.links.find((l) => String(l.t) === '2');
+  assert.equal(uk.e, '', 'partial+待确认 英國 must stay empty despite unique United Kingdom');
+  assert.equal(uk.status, '待确认');
+  console.log('PASS align-gloss-repair: partial+英國 unconfirmed → no gloss invent');
+}
+

@@ -216,5 +216,34 @@ test('tea appears twice in sentence → gloss re-locate yields no highlight', ()
   assert.equal(ctx.wordAlignNote(p, '1'), '部分未译');
 });
 
+
+test('partial + 英國 unconfirmed + United Kingdom once → no highlight + 部分未译', () => {
+  // Live forced-incomplete: FAULT leaves 英國 as 待确认/e:'' while gloss "United Kingdom"
+  // appears exactly once. Must NOT invent a highlight via gloss re-locate (PM: incomplete
+  // + unconfirmed → no page/panel highlight; frontend carries 部分未译).
+  const en = 'According to ITC statistics, Turkey, Ireland, and the United Kingdom are among the higher-consumption markets.';
+  const entry = { gloss: 'United Kingdom (UK); Britain', word: '英國' };
+  const found = ctx.locateGlossHighlight(en, entry, null);
+  assert.ok(found && /United Kingdom/i.test(found.e), 'fixture: gloss unique-once would find United Kingdom');
+  const p = {
+    status: 'ok',
+    alignmentReady: true,
+    partial: true,
+    translation: en,
+    links: [
+      { t: '1', e: 'Ireland', span: [en.indexOf('Ireland'), en.indexOf('Ireland') + 7], status: 'ok' },
+      { t: '2', e: '', span: null, status: '待确认' },
+    ],
+  };
+  const hl = ctx.wordHighlight(p, '2', entry, '英國');
+  assert.equal(hl.highlightEn, '', 'unconfirmed focus must not highlight even when gloss appears once');
+  assert.equal(hl.highlightSpan, null);
+  assert.equal(ctx.wordAlignNote(p, '2'), '部分未译');
+  // sanitize must not promote empty/待确认 on partial
+  ctx.sanitizeFocusLink(p, '2', entry, '英國');
+  assert.equal(p.links.find((l) => l.t === '2').e, '');
+  assert.equal(ctx.wordAlignNote(p, '2'), '部分未译');
+});
+
 if (failures) process.exit(1);
 console.log('PASS gloss-highlight-gate-test');
