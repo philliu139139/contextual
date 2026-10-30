@@ -7,8 +7,8 @@ import {fetchHandler} from '../../proxy/src/index.js';
 import {ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT} from '../../proxy/src/align.js';
 import {harness} from './scheduler-test.mjs';
 
-for (const phrase of ['不要代码围栏', '不要缩进', '不要换行']) assert.ok(ALIGN_PROMPT_V4.includes(phrase));
-assert.ok(ALIGN_EXISTING_COMPACT.includes('"pairs":[[0,'));
+for (const phrase of ['不要 Markdown', 'i-j=p-q', '待确认']) assert.ok(ALIGN_PROMPT_V4.includes(phrase), phrase);
+assert.ok(ALIGN_EXISTING_COMPACT.includes('"a":') && ALIGN_EXISTING_COMPACT.includes('i-j=p-q'), 'word-index compact prompt');
 const h = harness({latency: 1}), http = [], calls = [];
 const cache = new Map();
 const paragraph = ['甲', '乙', '丙'].map((ch) => ch.repeat(100) + '。').join('');
