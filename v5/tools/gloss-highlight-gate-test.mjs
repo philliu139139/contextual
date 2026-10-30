@@ -29,7 +29,7 @@ const gateConsts = bg.slice(gateStart, gateEnd);
 
 const names = [
   'enSentenceBounds', 'highlightUseful', 'lightStem', 'glossContentSenses', 'glossAnchors',
-  'locateGlossSpan', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
+  'locateGlossSpan', 'collectGlossHits', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
   'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote', 'repairLinksWithGloss',
 ];
 const ctx = {};
@@ -172,6 +172,27 @@ test('repairLinksWithGloss focus-only clears unrepairable bad link', () => {
     '1'
   );
   assert.equal(fixed.links.find((l) => l.t === '1').e, '');
+});
+
+
+test('tea appears twice in sentence → gloss re-locate yields no highlight', () => {
+  // AI pointed at wrong span; gloss "tea" occurs twice → must not guess.
+  const en = 'I prefer tea, but green tea is fine too.';
+  const bad = 'prefer';
+  const at = en.toLowerCase().indexOf(bad);
+  const p = {
+    status: 'ok', alignmentReady: true, partial: true, translation: en,
+    links: [{ t: '1', e: bad, span: [at, at + bad.length], status: 'ok' }],
+  };
+  const entry = { gloss: 'tea; tea plant', word: '茶' };
+  assert.equal(ctx.glossOverlapHighlight(bad, entry, '茶'), false);
+  const hits = ctx.collectGlossHits(en, 'tea', ctx.enSentenceBounds(en, at));
+  assert.equal(hits.length, 2, 'fixture must have tea twice');
+  const hl = ctx.wordHighlight(p, '1', entry, '茶');
+  assert.equal(hl.highlightEn, '', 'ambiguous tea must not re-locate');
+  ctx.sanitizeFocusLink(p, '1', entry, '茶');
+  assert.equal(p.links[0].e, '');
+  assert.equal(ctx.wordAlignNote(p, '1'), '部分未译');
 });
 
 if (failures) process.exit(1);
