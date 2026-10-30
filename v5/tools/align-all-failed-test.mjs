@@ -33,10 +33,12 @@ await test('alignChunked bounds all-failed work to two calls per chunk', async (
       return {norm: null, reason: 'always-fails'};
     },
   });
-  assert.equal(result.chunks.total, 2);
-  assert.equal(result.chunks.failed, 2);
-  assert.deepEqual(result.chunks.diag.map((d) => d.attempts), [2, 2]);
-  assert.equal(calls.length, 4, 'bound: 2 chunks × (initial + one retry) = 4 model calls');
+  // 甲×40 / 乙×40 hard-split at maxTokens=36 → 4 chunks (36+5 twice).
+  assert.equal(result.chunks.total, 4);
+  assert.equal(result.chunks.failed, 4);
+  assert.deepEqual(result.chunks.diag.map((d) => d.attempts), [2, 2, 2, 2]);
+  assert.equal(calls.length, 8, 'bound: 4 chunks × (initial + one retry) = 8 model calls');
+  assert.ok(calls.every((c) => c.attempt <= 1), 'at most one extra round per chunk');
 });
 
 await test('alignChunked retry round re-sends only failed chunks', async () => {
@@ -55,12 +57,17 @@ await test('alignChunked retry round re-sends only failed chunks', async () => {
     },
   });
   assert.equal(result.partial, true);
+  // 甲 chunks succeed once; only the two 乙 chunks are resent on the retry round.
   assert.deepEqual(calls, [
     {ok: true, attempt: 0},
+    {ok: true, attempt: 0},
+    {ok: false, attempt: 0},
     {ok: false, attempt: 0},
     {ok: false, attempt: 1},
+    {ok: false, attempt: 1},
   ]);
-  assert.deepEqual(result.chunks.diag.map((d) => d.attempts), [1, 2]);
+  assert.deepEqual(result.chunks.diag.map((d) => d.attempts), [1, 1, 2, 2]);
+  assert.equal(calls.filter((c) => c.attempt === 1).length, 2, 'retry resends only failed chunks');
 });
 
 function fakeNode(tagName = 'div') {

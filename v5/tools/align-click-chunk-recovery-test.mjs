@@ -52,7 +52,10 @@ for(let i=0;i<200&&!vm.runInContext('docs.get(1).paragraphs.long.alignmentReady'
 }
 assert.ok(paragraph.length>=300);
 assert.equal(http.filter(e=>e.url.endsWith('/align')).length,1,'Worker retries do not cause a second client HTTP request');
-assert.deepEqual(Object.fromEntries(models),{甲:1,乙:2,丙:1},'only the truncated chunk is resent within one extra round');
+// Each 100-char sentence hard-splits into 3 chunks at maxTokens=36 → 9 total.
+// Mock truncates only the first 乙 call; the other two 乙 chunks succeed once, then one retry.
+assert.deepEqual(Object.fromEntries(models),{甲:3,乙:4,丙:3},'9 chunks; only the truncated 乙 chunk is resent within one extra round');
+assert.equal([...models.values()].reduce((a,b)=>a+b,0),10,'total model calls = 3+4+3');
 const aligned=vm.runInContext('docs.get(1).paragraphs.long',h.ctx);
 assert.equal(aligned.status,'ok');
 assert.equal(aligned.partial,false);
@@ -60,4 +63,4 @@ assert.equal(aligned.translation,authority);
 await click();
 await h.advance(1000);
 assert.equal(http.filter(e=>e.url.endsWith('/align')).length,1,'ready paragraph reuses its result');
-console.log('PASS align-click-chunk-recovery: 303 chars, click=1 HTTP, chunk attempts=1/2/1, ready click=0 new');
+console.log('PASS align-click-chunk-recovery: 303 chars→9 chunks, click=1 HTTP, model calls=3/4/3, ready click=0 new');
