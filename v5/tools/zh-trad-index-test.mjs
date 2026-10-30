@@ -67,3 +67,58 @@ assert.equal(headKey('后'), '后');
 assert.equal(headKey('只'), '只');
 
 console.log('PASS zh-trad-index: 乾隆/著作/隻/後/貢茶/貢');
+
+// Segmentation: Intl.Segmenter splits 貢|茶, but dict+trad-index longest-match on a Han run must yield 貢茶.
+function segmentLikeBackground(text) {
+  const seg = new Intl.Segmenter('zh', { granularity: 'word' });
+  const inDict = (w) => Boolean(headKey(w));
+  const isHan = (s) => /\p{Script=Han}/u.test(s);
+  const pieces = [];
+  let han = null;
+  const flushHan = () => {
+    if (!han) return;
+    let i = 0;
+    const base = han.s, str = han.t;
+    while (i < str.length) {
+      let found = '';
+      for (let n = Math.min(8, str.length - i); n > 0; n--) {
+        const w = str.slice(i, i + n);
+        if (inDict(w)) { found = w; break; }
+      }
+      if (!found) found = Array.from(str.slice(i))[0];
+      pieces.push({ w: found, s: base + i, e: base + i + found.length });
+      i += found.length;
+    }
+    han = null;
+  };
+  for (const part of seg.segment(text)) {
+    const hanWord = part.isWordLike && isHan(part.segment);
+    if (hanWord) {
+      if (han && han.s + han.t.length === part.index) han.t += part.segment;
+      else { flushHan(); han = { s: part.index, t: part.segment }; }
+      continue;
+    }
+    flushHan();
+    if (!part.isWordLike) {
+      pieces.push({ w: part.segment, s: part.index, e: part.index + part.segment.length });
+      continue;
+    }
+    let i = 0;
+    while (i < part.segment.length) {
+      let found = '';
+      for (let n = Math.min(8, part.segment.length - i); n > 0; n--) {
+        const w = part.segment.slice(i, i + n);
+        if (inDict(w)) { found = w; break; }
+      }
+      if (!found) found = Array.from(part.segment.slice(i))[0];
+      pieces.push({ w: found, s: part.index + i, e: part.index + i + found.length });
+      i += found.length;
+    }
+  }
+  flushHan();
+  return pieces;
+}
+const gongSeg = segmentLikeBackground('宋代貢茶製作蓬勃發展');
+assert.ok(gongSeg.some((t) => t.w === '貢茶'), `expected 貢茶 in ${gongSeg.map((t) => t.w).join('|')}`);
+assert.equal(headKey('貢茶'), '贡茶');
+console.log('PASS zh-trad-index segment: 貢茶 on traditional run');
