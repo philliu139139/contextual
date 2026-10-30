@@ -54,7 +54,7 @@ await test('background segment keeps 躺平 whole; lookup returns gloss', async 
     crypto: webcrypto, URL, Intl, console, setTimeout, clearTimeout, setInterval, clearInterval, AbortSignal, AbortController,
     fetch: async (url) => {
       const u = String(url);
-      if (u.includes('zh-dict.json')) return { ok: true, json: async () => dict };
+      if (u.includes('zh-dict.json')||u.includes('zh-trad-index.json')) return { ok: true, json: async () => dict };
       if (u.includes('zh-extra.json')) return { ok: true, json: async () => extra };
       return { ok: true, json: async () => ({}) };
     },

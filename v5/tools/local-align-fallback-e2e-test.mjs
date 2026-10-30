@@ -99,7 +99,7 @@ function makeBg(opts = {}) {
     AbortSignal, AbortController,
     fetch: async (url) => {
       const u = String(url);
-      if (u.includes('zh-dict.json')||u.includes('zh-extra.json')) return { ok: true, json: async () => dict };
+      if (u.includes('zh-dict.json')||u.includes('zh-trad-index.json')||u.includes('zh-extra.json')||u.includes('zh-trad-index.json')) return { ok: true, json: async () => dict };
       if (u.includes('zh-extra.json')) return { ok: true, json: async () => ({}) };
       if (u.includes('/v1/translate')) {
         return { ok: true, status: 200, headers: { get: () => null },

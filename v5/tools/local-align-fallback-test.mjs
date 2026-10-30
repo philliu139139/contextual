@@ -73,7 +73,7 @@ function makeEnv(opts = {}) {
     fetch: async (url) => {
       const u = String(url);
       calls.push({ url: u });
-      if (u.includes('zh-dict.json') || u.includes('zh-extra.json')) return { ok: true, json: async () => dict };
+      if (u.includes('zh-dict.json')||u.includes('zh-trad-index.json') || u.includes('zh-extra.json') || u.includes('zh-trad-index.json')) return { ok: true, json: async () => dict };
       if (u.includes('/v1/translate')) {
         return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ translation, links: [], groups: [] }) };
       }

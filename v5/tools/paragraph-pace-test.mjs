@@ -15,7 +15,7 @@ const maxInWindow=(ts,windowMs=60000)=>{
   }
   return max;
 };
-const ctx=vm.createContext({chrome,importScripts(){},crypto:{randomUUID:()=>String(Math.random())},URL,Intl,Date,console,setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController,fetch:async url=>{assert.ok(!String(url).includes('/v1/health'),'no per-paragraph health requests');if(String(url).includes('zh-dict')||String(url).includes('zh-extra')||String(url).includes('zh-tags')){if(String(url).includes('zh-dict'))await new Promise(r=>setTimeout(r,2200));return {ok:true,json:async()=>({})}}
+const ctx=vm.createContext({chrome,importScripts(){},crypto:{randomUUID:()=>String(Math.random())},URL,Intl,Date,console,setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController,fetch:async url=>{assert.ok(!String(url).includes('/v1/health'),'no per-paragraph health requests');if(String(url).includes('zh-dict')||String(url).includes('zh-extra')||String(url).includes('zh-tags')||String(url).includes('zh-trad-index')){if(String(url).includes('zh-dict'))await new Promise(r=>setTimeout(r,2200));return {ok:true,json:async()=>({})}}
   const path=new URL(url).pathname;const now=Date.now();starts.push(now);kinds.push(path);
   if(path==='/v1/translate')translateStartTs.push(now);
   if(path==='/v1/align'){alignStartTs.push(now);alignInflight++;alignInflightMax=Math.max(alignInflightMax,alignInflight);}
