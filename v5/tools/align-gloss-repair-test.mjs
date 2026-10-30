@@ -19,8 +19,8 @@ function extract(name) {
 }
 const ctx = {};
 vm.runInNewContext(
-  ['glossAnchors', 'locateGlossSpan', 'repairLinksWithGloss'].map(extract).join('\n')
-  + ';Object.assign(this,{glossAnchors,locateGlossSpan,repairLinksWithGloss});',
+  ['enSentenceBounds', 'highlightUseful', 'glossAnchors', 'locateGlossSpan', 'repairLinksWithGloss'].map(extract).join('\n')
+  + ';Object.assign(this,{enSentenceBounds,highlightUseful,glossAnchors,locateGlossSpan,repairLinksWithGloss});',
   ctx
 );
 
@@ -47,3 +47,10 @@ const aligned2 = { links: [{ t: '1', e: 'The', span: [0, 3], status: 'ok' }] };
 const fixed2 = ctx.repairLinksWithGloss(aligned2, [{ id: '1', t: '茶館' }], { '茶館': { gloss: 'teahouse' } }, en2);
 assert.match(fixed2.links.find((l) => l.t === '1').e, /tea houses/i);
 console.log('PASS align-gloss-repair: teahouse gloss matches "tea houses"');
+
+const en3 = 'The production of tribute tea flourished during the Song Dynasty.';
+const aligned3 = { links: [{ t: '1', e: 'tea flourished during', span: [26, 47], status: 'ok' }] };
+const fixed3 = ctx.repairLinksWithGloss(aligned3, [{ id: '1', t: '貢茶' }], { '貢茶': { gloss: 'tribute tea；fine quality tea' } }, en3);
+assert.match(fixed3.links.find((l) => l.t === '1').e, /tribute/i);
+assert.ok(!/flourished/i.test(fixed3.links.find((l) => l.t === '1').e));
+console.log('PASS align-gloss-repair: 貢茶 prefers tribute over weak tea span');

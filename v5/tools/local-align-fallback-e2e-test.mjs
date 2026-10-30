@@ -1,5 +1,5 @@
-// E2E: translate OK → align-only daily_cap (429 + Retry-After 3600) → localAlignFallback ON
-// must paint 「本地对齐（参考）」 via the same receiveUpdate path content.js uses in Chrome,
+// E2E: translate OK → align-only daily_cap (429 + Retry-After 3600).
+// Default OFF → card shows only 「部分未译」+重试 (no local). Explicit true → 「本地对齐（参考）」.
 // must NOT freeze the align window, and the side panel card must show label + EN (not only quota).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ function makeBg(opts = {}) {
     localAlignOnly: false,
     proxyUrl: 'http://127.0.0.1:8787', excludedHosts: [],
   };
-  if (!opts.omitFallbackKey) localStore.localAlignFallback = opts.localAlignFallback !== false;
+  if (!opts.omitFallbackKey && opts.localAlignFallback !== undefined) localStore.localAlignFallback = opts.localAlignFallback;
   const translation = opts.translation || "In the Tang dynasty, Lu Yu's Classic of Tea also records tea culture.";
   const event = (n) => ({ addListener: (f) => { listeners[n] = f; } });
   const tabMessages = [];
@@ -318,9 +318,9 @@ await test('side panel: 的 (unlinked) PANEL_WORD must NOT show 本地对齐（�
 
 const STOPLIST = ['的','了','着','过','地','得','之','于','和','与','及','而','也','都','就','在','把','被','对','是','吗','呢','吧','啊'];
 
-await test('default ON (no localAlignFallback key): align-only daily_cap fallback; zero stoplist links', async () => {
+await test('default OFF (missing key): daily_cap card shows only 部分未译+重试, no local links', async () => {
   const h = makeBg({ omitFallbackKey: true, translation: "the people's army" });
-  // No storage listener — shipped get() default must apply.
+  // No storage listener — shipped get() default must be OFF.
 
   const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
   const processCode = source.slice(source.indexOf(' async function process('), source.indexOf(' async function digest('));
@@ -332,14 +332,13 @@ await test('default ON (no localAlignFallback key): align-only daily_cap fallbac
   const host = { shadowRoot: shadow, dataset: {}, isConnected: true };
   const el = { isConnected: true, append() {} };
   let contentListeners = [];
-  // Override translate body for this case via a fresh bg whose fetch already returns Classic of Tea —
-  // paragraph includes 的 so soft-of matching would otherwise link it.
+  const sender2 = { tab: { id: 8 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' };
   const contentCtx = vm.createContext({
-    docId: 'doc', stopped: false,
+    docId: 'doc2', stopped: false,
     partialRequests: new Map(), pendingPromotions: new Map(), pendingAligns: new Map(),
     paragraphs: new Map(), pendingHosts: new Map([[el, host]]),
     queued: new Set(), processed: new Set(), initialRetry: new Map(), pendingRetry: new Set(),
-    crypto: { randomUUID: () => 'p1' }, digest: async () => 'h1',
+    crypto: { randomUUID: () => 'p2' }, digest: async () => 'h2',
     inView: () => true, eligible: () => true, statusHost: () => host,
     stampTiming() {}, clearRecovery() {}, scheduleRecovery() {}, proxyIssue() {}, partStatus() {},
     queueRetry: async (_e, _p, run) => run('visible'),
@@ -347,59 +346,54 @@ await test('default ON (no localAlignFallback key): align-only daily_cap fallbac
     document: { querySelector: () => null, createElement: fakeNode, createTextNode: (t) => ({ textContent: t, nodeType: 3 }), addEventListener() {} },
     eventController: { signal: undefined }, locate: () => null, wrap() {}, recovered() {}, active() {}, stop() {},
     requestParagraph: async (request) => {
-      // Use a dedicated bg with custom translation for stoplist paragraph
       return h.send({
         type: 'PARAGRAPH_REQUEST', priority: 'visible',
-        docId: 'doc', paragraphId: request.paragraphId, hash: request.hash,
+        docId: 'doc2', paragraphId: request.paragraphId || 'p2', hash: request.hash || 'h2',
         paragraph: '人民的军队。',
-      });
+      }, sender2);
     },
     chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener(f) { contentListeners.push(f); }, removeListener() {} } } },
     el,
   });
-  // Rebuild bg fetch translation for this paragraph
-  // (makeBg already returns Classic of Tea — override by sending through panel after align)
   vm.runInContext(processCode + listenerCode, contentCtx);
 
-  // Drive bg directly for stoplist assertions (content path covered above).
-  const sender2 = { tab: { id: 8 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' };
-  const reply = await h.send({
-    type: 'PARAGRAPH_REQUEST', priority: 'visible',
-    docId: 'doc2', paragraphId: 'p2', hash: 'h2',
-    paragraph: '人民的军队。',
-  }, sender2);
-  assert.equal(reply.ok, true);
+  // Build the translation card first so receiveUpdate is armed.
+  await vm.runInContext('process(el)', contentCtx);
+  assert.doesNotMatch(statusText(shadow), /还没好/);
 
-  // Option A: click owns align (daily_cap → local fallback under default ON).
-  let translated = null;
-  for (let i = 0; i < 80; i++) {
-    await h.tick(5);
-    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
-    translated = panel.doc?.paragraphs?.p2;
-    if (translated?.status === 'translated' && translated.translation) break;
-  }
-  assert.equal(translated?.status, 'translated', JSON.stringify(translated));
-  const tok2 = (translated.tokens || []).find((x) => /\p{Script=Han}/u.test(x.w));
+  const before = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
+  const beforePara = before.doc?.paragraphs?.p2 || Object.values(before.doc?.paragraphs || {})[0];
+  assert.ok(beforePara?.translation, 'expected translation before click: ' + JSON.stringify(beforePara));
+  const tok2 = (beforePara.tokens || []).find((x) => /\p{Script=Han}/u.test(x.w));
   assert.ok(tok2, 'expected Han token');
-  await h.send({ type: 'WORD_CLICK', docId: 'doc2', paragraphId: 'p2', token: { w: tok2.w, i: tok2.i } }, sender2);
+  const clickPid = beforePara.paragraphId || 'p2';
+  await h.send({ type: 'WORD_CLICK', docId: 'doc2', paragraphId: clickPid, token: { w: tok2.w, i: tok2.i } }, sender2);
 
   let aligned = null;
   for (let i = 0; i < 120; i++) {
     await h.tick(5);
-    aligned = h.tabMessages.find((x) => x.m?.type === 'PARAGRAPH_ALIGNED' && x.m.paragraphId === 'p2');
+    aligned = h.tabMessages.find((x) => x.m?.type === 'PARAGRAPH_ALIGNED' && (x.m.paragraphId === clickPid || x.m.paragraphId === 'p2'));
     if (aligned) break;
   }
-  assert.ok(aligned, 'must notify PARAGRAPH_ALIGNED under default ON');
-  assert.equal(aligned.m.local, true, JSON.stringify(aligned.m));
-  assert.equal(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.ok(aligned, 'must notify PARAGRAPH_ALIGNED under default OFF');
+  assert.equal(aligned.m.partial, true, JSON.stringify(aligned.m));
+  assert.notEqual(aligned.m.local, true);
+  assert.notEqual(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.equal(aligned.m.error, null, JSON.stringify(aligned.m));
+  assert.equal((aligned.m.links || []).length, 0, 'no local links');
+
+  vm.runInContext('onRuntimeMessage', contentCtx)({ ...aligned.m, docId: 'doc2' });
+  const blob = statusText(shadow);
+  assert.match(blob, /部分未译/, 'card must show 部分未译: ' + blob);
+  assert.match(blob, /重试/, 'card must show 重试: ' + blob);
+  assert.doesNotMatch(blob, /本地对齐/, 'card must not show local align: ' + blob);
+  assert.doesNotMatch(blob, /额度用完/, 'card must not show quota banner: ' + blob);
 
   const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
-  const para = panel.doc?.paragraphs?.p2;
-  assert.equal(para?.local, true, JSON.stringify(para));
-  const tokens = para.tokens || [];
-  const linked = (para.links || []).map((l) => tokens.find((t) => String(t.i) === String(l.t))?.w).filter(Boolean);
-  for (const w of linked) assert.equal(STOPLIST.includes(w), false, 'stoplist linked: ' + w);
-  assert.ok(linked.length >= 1, 'need content-word link: ' + JSON.stringify(linked));
+  const para = panel.doc?.paragraphs?.p2 || panel.doc?.paragraphs?.[clickPid];
+  assert.equal(para?.partial, true, JSON.stringify(para));
+  assert.notEqual(para?.local, true);
+  assert.equal((para?.links || []).length, 0);
 });
 
 await test('explicit localAlignFallback:false disables fallback on daily_cap', async () => {
@@ -431,13 +425,25 @@ await test('explicit localAlignFallback:false disables fallback on daily_cap', a
     para = panel.doc?.paragraphs?.p3;
     if (aligned || para?.error?.code === 'daily_cap' || para?.local) break;
   }
-  // With flag off, either no local paint, or aligned without local label.
-  if (aligned) {
-    assert.notEqual(aligned.m.local, true);
-    assert.notEqual(aligned.m.localAlignLabel, '本地对齐（参考）');
-  }
+  assert.ok(aligned, 'must notify PARAGRAPH_ALIGNED');
+  assert.equal(aligned.m.partial, true, JSON.stringify(aligned.m));
+  assert.notEqual(aligned.m.local, true);
+  assert.notEqual(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.equal(aligned.m.error, null, JSON.stringify(aligned.m));
+  assert.equal((aligned.m.links || []).length, 0);
   assert.notEqual(para?.local, true);
   assert.notEqual(para?.localAlignLabel, '本地对齐（参考）');
+  assert.equal(para?.partial, true, JSON.stringify(para));
+});
+
+
+await test('shipped default: missing localAlignFallback key resolves OFF in background.js', async () => {
+  const bg = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
+  assert.match(bg, /localAlignFallback:false/);
+  assert.match(bg, /localAlignFallback=false;/);
+  // localAlignOnly default must stay untouched
+  assert.match(bg, /localAlignOnly:false/);
+  assert.match(bg, /localAlignOnly=false/);
 });
 
 process.exitCode = failed ? 1 : 0;

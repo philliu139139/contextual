@@ -1,4 +1,5 @@
-// localAlignFallback: default ON (no storage key); explicit false disables;
+// localAlignFallback: default OFF (no storage key); explicit true enables local paint;
+// with default OFF + align daily_cap → 部分未译 (no local links). Explicit true still paints 本地对齐（参考）;
 // stoplist words (的/了/…) never appear as links when fallback runs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -138,30 +139,33 @@ async function test(name, fn) {
   catch (e) { failed++; console.log('FAIL', name, e.stack || e.message); }
 }
 
-await test('default ON (no storage key): daily_cap paints 本地对齐（参考）; stoplist never linked; content link exists', async () => {
+await test('default OFF (missing key): daily_cap → partial 部分未译, no local links', async () => {
   const h = makeEnv({ omitFallbackKey: true });
   h.setAlignMode('daily_cap');
   h.setTranslation("the people's army");
-  // Do NOT fire storage change — rely on chrome.storage.local.get default true.
+  // Do NOT fire storage change — shipped get() default must be false.
   const r = await h.send({
     type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h',
     paragraph: '人民的军队。',
   });
   assert.equal(r.ok, true);
   await clickToAlign(h);
-  const para = await waitPara(h, 31, 'p', (p) => p.local || p.localAlignLabel);
-  assert.equal(para?.local, true, JSON.stringify(para));
-  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
-  assert.equal(para?.error?.code, 'daily_cap');
-  const words = linkedWords(para);
-  for (const w of words) {
-    assert.equal(STOPLIST.includes(w), false, 'stoplist linked: ' + w);
-  }
-  assert.ok(words.length >= 1, 'expected ≥1 content-word link, got ' + JSON.stringify(words) + ' links=' + JSON.stringify(para.links));
-  assert.ok(words.some((w) => w === '人民' || w === '军队'), 'expected 人民 or 军队 linked: ' + JSON.stringify(words));
+  const para = await waitPara(h, 31, 'p', (p) => p?.alignmentReady || p?.partial || p?.local);
+  assert.equal(para?.partial, true, JSON.stringify(para));
+  assert.equal(para?.status, 'ok', JSON.stringify(para));
+  assert.equal(para?.local, false, JSON.stringify(para));
+  assert.equal(para?.localAlignLabel || '', '', JSON.stringify(para));
+  assert.equal(para?.error, null, JSON.stringify(para));
+  assert.equal((para?.links || []).length, 0, 'no local links: ' + JSON.stringify(para?.links));
+  // Lock shipped default: settings() / get() missing key → false.
+  const bg = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
+  assert.match(bg, /localAlignFallback:false/);
+  assert.match(bg, /localAlignFallback=false;/);
+  assert.doesNotMatch(bg, /localAlignFallback:true[,}]/);
+  assert.doesNotMatch(bg, /localAlignFallback=true;/);
 });
 
-await test('explicit false: daily_cap sticky unchanged, no local label', async () => {
+await test('explicit false: daily_cap → partial, no local label, no quota card error', async () => {
   const h = makeEnv({ localAlignFallback: false });
   h.setAlignMode('daily_cap');
   // Sync cached top-level (===true semantics): explicit false must win.
@@ -172,11 +176,12 @@ await test('explicit false: daily_cap sticky unchanged, no local label', async (
   });
   assert.equal(r.ok, true);
   await clickToAlign(h);
-  const para = await waitPara(h, 31, 'p', (p) => p?.error?.code === 'daily_cap' || p?.local);
-  assert.equal(para?.error?.code, 'daily_cap');
-  assert.equal(para?.local, undefined);
-  assert.equal(para?.localAlignLabel, undefined);
-  assert.match(para?.error?.message || '', /额度用完/);
+  const para = await waitPara(h, 31, 'p', (p) => p?.alignmentReady || p?.partial || p?.local);
+  assert.equal(para?.partial, true, JSON.stringify(para));
+  assert.equal(para?.local, false);
+  assert.equal(para?.localAlignLabel || '', '');
+  assert.equal(para?.error, null, JSON.stringify(para));
+  assert.equal((para?.links || []).length, 0);
 });
 
 await test('explicit true: daily_cap local align; 的/是/于 filtered', async () => {
@@ -202,7 +207,8 @@ await test('explicit true: daily_cap local align; 的/是/于 filtered', async (
 
 
 await test('WORD_CLICK card label: linked word shows 本地对齐（参考）; 的 does not', async () => {
-  const h = makeEnv({ omitFallbackKey: true });
+  const h = makeEnv({ localAlignFallback: true });
+  h.listeners.storage?.({ localAlignFallback: { newValue: true } }, 'local');
   h.setAlignMode('daily_cap');
   h.setTranslation("the people's army");
   const sender = { tab: { id: 31 }, frameId: 0, url: 'https://fixture.test/x' };
