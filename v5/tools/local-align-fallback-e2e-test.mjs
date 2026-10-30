@@ -211,9 +211,10 @@ await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no
 
 await test('side_panel: local fallback card shows label + EN, not quota-only sentence', async () => {
   const source = fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
-  // Guard: showLocal path must exist (fails on pre-fix side_panel).
-  assert.match(source, /showLocal/, 'side_panel must special-case local align cards');
+  // Guard: AI + local cards both render .sentence-en (showLocal no longer gates AI-ok).
+  assert.match(source, /localAlignLabel/, 'side_panel must special-case local align cards');
   assert.match(source, /sentence-en/, 'side_panel must render EN sentence for local cards');
+  assert.match(source, /pendingSpecial/, 'pending 还没好/失败/quota must not block real EN');
 
   const nodes = new Map();
   const element = () => {
