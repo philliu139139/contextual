@@ -1,5 +1,5 @@
 // 4a gap: paragraph still queued for align (translate done, align not sent) when scrolled away.
-// Back into view → exactly one align, never stuck 「还没好」, no duplicate.
+// Back into view stays translate-only; a word click then starts exactly one align.
 // Never returns (jump-cancel) → no align / deferred cleared / no stuck leak.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ function setup() {
   vm.runInContext(
     `settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});
      dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);
-     chrome.runtime.sendMessage=async()=>{};
+     chrome.runtime.sendMessage=async()=>{};chrome.sidePanel={setOptions:async()=>{},open:async()=>{}};
      fetch=async(url,init)=>{
        const body=JSON.parse(init.body);
        events.push({path:new URL(url).pathname,body});
@@ -130,15 +130,15 @@ async function test(name, fn) {
   catch (e) { failures++; console.error('FAIL ' + name + ': ' + (e.stack || e)); }
 }
 
-await test('queued for align, scroll away then back → exactly one align, not stuck', async () => {
+await test('translated paragraph scroll away/back stays unaligned until click', async () => {
   const h = setup();
   h.start();
   await h.advance(2000);
   assert.ok(h.translates().length >= 1, 'translate started');
   assert.equal(h.aligns().length, 0, 'align not yet sent');
   assert.equal(h.translation(), 'Complete translation.');
-  assert.equal(h.note(), '还没好');
-  assert.equal(vm.runInContext('pendingAligns.size', h.content), 1);
+  assert.equal(h.note(), '');
+  assert.equal(vm.runInContext('partialRequests.size', h.content), 1, 'aligned listener remains available after translate');
   assert.equal(vm.runInContext('deferredParagraphs.size', h.ctx), 1);
 
   // Scroll away while still queued for align
@@ -147,7 +147,7 @@ await test('queued for align, scroll away then back → exactly one align, not s
   await h.advance(300);
   assert.equal(h.aligns().length, 0);
 
-  // Return → promotePending → exactly one align
+  // Return and viewport promotion stay translate-only until the user clicks.
   h.el.top = 100;
   h.enter();
   h.enter();
@@ -156,7 +156,10 @@ await test('queued for align, scroll away then back → exactly one align, not s
   h.enter();
   await h.flush();
 
-  assert.equal(h.aligns().length, 1, 'exactly one /v1/align after return');
+  assert.equal(h.aligns().length, 0, 'return/promote must not start align');
+  await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'这',i:0}},{tab:{id:1},frameId:0,url:'https://fixture.test/article'});
+  await h.advance(2000);
+  assert.equal(h.aligns().length, 1, 'exactly one /v1/align after click');
   assert.notEqual(h.note(), '还没好');
   await h.advance(2000);
   assert.equal(h.aligns().length, 1, 'no duplicate align');
@@ -166,7 +169,7 @@ await test('queued for align, scroll away + cancel, never returns → no align /
   const h = setup();
   h.start();
   await h.advance(2000);
-  assert.equal(h.note(), '还没好');
+  assert.equal(h.note(), '');
   assert.equal(h.aligns().length, 0);
   h.el.top = -400;
   h.listeners.scroll?.();
@@ -178,4 +181,4 @@ await test('queued for align, scroll away + cancel, never returns → no align /
 });
 
 if (failures) process.exitCode = 1;
-else console.log('PASS queued-scroll-away: return→one align; never-return→no leak');
+else console.log('PASS queued-scroll-away: return→zero align until click; never-return→no leak');

@@ -17,7 +17,7 @@ async function test(name, fn) {
 
 // Case A: promote a member of an in-flight multi-align pack, then jump-cancel demotes+rejects
 // the promoted single; pack timeout hits `if(job.promotedCopy)return` with no solo /v1/align.
-await test('promoted pack member: after demote/cancel + pack timeout, solo align or non-cancelled terminal', async () => {
+await test('viewport promote does not duplicate a background align pack; jump cancels it', async () => {
   const h = harness({
     latency: (p) => (String(p.paragraph || '').includes('\n') ? 8000 : 1),
     mode: (p) => (String(p.paragraph || '').includes('\n') ? 'timeout' : 'ok'),
@@ -33,13 +33,8 @@ await test('promoted pack member: after demote/cancel + pack timeout, solo align
   await h.send({ type: 'PREFETCH_CANCEL', keepParagraphs: [] });
   for (let i = 0; i < 10; i++) await h.advance(2000);
   const results = await Promise.all(jobs);
-  const solo = h.calls.filter((c) => c.payload.paragraph === '段落1');
-  const terminalOk = results[1].ok === true;
-  const terminalError = results[1].ok === false && results[1].code && results[1].code !== 'cancelled';
-  assert.ok(
-    solo.length >= 1 || terminalOk || terminalError,
-    `promoted paragraph must get a solo /v1/align retry or a non-cancelled terminal error; got solo=${solo.length} result=${JSON.stringify(results[1])} calls=${JSON.stringify(h.calls.map((c) => c.payload.paragraph))}`
-  );
+  assert.equal(h.calls.length,2,'viewport promotion does not clone an align pack');
+  assert.equal(results[1].code,'cancelled','unclicked background align is cancelled with its pack');
 });
 
 // Case B: cancelled align through completeAlignment must not stick at translated/还没好.
@@ -55,6 +50,7 @@ await test('completeAlignment cancelled: must not stay translated/还没好 with
     onRemoved: { addListener() {} },
     onUpdated: { addListener() {} },
   };
+  h.ctx.chrome.sidePanel = { setOptions: async () => {}, open: async () => {} };
   h.ctx.fetch = async (url) => {
     if (String(url).includes('/translate')) return { ok: true, status: 200, json: async () => ({ translation: ' Tea. ' }) };
     throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
@@ -66,6 +62,9 @@ await test('completeAlignment cancelled: must not stay translated/还没好 with
       sender
     ),
   ]);
+  assert.equal(reply.data.status, 'translated', 'visible translate must not auto-align');
+  assert.equal(vm.runInContext('deferredParagraphs.size', h.ctx), 1);
+  await h.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: { w: '茶', i: 0 } }, sender);
   await h.advance(2000);
   const para = vm.runInContext('docs.get(1).paragraphs.p', h.ctx);
   const deferred = vm.runInContext('deferredParagraphs.size', h.ctx);

@@ -228,6 +228,32 @@ const alignInput = {
 }
 
 {
+  // A 300+ character paragraph retries only the truncated chunk, once, and keeps successful chunks.
+  const letters = { 甲: "Alpha", 乙: "Beta", 丙: "Gamma" };
+  const paragraph = ["甲", "乙", "丙"].map((ch) => ch.repeat(100) + "。").join("");
+  const tokens = Array.from(paragraph, (t, i) => ({ id: String(i), t }));
+  const calls = new Map();
+  const ai = { async run(_model, args) {
+    const text = JSON.parse(args.messages[1].content).text;
+    const key = text[0];
+    const n = (calls.get(key) || 0) + 1;
+    calls.set(key, n);
+    if (key === "乙" && n === 1) return { response: '{"translation":"Beta sentence,"' };
+    return { response: JSON.stringify({ translation: `${letters[key]} sentence.`, pairs: [[key, `${letters[key]} sentence.`]], groups: [] }), usage: { neurons: 1 } };
+  } };
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: ai };
+  const r = await call(env, "/v1/align", { body: { paragraph, tokens, lang: "zh", target: "en" } });
+  assert.ok(paragraph.length >= 300);
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.partial, false);
+  assert.equal(r.body.chunks.total, 3);
+  assert.deepEqual(r.body.chunks.diag.map((d) => d.attempts), [1, 2, 1]);
+  assert.deepEqual(Object.fromEntries(calls), { 甲: 1, 乙: 2, 丙: 1 });
+  assert.match(r.body.translation, /Alpha sentence\. Beta sentence\. Gamma sentence\./);
+  console.log("ok long paragraph truncation recovery: 300+ chars, only failed chunk retried once");
+}
+
+{
   const { chunkParagraph, alignChunked } = await import("../src/align.js");
   // 36 word tokens + "。" then a trailing letter-less sentence ("」", "\n") that used to become its own chunk.
   const words = Array.from({ length: 36 }, (_, i) => `字${i}`);

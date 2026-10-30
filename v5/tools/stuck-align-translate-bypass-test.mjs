@@ -28,13 +28,14 @@ function setup(){
 const {h,events,sender,aligns,request}=setup();
 const [bg]=await h.drain([request('bg','background')]);
 assert.equal(bg.data.status,'translated');
-assert.equal(aligns().length,0,'background stays deferred until promote');
+assert.equal(aligns().length,0,'background stays deferred until click');
 
 vm.runInContext(`
   const saved=fetch;
   fetch=async(url,init)=>{
-    const body=JSON.parse(init.body);events.push({url,body,at:Date.now()});
+    const body=JSON.parse(init.body);
     if(url.endsWith('/translate')){
+      events.push({url,body,at:Date.now()});
       return new Promise((resolve,reject)=>{
         globalThis.releaseT=()=>resolve({ok:true,json:async()=>({translation:'Blocker.'})});
         init.signal?.addEventListener('abort',()=>reject(init.signal.reason),{once:true});
@@ -49,10 +50,12 @@ await h.advance(30);
 assert.ok(vm.runInContext('translatePending()',h.ctx),'translate must be in flight');
 
 await h.send({type:'PRIORITY_PROMOTE',docId:'doc',paragraphId:'bg',hash:'h-bg'},sender);
+await h.advance(1000);
+assert.equal(aligns().length,0,'promote alone cannot bypass translate by starting align');
 await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'bg',token:{w:'中',i:0}},sender);
 // Bound: promoted align must start within a few seconds even while translatePending.
 await h.advance(3000);
-assert.ok(aligns().length>=1,'promoted/clicked align must start within ~3s despite in-flight translate');
+assert.equal(aligns().length,1,'clicked align starts exactly once within ~3s despite in-flight translate');
 
 h.ctx.releaseT();
 await h.drain([blocker]);

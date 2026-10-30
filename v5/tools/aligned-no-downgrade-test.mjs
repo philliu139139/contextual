@@ -27,13 +27,17 @@ await page.evaluate(() => {
   window.chrome = {
     runtime: {
       sendMessage: (msg) => {
+        if (msg?.type === 'WORD_CLICK') {
+          window.__clicks = (window.__clicks || 0) + 1;
+          return Promise.resolve({ok:true});
+        }
         if (msg?.type !== 'PARAGRAPH_REQUEST') return Promise.resolve({ok:true});
         window.__paraCalls++;
         window.__lastReq = msg;
         const base = {
           paragraphId: msg.paragraphId, hash: msg.hash,
           translation: 'Tea is a traditional drink.',
-          tokens: [], lexicon: {}, links: [], groups: [], missing: [],
+          tokens: [{i:0,w:'茶',s:0,e:1}], lexicon: {}, links: [], groups: [], missing: [],
           error: null, segMode: 'fallback', warnings: [],
         };
         if (window.__paraCalls === 1) {
@@ -54,12 +58,18 @@ await page.evaluate(() => {
 
 await page.addScriptTag({content: contentSrc});
 
-// Wait for first wrap ("还没好" from status=translated).
+// Wait for first translate-only wrap: page status is empty, card-side copy is not involved here.
 await page.waitForFunction(() =>
-  [...document.querySelectorAll('[data-zhext-owned]')].some(h => /还没好/.test(h.shadowRoot?.querySelector('.status')?.textContent||'')),
+  [...document.querySelectorAll('[data-zhext-owned]')].some(h => {
+    const sr=h.shadowRoot;
+    return sr?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'
+      && sr?.querySelector('.status')?.textContent==='';
+  }),
   {timeout: 8000});
 
-// Deliver ALIGNED with partial:true → shows 重试 (receiveUpdate path; not sync-partial auto-retry).
+// The word click owns the align request; then deliver ALIGNED with partial:true → shows 重试.
+await page.click('.zhext-v5-token');
+await page.waitForFunction(() => window.__clicks === 1, {timeout: 2000});
 await page.evaluate(() => {
   const msg = window.__lastReq;
   const aligned = {
@@ -137,4 +147,5 @@ const downgraded = /还没好/.test(final.status);
 console.log(JSON.stringify({label, contentPath, hasGuard, mid, final, downgraded}, null, 2));
 assert.equal(final.translation, 'Tea is a traditional drink.');
 assert.equal(downgraded, false, 'ALIGNED mid-request must not be overwritten by sync status=translated');
+assert.notEqual(final.status, '', 'ALIGNED state must keep its rendered status after the sync return');
 console.log('PASS aligned-no-downgrade: mid-request ALIGNED kept after sync translated return ('+label+')');

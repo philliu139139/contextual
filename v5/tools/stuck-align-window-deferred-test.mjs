@@ -39,12 +39,14 @@ for(let i=0;i<100&&reply===undefined;i++)await h.advance(20);
 await work;
 assert.equal(reply.data.status,'translated');
 assert.equal(aligns().length,0,'no /v1/align while alignmentTight');
-assert.ok(vm.runInContext('[...deferredParagraphs.values()].some(p=>p.msg.paragraphId==="vis"&&p.timer)',h.ctx),
-  'deferred pending must hold a retry timer');
+assert.ok(vm.runInContext('[...deferredParagraphs.values()].some(p=>p.msg.paragraphId==="vis"&&!p.timer)',h.ctx),
+  'translation alone stores deferred without starting an align timer');
 
 await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'vis',token:{w:'中',i:0},lexicon:{pinyin:'zhōng'}},sender);
 await h.advance(100);
 assert.equal(aligns().length,0,'still deferred until pause/window passes');
+assert.ok(vm.runInContext('[...deferredParagraphs.values()].some(p=>p.msg.paragraphId==="vis"&&p.timer)',h.ctx),
+  'clicked align holds a retry timer while the window is tight');
 
 // Expire alignPausedUntil (and any alignStarts window).
 await h.advance(61000);

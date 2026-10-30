@@ -114,7 +114,9 @@ await test('align upstream rate_limit: one redrive then failure, not 还没好',
   await h.drain([
     h.send({ type: 'PARAGRAPH_REQUEST', docId: 'doc', paragraphId: 'p', hash: 'h', paragraph: '茶水、茶粉', priority: 'visible' }, sender),
   ]);
-  // First align fails → upstreamRedrives schedules one more after pause.
+  assert.equal(aligns,0,'visible translation does not auto-align');
+  await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'茶',i:0}},sender);
+  // Clicked align fails → upstreamRedrives schedules one more after pause.
   await h.advance(65000);
   assert.ok(aligns >= 1 && aligns <= 2, `align calls bounded to one extra round, got ${aligns}`);
   // Force enough time for the single redrive to complete.

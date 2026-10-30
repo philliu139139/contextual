@@ -12,7 +12,7 @@ const inViewSrc = source.match(/ const inView=el=>.*?;\};/)[0];
 const N = 145;
 const VIEW = 600;
 const PARA_H = 45;
-const VIS_LAT = 12000; // visible holds through translate+align (production median)
+const VIS_LAT = 12000; // slow translation only; completeness does not wait for alignment
 const BG_LAT = 2000;
 const SCROLL_STEP = Math.floor(VIEW * 0.9);
 const SCROLL_DT = 2500;

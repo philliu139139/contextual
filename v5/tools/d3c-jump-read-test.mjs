@@ -46,7 +46,8 @@ const POST_READ_MS = 5 * 60 * 1000;
 const SLOT_EVIDENCE_PATH = '/workspace/p0-dev/logs/d3c-cold-bench1028-slot-occupancy.json';
 
 const awaitsAlignInReply = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';await completeAlignment\(pending\)/.test(bgSource);
-const releasesAfterTranslate = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';void completeAlignment\(pending\)/.test(bgSource);
+const autoAlignsAfterTranslate = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';void completeAlignment\(pending\)/.test(bgSource);
+const releasesAfterTranslate = !autoAlignsAfterTranslate;
 
 function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), stallLog = [] }) {
   let now = 0, seq = 0, running = 0, runningBackground = 0;
@@ -304,7 +305,7 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
             inflight.get(tKey).settled = true;
             inflight.get(tKey).settledAt = now;
             translated.add(el.id);
-            el._status = '还没好';
+            el._status = holdAlign ? '还没好' : '';
             slotOccupancy.push({
               id: el.id, kind: 'translate', holdAlign,
               startedAt: inflight.get(tKey).startedAt, settledAt: now,
@@ -332,15 +333,6 @@ function contentHarness({ holdAlign, alignMsFor = (id) => bench1028AlignMs(id), 
         el._status = 'done';
         processed.add(el);
         queued.delete(el);
-        if (priority === 'visible') {
-          // Align continues off the content slot (void completeAlignment); still gated to 2 + timeout.
-          const aKey = `a-${el.id}-${requested.length}`;
-          const alignMs = alignMsFor(el.id);
-          inflight.set(aKey, { id: el.id, kind: 'align', priority, startedAt: now, settled: false, alignMs });
-          beginAlign(el, aKey, alignMs, {
-            onDone: () => {},
-          });
-        }
       }
       return 'ok';
     },
@@ -488,7 +480,7 @@ async function runD3c(holdAlign, opts = {}) {
   for (let i = 0; i < 180; i++) {
     h.drain();
     await h.advance(1000);
-    if (h.translated.size >= N && h.aligned.size >= Math.min(20, N)) break;
+    if (h.translated.size >= N && (!holdAlign || h.aligned.size >= Math.min(20, N))) break;
   }
   h.drain();
   const final = h.snap('catchup');
@@ -571,11 +563,12 @@ async function test(name, fn) {
   }
 }
 
-await test('d3c contract: visible PARAGRAPH_REQUEST returns after translate, align is async', async () => {
+await test('d3c contract: visible PARAGRAPH_REQUEST returns after translate; click starts align', async () => {
   assert.equal(awaitsAlignInReply, false, 'background.js must not await completeAlignment in the visible reply path');
-  assert.equal(releasesAfterTranslate, true, 'background.js must void completeAlignment after translate for visible');
+  assert.equal(autoAlignsAfterTranslate, false, 'background.js must not auto-call completeAlignment after translate');
+  assert.equal(releasesAfterTranslate, true);
   const h = harness({ latency: 5000 });
-  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};`, h.ctx);
+  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};chrome.sidePanel={setOptions:async()=>{},open:async()=>{}};`, h.ctx);
   const sender = { tab: { id: 1 }, frameId: 0, url: 'https://fixture.test/article' };
   const work = h.send({ type: 'PARAGRAPH_REQUEST', docId: 'doc', paragraphId: 'p', hash: 'h', paragraph: '中文测试段落内容足够长。', priority: 'visible' }, sender);
   let done = false;
@@ -589,24 +582,27 @@ await test('d3c contract: visible PARAGRAPH_REQUEST returns after translate, ali
   const alignsBefore = h.calls.filter((c) => c.payload.translation !== undefined).length;
   await h.advance(6000);
   const alignsAfter = h.calls.filter((c) => c.payload.translation !== undefined).length;
-  assert.ok(alignsAfter > alignsBefore || alignsBefore >= 1, 'align still runs after the reply');
+  assert.equal(alignsAfter, alignsBefore, 'translation alone must not start align');
+  await h.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: { w: '中', i: 0 } }, sender);
+  await h.advance(6000);
+  assert.equal(h.calls.filter((c) => c.payload.translation !== undefined).length, alignsBefore + 1, 'click starts one align');
 });
 
 await test('d3c jump~59% then home then paced read: 144/144 translated at end-of-read', async () => {
-  assert.equal(releasesAfterTranslate, true, 'test assumes void completeAlignment product semantics');
+  assert.equal(autoAlignsAfterTranslate, false, 'jump/read simulation uses click-owned production semantics');
   const { h, endRead, final, pinAtEnd } = await runD3c(false);
   const stall = h.snaps.find((s) => s.label.startsWith('paced-') && s.waiting > 0);
   const evidence = {
     head: 'swe/p0-fixes',
     scenario: 'd3c jump~59% → 30s → home → 39×2.5s paced read',
     alignLatency: 'bench-1028 (conc3/conc6 cycle + serial longs + stalls every 48)',
-    product: 'void completeAlignment (content slot released after translate)',
+    product: 'translate-only read path; align is click-owned',
     mechanismWas:
       'On 4006809, processParagraph awaited completeAlignment for visible work, so content.js ' +
       'drain kept running-runningBackground occupied through slow align (2 concurrent). Gate ' +
       '`visible? >=20 : bg>=6 || visibleInflight>0` then blocked new translates during paced read ' +
       '(live: ~247s request gap, 39/144; PM ~53/144 cold). Fix: void completeAlignment so the reply returns after ' +
-      'translate; align continues via deferredParagraphs + PARAGRAPH_ALIGNED.',
+      'translate. Option A keeps deferredParagraphs but starts alignment only from WORD_CLICK.',
     endOfRead: endRead,
     catchup: final,
     pinAtEnd,
@@ -622,7 +618,8 @@ await test('d3c jump~59% then home then paced read: 144/144 translated at end-of
     paced0: h.snaps.find((s) => s.label === 'paced-0'),
   }, null, 2));
   assert.equal(endRead.translated, N, `d3c end-of-read translated ${endRead.translated}/${N}`);
-  assert.ok(final.aligned >= 1, 'align catch-up makes progress after read');
+  assert.equal(final.aligned, 0, 'jump and reading never start alignment');
+  assert.equal(h.rateStats().alignHttpStarts, 0, 'scroll-only HTTP alignment count is zero');
   const d3cRate = h.rateStats();
   assertClientHttpLimits(d3cRate, 'd3c-jump-r13');
 });
@@ -647,7 +644,7 @@ await test('d3c regression witness: hold-through-align still fails under bench-1
 
 
 await test('cold paced read bench-1028: old ~53/144 slot-pin; r13 144/144', async () => {
-  assert.equal(releasesAfterTranslate, true, 'r13 product must void completeAlignment');
+  assert.equal(autoAlignsAfterTranslate, false, 'r13 product must not auto-align after translate');
 
   const old = await runCold(true);
   const neu = await runCold(false);
@@ -736,37 +733,38 @@ await test('cold paced read bench-1028: old ~53/144 slot-pin; r13 144/144', asyn
   assertClientHttpLimits(coldStallRate, 'cold-bench1028-r13-stalls');
 });
 
-await test('d3c after jump-home stop: top-screen visible aligns within 30s (visible-first over mid backlog)', async () => {
-  // Real background.js: mid-screen visible translates enqueue sticky-visible deferred aligns;
-  // PREFETCH_CANCEL with keep=top demotes mid; top visibles then align ahead.
-  // bench-1028 conc3 median; with demote, 3 tops / 2 inflight ⇒ ~2 waves ≤30s.
-  // On 7432b30 (no demote) mid FIFO backlog makes top wait >>30s even at 3s — worse at 11s.
+await test('d3c after jump-home: jump/read start no align; clicked top-screen words align within 30s', async () => {
+  // Mid and top paragraphs translate while reading. Only WORD_CLICK creates align work.
   const ALIGN_LAT = BENCH1028_ALIGN_MEDIAN_CONC_MS;
   const MID = 40;
   const TOP = 3;
   const h = harness({ latency: (payload) => (payload.translation !== undefined ? ALIGN_LAT : 200) });
-  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};`, h.ctx);
+  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};chrome.sidePanel={setOptions:async()=>{},open:async()=>{}};`, h.ctx);
   const sender = { tab: { id: 1 }, frameId: 0, url: 'https://fixture.test/article' };
   const req = (paragraphId, priority = 'visible') => h.send({
     type: 'PARAGRAPH_REQUEST', docId: 'd3c', paragraphId, hash: 'h' + paragraphId,
     paragraph: '中文测试段落内容足够长用于对齐。' + paragraphId, priority,
   }, sender);
 
-  // Jump mid: translate many visibles; each void-completeAlignment enqueues align.
+  // Jump mid: translate many visibles without creating align work.
   const midJobs = Array.from({ length: MID }, (_, i) => req('mid' + i, 'visible'));
   await h.advance(MID * 250 + 500);
-  // Let a handful of mid aligns start so queue has real backlog (not only deferred timers).
-  await h.advance(ALIGN_LAT + 500);
   const midAlignStarts = h.calls.filter((c) => c.payload.translation !== undefined).length;
-  assert.ok(midAlignStarts >= 1, 'mid backlog started aligning');
+  assert.equal(midAlignStarts, 0, 'mid-screen reading must not start align');
 
-  // Home: keep only top-screen pending aligns (none yet — demote all mid deferred/queue).
+  // Home: cancel far prefetch, then translate the top screen without aligning it.
   await h.send({ type: 'PREFETCH_CANCEL', docId: 'd3c', keepParagraphs: [] }, sender);
   await h.flush();
 
-  const stopAt = h.now;
   const topJobs = Array.from({ length: TOP }, (_, i) => req('top' + i, 'visible'));
-  // Wait until top paragraphs are aligned (status ok / deferred cleared for top*).
+  await h.advance(TOP * 250 + 500);
+  assert.equal(h.calls.filter((c) => c.payload.translation !== undefined).length, 0, 'top translations still do not align');
+
+  const stopAt = h.now;
+  for (let i = 0; i < TOP; i++) {
+    await h.send({ type: 'WORD_CLICK', docId: 'd3c', paragraphId: 'top' + i, token: { w: '中', i: 0 } }, sender);
+  }
+  // Wait until clicked top paragraphs are aligned (status ok / deferred cleared for top*).
   let alignedTop = 0;
   for (let i = 0; i < 800; i++) {
     await h.advance(50);
@@ -786,27 +784,20 @@ await test('d3c after jump-home stop: top-screen visible aligns within 30s (visi
   assert.equal(alignedTop, TOP, `top screen must fully align (got ${alignedTop}/${TOP})`);
   assert.ok(visibleAlignMs <= 30000, `top-screen visible aligns within 30s after stop (got ${visibleAlignMs}ms)`);
 
-  // Ordering: first align HTTP after stopAt for a top* must precede any new mid* align start after stopAt
-  // (mid may finish in-flight started before cancel; only new starts count).
-  const post = h.calls.filter((c) => c.at >= stopAt && c.payload.translation !== undefined);
-  const firstTop = post.findIndex((c) => String(c.payload.paragraph || '').includes('中文测试段落内容足够长用于对齐。top')
-    || (Array.isArray(c.payload.tokens) && false));
-  // Align payload uses tokens + translation; paragraph text is in translation request only.
-  // Identify via deferred/msg: inspect call body — align has translation string matching Early mock from translate.
-  // Safer: after cancel, next ALIGN_MAX_INFLIGHT=2 starts should be for remaining visible priority.
-  // Check queue ranks: any alignQueue background jobs, visible jobs for top are ahead.
+  // Mid deferred work stays demoted; it never becomes a click-started align backlog.
   const queueSnap = vm.runInContext(`({
     align: alignQueue.map(j=>({id:j.msg.paragraphId,p:j.priority})),
     deferred: [...deferredParagraphs.values()].map(p=>({id:p.msg.paragraphId,p:p.msg.priority,promoted:!!p.msg.promoted}))
   })`, h.ctx);
   const midStillVisible = queueSnap.deferred.filter((d) => String(d.id).startsWith('mid') && d.p === 'visible');
-  assert.equal(midStillVisible.length, 0, 'mid deferred must be demoted off keep set, not sticky-visible');
+  assert.equal(midStillVisible.length, 0, 'mid deferred must be demoted off keep set');
+  assert.equal(midAlignStarts, 0, 'no mid align was started by the jump');
   await h.drain([...midJobs, ...topJobs].map((j) => j.catch(() => null)));
 });
 
 
 await test('bench1028+stalls +5min: old still untranslated; r13 0 untranslated & no slot beyond timeout', async () => {
-  assert.equal(releasesAfterTranslate, true);
+  assert.equal(autoAlignsAfterTranslate, false, 'stall bench must use the click-owned production contract');
   // Serial-heavy + stalls: old holdAlign throughput stays below 144 over +5min; r13 voids content slots.
   const alignMsFor = (id) => bench1028AlignMsSerialHeavy(id, { stallIds: BENCH1028_STALL_IDS });
 
@@ -860,10 +851,7 @@ await test('bench1028+stalls +5min: old still untranslated; r13 0 untranslated &
         `r13 unsettled align id=${u.id} attemptAge=${u.attemptAge} exceeds timeout`);
     }
   }
-  assert.ok(
-    (neu.slotsAtFinal.timeoutEvents || []).length >= 1 || (neu.h.stallLog || []).some((s) => s.kind === 'align-timeout-fired'),
-    'r13 must show align 35s timeout firing on stalled fetches',
-  );
+  assert.equal(neu.h.rateStats().alignHttpStarts, 0, 'read-only path starts no align attempts or timeouts');
   assert.ok(
     (old.slotsAtFinal.timeoutEvents || []).length >= 1,
     'old path also fires 35s timeout on stalls (product AbortSignal.timeout) but content slots stay hold-gated',
@@ -881,21 +869,25 @@ await test('product bg: stalled align fetch aborts at 35s and releases alignInfl
       return controller.signal;
     },
   };
-  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};`, h.ctx);
+  vm.runInContext(`settings=async()=>({proxyUrl:'http://127.0.0.1:8787',excludedHosts:[]});dictionary=async()=>({});persistDoc=async()=>{};docFor=async t=>docs.get(t);chrome.runtime.sendMessage=async()=>{};chrome.tabs.sendMessage=async()=>{};chrome.sidePanel={setOptions:async()=>{},open:async()=>{}};`, h.ctx);
   const sender = { tab: { id: 1 }, frameId: 0, url: 'https://fixture.test/article' };
-  // Two visible paragraphs → both enqueue align after translate (void path).
+  // Visible paragraphs translate first; explicit word clicks enqueue the stalled aligns.
   const jobs = [0, 1, 2].map((i) => h.send({
     type: 'PARAGRAPH_REQUEST', docId: 'stall', paragraphId: 's' + i, hash: 'h' + i,
     paragraph: '中文测试段落内容足够长用于对齐。' + i, priority: 'visible',
   }, sender));
   await h.advance(500); // translates finish (50ms latency)
+  assert.equal(vm.runInContext('alignInflight', h.ctx), 0, 'translate-only path has no align in flight');
+  for (const i of [0, 1, 2]) {
+    await h.send({ type: 'WORD_CLICK', docId: 'stall', paragraphId: 's' + i, token: { w: '中', i: 0 } }, sender);
+  }
   await h.advance(500); // aligns dequeue
   const midInf = vm.runInContext('alignInflight', h.ctx);
   assert.ok(midInf >= 1, `align started (inflight=${midInf})`);
   await h.advance(20000); // still inside first 35s window
   const before = vm.runInContext('alignInflight', h.ctx);
   assert.ok(before >= 1, 'align still held before timeout');
-  // Exhaust retries: 35s +1s +35s +4s +35s ≈ 110s per job, 3 jobs with 2 slots
+  // Exhaust the initial request plus one retry: 35s +1s +35s per clicked paragraph.
   await h.advance(200000);
   await h.drain(jobs.map((j) => j.catch(() => null)));
   const after = vm.runInContext('alignInflight', h.ctx);

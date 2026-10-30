@@ -25,8 +25,10 @@ const ctx=vm.createContext({chrome,importScripts(){},crypto:{randomUUID:()=>Stri
   return {ok:true,json:async()=>({translation:'Complete.',links:[],groups:[]})}}});
 vm.runInContext(fs.readFileSync(new URL('../background.js',import.meta.url),'utf8'),ctx);
 await Promise.all(Array.from({length:4},(_,i)=>new Promise(resolve=>listeners.message({type:'PARAGRAPH_REQUEST',docId:'d',paragraphId:String(i),hash:String(i),paragraph:'这是一段用于验证请求间隔的中文。'},{tab:{id:i+1},frameId:0,url:'https://fixture.test'},r=>{assert.equal(r.ok,true);resolve()}))));
-// r13 voids completeAlignment: reply returns after translate; aligns continue async.
-// Still require the same 4 translate + 4 align fetches and per-lane 150ms gaps — wait for aligns to finish.
+assert.equal(alignStartTs.length,0,'reading translates without auto-align');
+chrome.sidePanel={setOptions:async()=>{},open:async()=>{}};
+await Promise.all(Array.from({length:4},(_,i)=>new Promise(resolve=>listeners.message({type:'WORD_CLICK',docId:'d',paragraphId:String(i),token:{w:'这',i:0}},{tab:{id:i+1},frameId:0,url:'https://fixture.test'},resolve))));
+// Explicit clicks still obey independent lane spacing and concurrency caps.
 const deadline=Date.now()+5000;
 while(starts.length<8 && Date.now()<deadline){
   await new Promise(r=>setTimeout(r,20));
