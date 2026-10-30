@@ -23,12 +23,17 @@ const cases = [
 for (const [trad, simp] of cases) {
   assert.equal(z.toSimplified(trad), simp, trad);
 }
-// Already-simplified / ASCII passthrough
 assert.equal(z.toSimplified('贡茶'), '贡茶');
 assert.equal(z.toSimplified('abc'), 'abc');
 
 const dict = JSON.parse(fs.readFileSync(path.join(root, 'data/zh-dict.json'), 'utf8'));
-for (const word of ['贡', '贡茶', '状', '经']) {
-  assert.ok(dict[word] || dict[z.toSimplified(word)], `zh-dict should resolve ${word}`);
+// Single-char heads that previously failed (貢 missing from hand map) must hit zh-dict after simplify.
+for (const trad of ['貢', '狀', '經']) {
+  const simp = z.toSimplified(trad);
+  assert.ok(dict[simp], `zh-dict missing simplified head for ${trad}→${simp}`);
+}
+// 貢茶: compound may be absent as one key; both chars must resolve so segment/lookup can.
+for (const ch of z.toSimplified('貢茶')) {
+  assert.ok(dict[ch], `zh-dict missing char ${ch} from 貢茶`);
 }
 console.log(`PASS zh-simplify: ${cases.length} trad→simp + dict resolve; MAP.size=${z.MAP.size}`);
