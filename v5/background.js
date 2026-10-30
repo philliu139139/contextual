@@ -63,14 +63,20 @@ function glossContentSenses(entry){const gloss=String(entry?.gloss||(entry?.entr
 // Function-word ZH whose gloss EN is rarely literal; allow only a small EN allowlist (never arbitrary content words like "cold").
 const FUNC_ZH_GATE=new Set(['在','的','了','中','上','下','与','與','和','及','或','把','被','从','從','向','对','對','给','給','跟','比','也','都','就','还','還','又','而','并','並','或是','以及']);
 const FUNC_EN_GATE=new Set(['at','in','on','to','of','for','from','by','as','with','into','onto','upon','about','exist','exists','existing','being','alive','located','and','or','also','too','then','than']);
-function glossOverlapHighlight(e,entry,zhWord){const cur=String(e||'').trim();if(!cur)return false;const curL=cur.toLowerCase();const curToks=(cur.match(/[A-Za-z][A-Za-z'-]{1,}/g)||[]).map(t=>t.toLowerCase());const curStems=new Set(curToks.map(lightStem));if(zhWord&&FUNC_ZH_GATE.has(String(zhWord))){if(curToks.some(t=>FUNC_EN_GATE.has(t)||FUNC_EN_GATE.has(lightStem(t))))return true;/* still allow real gloss overlap below */}
-const senses=glossContentSenses(entry);if(!senses.length){// Proper-noun / transliteration fallback: Capitalized token in EN appears in raw gloss
- const gloss=String(entry?.gloss||'');const caps=cur.match(/[A-Z][A-Za-z'-]{2,}/g)||[];if(caps.some(c=>gloss.toLowerCase().includes(c.toLowerCase())))return true;return highlightUseful(cur);}
-for(const toks of senses){if(toks.length===1){const t=toks[0],st=lightStem(t);if(curStems.has(st)||curL.includes(t))return true;const joined=curToks.join('');const joinedStem=lightStem(joined);if(joined===t||joinedStem===st||t.includes(joined)&&joined.length>=4)return true;continue;}
-  // Multi-token sense: require the head (first content tok) in the highlight; non-head alone (plant from "tea plant") fails.
-  const head=toks[0],headStem=lightStem(head);if(curStems.has(headStem)||curL.includes(head))return true;const phrase=toks.slice(0,3).join(' ');if(curL.includes(phrase))return true;}
-// Capitalized name in highlight that appears in gloss (乾隆→Qianlong)
-const gloss=String(entry?.gloss||'');const caps=cur.match(/[A-Z][A-Za-z'-]{2,}/g)||[];if(caps.some(c=>gloss.toLowerCase().includes(c.toLowerCase())))return true;return false;}
+function glossCapStopword(w){return /^(?:the|a|an|and|or|of|to|in|on|for|with|from|by|as|at|into|onto|upon|that|this|its|his|her|their|them|they|you|your|our|out|any|all|can|may|had|has|have|not|but|than|then|also|only|just|was|were|is|are|be|been|being)$/i.test(String(w||''));}
+function glossContentWords(entry){const gloss=String(entry?.gloss||(entry?.entries&&entry.entries[0]?.gloss)||'');const words=[];const seen=new Set();for(const part of gloss.split(/[;；]/)){const cleaned=part.replace(/\([^)]*\)/g,' ').replace(/\[[^\]]*\]/g,' ').replace(/[^\p{L}\p{N}\s'-]/gu,' ').replace(/\s+/g,' ').trim();if(!cleaned)continue;for(const w of(cleaned.match(/[A-Za-z][A-Za-z'-]{1,}/g)||[])){const low=w.toLowerCase();if(glossCapStopword(low)||low.length<2||seen.has(low))continue;seen.add(low);words.push(low);}}return words;}
+function properNounGlossOverlap(cur,entry){// Capitalised tokens vs gloss content words (stopwords stripped, whole-word/stem).
+ // Sentence-initial = first char of highlight (trimmed span). Stopword capitals (The/A/An) never pass.
+ // Non-stopword proper nouns (Qianlong) pass even when sentence-initial if they whole-word match gloss.
+ const glossWords=glossContentWords(entry);if(!glossWords.length)return false;const glossSet=new Set(glossWords);const glossStems=new Set(glossWords.map(lightStem));const re=/[A-Z][A-Za-z'-]{2,}/g;let m;while((m=re.exec(cur))){const low=m[0].toLowerCase();if(glossCapStopword(low))continue;if(glossSet.has(low)||glossStems.has(lightStem(low)))return true;}return false;}
+function glossPhraseInHighlight(curToks,phraseToks){if(!phraseToks.length||curToks.length<phraseToks.length)return false;for(let i=0;i<=curToks.length-phraseToks.length;i++){if(phraseToks.every((t,j)=>curToks[i+j]===t||lightStem(curToks[i+j])===lightStem(t)))return true;}return false;}
+function glossOverlapHighlight(e,entry,zhWord){const cur=String(e||'').trim();if(!cur)return false;const curToks=(cur.match(/[A-Za-z][A-Za-z'-]{1,}/g)||[]).map(t=>t.toLowerCase());const curStems=new Set(curToks.map(lightStem));if(zhWord&&FUNC_ZH_GATE.has(String(zhWord))){if(curToks.some(t=>FUNC_EN_GATE.has(t)||FUNC_EN_GATE.has(lightStem(t))))return true;/* still allow real gloss overlap below */}
+const senses=glossContentSenses(entry);if(!senses.length){if(properNounGlossOverlap(cur,entry))return true;return highlightUseful(cur);}
+for(const toks of senses){if(toks.length===1){const t=toks[0],st=lightStem(t);if(curStems.has(st))return true;// teahouse ↔ "Tea houses": joined tokens + explicit plural suffix only (no substring)
+const joined=curToks.join('');if(joined===t||joined===t+'s'||joined===t+'es'||t===joined+'s'||t===joined+'es')return true;if(lightStem(joined)===st||lightStem(joined)===t)return true;continue;}
+  // Multi-token sense: head must be a whole-word/stem in the highlight (not substring); non-head alone (plant from "tea plant") fails.
+  const head=toks[0],headStem=lightStem(head);if(curStems.has(headStem))return true;if(glossPhraseInHighlight(curToks,toks.slice(0,3)))return true;}
+if(properNounGlossOverlap(cur,entry))return true;return false;}
 function collectGlossHits(translation,anchor,clamp){if(!translation||!anchor)return [];const lower=translation.toLowerCase();const base=String(anchor).toLowerCase();const needles=[base];if(!base.includes(' ')&&base.length>=6){for(let i=3;i<=base.length-3;i++)needles.push(base.slice(0,i)+' '+base.slice(i));}const lo=clamp?clamp[0]:0,hi=clamp?clamp[1]:translation.length;const hits=[];const seen=new Set();for(const needle of needles){let from=lo;while(from<=hi){const at=lower.indexOf(needle,from);if(at<0||at>=hi)break;if(at+needle.length>hi){from=at+1;continue;}const before=at===0?'':translation[at-1];let end=at+needle.length;while(end<translation.length&&end<hi&&/[A-Za-z]/.test(translation[end]))end++;const after=translation[end]||'';const boundary=ch=>!ch||/[^A-Za-z0-9]/.test(ch);if(boundary(before)&&boundary(after)){const key=at+':' +end;if(!seen.has(key)){seen.add(key);hits.push([at,end]);}}from=at+1;}}return hits;}
 function locateGlossHighlight(translation,entry,hintSpan){const anchors=glossAnchors(entry);if(!translation||!anchors.length)return null;const hint=Array.isArray(hintSpan)?hintSpan[0]:null;const clamp=enSentenceBounds(translation,hint??0);const phrases=anchors.filter(a=>/\s/.test(a));const pool=[...phrases,...anchors.filter(a=>!/\s/.test(a))];// Re-locate only when a gloss anchor occurs EXACTLY ONCE in the current EN sentence (enSentenceBounds). 0 or >1 → no highlight.
 for(const a of pool){const hits=collectGlossHits(translation,a,clamp);if(hits.length!==1)continue;const trimmed=trimEnHighlight(translation,hits[0]);return {e:translation.slice(trimmed[0],trimmed[1]),span:trimmed};}return null;}
@@ -196,7 +202,9 @@ function alignAllFailed(aligned){
  return false;
 }
 
+
 async function completeAlignment(pending){
+
 
  if(pending.running||pending.timer)return;const {msg,sender,result,settings:s,timing,tokens}=pending;if(deferredParagraphs.get(deferredKey(msg,sender))!==pending)return;
  pending.alignRequested=true;

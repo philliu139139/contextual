@@ -79,6 +79,23 @@ test('function-word allowlist: 在→at ok, 在→cold fail', () => {
   assert.equal(ctx.glossOverlapHighlight('cold', { gloss }, '在'), false);
 });
 
+test('substring holes closed: 茶→instead/steam rejected; join teahouse still ok', () => {
+  const gloss = 'tea; tea plant';
+  assert.equal(ctx.glossOverlapHighlight('instead', { gloss }, '茶'), false);
+  assert.equal(ctx.glossOverlapHighlight('steam', { gloss }, '茶'), false);
+  assert.equal(ctx.glossOverlapHighlight('tea', { gloss }, '茶'), true);
+  // teahouse ↔ "Tea houses" via joined tokens, not substring
+  assert.equal(ctx.glossOverlapHighlight('Tea houses', { gloss: 'teahouse' }, '茶館'), true);
+});
+
+test('proper-noun stopword: 乾隆→The rejected; Qianlong ok even sentence-initial', () => {
+  const gloss = 'the Qianlong era；Qianlong Emperor (1711–1799), sixth Qing emperor';
+  assert.equal(ctx.glossOverlapHighlight('The', { gloss }, '乾隆'), false);
+  assert.equal(ctx.glossOverlapHighlight('Qianlong', { gloss }, '乾隆'), true);
+  // sentence-initial The for an arbitrary content word must not pass via gloss "the …"
+  assert.equal(ctx.glossOverlapHighlight('The', { gloss: 'the Song dynasty (960-1279)' }, '宋代'), false);
+});
+
 // Live-shaped sentences (茶 article): wrong AI span must not survive on the card / in-page focus link.
 const liveEnUk = 'Tea drinking later spread to the United Kingdom and beyond.';
 const liveEnTea = 'Tea plants are grown across southern China.';
