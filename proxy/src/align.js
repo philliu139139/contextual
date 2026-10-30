@@ -14,6 +14,7 @@ export const ALIGN_PROMPT_V4 = `任务：把一小段中文译成忠实、自然
 5. 实在无法完成时，只输出 {"translation":"待确认","pairs":[],"groups":[]}。`;
 
 const SENT_END = /[。！？；!?;…]+[”’」』）)]*$/u;
+const CLAUSE_END = /[，、；：,;:]/u;
 
 export function tokenRanges(paragraph, tokens) {
   let cursor = 0;
@@ -26,8 +27,37 @@ export function tokenRanges(paragraph, tokens) {
   });
 }
 
-// Split into chunks of whole sentences, each at most maxTokens tokens (a single long sentence stays whole).
+// Split into chunks of whole sentences, then clauses / hard token boundaries when a sentence is too long.
 const HAS_LETTER = /[\p{L}\p{N}]/u;
+
+function splitLongSentence(sentence, tokens, maxTokens, hadLetterlessTail) {
+  if (sentence.length <= maxTokens) return [sentence];
+  const letterCount = sentence.reduce((n, i) => n + (HAS_LETTER.test(tokens[i].t) ? 1 : 0), 0);
+  const overage = sentence.slice(maxTokens);
+  // Keep the existing behavior for a full sentence plus a tiny glued punctuation tail.
+  if (hadLetterlessTail && letterCount <= maxTokens && overage.every((i) => !HAS_LETTER.test(tokens[i].t))) return [sentence];
+
+  const pieces = [];
+  let piece = [];
+  for (const i of sentence) {
+    piece.push(i);
+    if (CLAUSE_END.test(tokens[i].t) || SENT_END.test(tokens[i].t)) {
+      pieces.push(piece);
+      piece = [];
+    }
+  }
+  if (piece.length) pieces.push(piece);
+
+  const bounded = [];
+  for (const p of pieces) {
+    if (p.length <= maxTokens) {
+      bounded.push(p);
+      continue;
+    }
+    for (let start = 0; start < p.length; start += maxTokens) bounded.push(p.slice(start, start + maxTokens));
+  }
+  return bounded;
+}
 
 export function chunkParagraph(paragraph, tokens, maxTokens = 36) {
   const ranges = tokenRanges(paragraph, tokens);
@@ -35,19 +65,24 @@ export function chunkParagraph(paragraph, tokens, maxTokens = 36) {
   let cur = [];
   tokens.forEach((tok, i) => {
     cur.push(i);
-    if (SENT_END.test(tok.t)) { sentences.push(cur); cur = []; }
+    if (SENT_END.test(tok.t)) { sentences.push({ idx: cur, hadLetterlessTail: false }); cur = []; }
   });
-  if (cur.length) sentences.push(cur);
+  if (cur.length) sentences.push({ idx: cur, hadLetterlessTail: false });
   // A "sentence" with no letters (stray 。, citation marks, newline tokens) is untranslatable on its own:
   // glue it to the previous sentence so it never becomes a 1-character chunk the model can only fail on.
   for (let k = sentences.length - 1; k > 0; k--) {
-    if (!sentences[k].some((i) => HAS_LETTER.test(tokens[i].t))) { sentences[k - 1] = sentences[k - 1].concat(sentences[k]); sentences.splice(k, 1); }
+    if (!sentences[k].idx.some((i) => HAS_LETTER.test(tokens[i].t))) {
+      sentences[k - 1].idx = sentences[k - 1].idx.concat(sentences[k].idx);
+      sentences[k - 1].hadLetterlessTail = true;
+      sentences.splice(k, 1);
+    }
   }
+  const pieces = sentences.flatMap((sentence) => splitLongSentence(sentence.idx, tokens, maxTokens, sentence.hadLetterlessTail));
   const chunks = [];
   let acc = [];
-  for (const s of sentences) {
-    if (acc.length && acc.length + s.length > maxTokens) { chunks.push(acc); acc = []; }
-    acc = acc.concat(s);
+  for (const p of pieces) {
+    if (acc.length && acc.length + p.length > maxTokens) { chunks.push(acc); acc = []; }
+    acc = acc.concat(p);
   }
   if (acc.length) chunks.push(acc);
   return chunks.map((idx) => {
@@ -91,10 +126,6 @@ export function parseAlignOutput(raw) {
   const text = String(raw ?? "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   try { return JSON.parse(text); } catch { /* salvage below */ }
   const str = (m) => { try { return JSON.parse(`"${m}"`); } catch { return null; } };
-  const tm = text.match(/"translation"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-  if (!tm) return null;
-  const translation = str(tm[1]);
-  if (translation == null) return null;
   const pi = text.indexOf('"pairs"');
   const gi = text.indexOf('"groups"');
   const section = (from, to) => (from === -1 ? "" : text.slice(from, to === -1 || to < from ? undefined : to));
@@ -105,7 +136,16 @@ export function parseAlignOutput(raw) {
     while ((m = re.exec(chunk))) { const a = str(m[1]); const b = str(m[2]); if (a != null && b != null) out.push([a, b]); }
     return out;
   };
-  return { translation, pairs: tuples(section(pi, gi)), groups: tuples(section(gi, -1)), salvaged: true };
+  const pairs = tuples(section(pi, gi));
+  const groups = tuples(section(gi, -1));
+  const tm = text.match(/"translation"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (!tm) {
+    if (!pairs.length && !groups.length) return null;
+    return { translation: null, pairs, groups, salvaged: true };
+  }
+  const translation = str(tm[1]);
+  if (translation == null) return null;
+  return { translation, pairs, groups, salvaged: true };
 }
 
 export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTranslation) {
@@ -113,6 +153,7 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
   if (!result || (authoritativeTranslation === undefined && typeof result.translation !== "string")) return null;
   const translation = authoritativeTranslation ?? result.translation.trim();
   if (!translation || translation === "待确认" || translation.length > (authoritativeTranslation === undefined ? 6000 : 12000) || !Array.isArray(result.pairs)) return null;
+  if (result.salvaged && !result.pairs.length && !(Array.isArray(result.groups) && result.groups.length)) return null;
   // A full source sentence cannot faithfully end in an unfinished English clause.
   const sentenceEnd = /[。！？.!?][”’」』）)\]"']*$/u;
   const danglingEnd = /[,，:：;；\-–—][”’」』）)\]"']*$/u;
@@ -139,6 +180,7 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
     }
     for (const i of hit) if (!links.has(i)) links.set(i, entry);
   }
+  if (authoritativeTranslation !== undefined && result.salvaged && links.size === 0) return null;
   const groups = [];
   const usedTok = new Set();
   const usedSpans = [];
