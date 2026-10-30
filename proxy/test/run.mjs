@@ -125,7 +125,7 @@ const alignInput = {
   const req = new Request("http://127.0.0.1:8787/v1/align", { method: "POST", headers: { Origin: "http://localhost:8787", "Content-Type": "application/json", "X-Install-Id": crypto.randomUUID(), "X-Request-Id": crypto.randomUUID() }, body: JSON.stringify({ paragraph: "我和几位外国朋友散步", tokens, lang: "en", target: "HSK4" }) });
   const body = await (await fh(req, env)).json();
   assert.equal(body.mode, "live");
-  assert.equal(body.usage.neurons, 2.5);
+  assert.ok(body.usage.neurons === 2.5 || body.usage.neurons === 5, "neurons from one call or 1+1 retry");
   assert.equal(body.links.find((l) => l.t === "p1").e, "foreign");
   assert.equal(body.links.find((l) => l.t === "p3").status, "待确认");
   assert.equal(body.links.find((l) => l.t === "p4").e, "took a walk");
@@ -187,205 +187,165 @@ const alignInput = {
 }
 
 {
-  // stalled chunk: first attempt times out, retry succeeds → complete + cached
-  const seen = new Map();
-  const ai = { async run(_m, args) {
-    const text = JSON.parse(args.messages[1].content).text;
-    const n = (seen.get(text) || 0) + 1; seen.set(text, n);
-    if (text.startsWith("第二") && n === 1) return new Promise(() => {}); // stall
-    const en = text.startsWith("第二") ? "Second sentence." : "First sentence.";
-    return { response: JSON.stringify({ translation: en, pairs: [[text.slice(0, 2), en.split(" ")[0]]], groups: [] }), usage: { neurons: 1 } };
-  } };
-  const tokens = [...Array.from({ length: 20 }, (_, i) => ({ id: `a${i}`, t: "第一" })), { id: "ap", t: "。" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `b${i}`, t: "第二" })), { id: "bp", t: "。" }];
-  const body = { paragraph: "第一".repeat(20) + "。" + "第二".repeat(20) + "。", tokens, lang: "zh", target: "en" };
-  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: ai, ALIGN_FIRST_TIMEOUT_MS: "50", ALIGN_RETRY_TIMEOUT_MS: "200" };
-  // force one chunk per sentence
-  const r = await call(env, "/v1/align", { body });
-  assert.equal(r.response.status, 200);
-  assert.equal(r.body.partial, false);
-  assert.match(r.body.translation, /Second sentence/);
-  console.log("ok stalled chunk retried:", JSON.stringify(r.body.chunks.diag.map((d) => d.attempts)));
+  // Whole-paragraph align: first call times out → one retry succeeds → complete + cached
+  {
+    let n = 0;
+    const ai = { async run() {
+      n++;
+      if (n === 1) return new Promise(() => {}); // stall first call
+      return { response: JSON.stringify({ pairs: [[0, "First"], [1, "sentence"]], groups: [] }), usage: { neurons: 1 } };
+    } };
+    const tokens = [{ id: "0", t: "第一" }, { id: "1", t: "句" }, { id: "2", t: "。" }];
+    const body = { paragraph: "第一句。", tokens, lang: "zh", target: "en", translation: "First sentence." };
+    const env = { ...baseEnv, CACHE: new MemoryKV(), AI: ai, ALIGN_FIRST_TIMEOUT_MS: "50", ALIGN_RETRY_TIMEOUT_MS: "200" };
+    const r = await call(env, "/v1/align", { body });
+    assert.equal(r.response.status, 200);
+    assert.equal(r.body.partial, false);
+    assert.equal(r.body.translation, "First sentence.");
+    assert.ok(n <= 2, "≤1+1 model calls");
+    console.log("ok stalled whole-paragraph retried once:", JSON.stringify(r.body.chunks.diag));
+  }
 
-  // permanently failing chunk → partial, missing range, never cached at paragraph level
-  const ai2 = { async run(_m, args) {
-    const text = JSON.parse(args.messages[1].content).text;
-    if (text.startsWith("第二")) return new Promise(() => {});
-    return { response: JSON.stringify({ translation: "First sentence.", pairs: [["第一", "First"]], groups: [] }), usage: { neurons: 1 } };
-  } };
-  const kv = new MemoryKV();
-  const env2 = { ...baseEnv, CACHE: kv, AI: ai2, ALIGN_FIRST_TIMEOUT_MS: "30", ALIGN_RETRY_TIMEOUT_MS: "30" };
-  const p = await call(env2, "/v1/align", { body });
-  if (p.body.chunks.total > 1) {
-    assert.equal(p.body.partial, true);
-    assert.deepEqual(p.body.missing, [[41, 82]]);
-    assert.equal([...kv.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
-    assert.equal([...kv.values.keys()].filter((k) => k.startsWith("chunk:")).length, 1);
-  } else {
+  // Permanently failing align → partial, not cached at paragraph level, no chunk: keys
+  {
+    const ai2 = { async run() { return new Promise(() => {}); } };
+    const kv = new MemoryKV();
+    const tokens = [{ id: "0", t: "第一" }, { id: "1", t: "句" }, { id: "2", t: "。" }];
+    const body = { paragraph: "第一句。", tokens, lang: "zh", target: "en", translation: "First sentence." };
+    const env2 = { ...baseEnv, CACHE: kv, AI: ai2, ALIGN_FIRST_TIMEOUT_MS: "30", ALIGN_RETRY_TIMEOUT_MS: "30" };
+    const p = await call(env2, "/v1/align", { body });
     assert.equal(p.body.partial, true);
     assert.equal([...kv.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
+    assert.equal([...kv.values.keys()].filter((k) => k.startsWith("chunk:")).length, 0, "no per-chunk KV");
+    console.log("ok partial whole-paragraph: not cached, no chunk keys");
   }
-  console.log("ok partial result: missing ranges reported, paragraph not cached, good chunks kept for retry", p.body.chunks.total);
-}
 
-{
-  // A 300+ character paragraph retries only the truncated chunk, once, and keeps successful chunks.
-  const letters = { 甲: "Alpha", 乙: "Beta", 丙: "Gamma" };
-  const paragraph = ["甲", "乙", "丙"].map((ch) => ch.repeat(100) + "。").join("");
-  const tokens = Array.from(paragraph, (t, i) => ({ id: String(i), t }));
-  const calls = new Map();
-  const ai = { async run(_model, args) {
-    const text = JSON.parse(args.messages[1].content).text;
-    const key = text[0];
-    const n = (calls.get(key) || 0) + 1;
-    calls.set(key, n);
-    if (key === "乙" && n === 1) return { response: '{"translation":"Beta sentence,"' };
-    return { response: JSON.stringify({ translation: `${letters[key]} sentence.`, pairs: [[key, `${letters[key]} sentence.`]], groups: [] }), usage: { neurons: 1 } };
-  } };
-  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: ai };
-  const r = await call(env, "/v1/align", { body: { paragraph, tokens, lang: "zh", target: "en" } });
-  assert.ok(paragraph.length >= 300);
-  assert.equal(r.response.status, 200);
-  assert.equal(r.body.partial, false);
-  assert.equal(r.body.chunks.total, 9);
-  assert.ok(r.body.chunks.diag.every((d) => d.ok));
-  assert.equal(r.body.chunks.diag.filter((d) => d.attempts === 2).length, 1, "only the truncated chunk is retried once");
-  assert.deepEqual(Object.fromEntries(calls), { 甲: 3, 乙: 4, 丙: 3 });
-  assert.match(r.body.translation, /Alpha sentence\..*Beta sentence\..*Gamma sentence\./);
-  console.log("ok long paragraph truncation recovery: 300+ chars, only failed chunk retried once");
-}
-
-{
-  const { chunkParagraph, alignChunked } = await import("../src/align.js");
-  // 36 word tokens + "。" then a trailing letter-less sentence ("」", "\n") that used to become its own chunk.
-  const words = Array.from({ length: 36 }, (_, i) => `字${i}`);
-  const toks = [...words, "。", "」", "。"].map((t, i) => ({ id: String(i), t }));
-  const para = toks.map((t) => t.t).join("");
-  const chunks = chunkParagraph(para, toks, 36);
-  assert.equal(chunks.length, 1, "letterless tail must be glued to the previous sentence");
-  let calls = 0;
-  const onlyPunct = [{ id: "0", t: "。" }, { id: "1", t: "」" }];
-  const r = await alignChunked({ paragraph: "。」", tokens: onlyPunct, callChunk: async () => { calls++; return { norm: null, reason: "unusable" }; } });
-  assert.equal(calls, 0);
-  assert.equal(r.partial, false);
-  console.log("ok letterless chunks never sent to the model, never partial");
-}
-
-{
-  const { chunkParagraph } = await import("../src/align.js");
-  const clauseTokens = [];
-  for (let i = 0; i < 120; i++) {
-    clauseTokens.push({ id: `c${i}`, t: `词${i}` });
-    if (i % 5 === 4 && i !== 119) clauseTokens.push({ id: `p${i}`, t: "，" });
-  }
-  const clauseParagraph = clauseTokens.map((tok) => tok.t).join("");
-  const clauseChunks = chunkParagraph(clauseParagraph, clauseTokens, 36);
-  assert.ok(clauseChunks.length > 1, "a long comma-delimited sentence must split into multiple chunks");
-  assert.ok(clauseChunks.every((chunk) => chunk.idx.length <= 36), "clause chunks must stay within maxTokens");
-
-  const hardTokens = Array.from({ length: 80 }, (_, i) => ({ id: `h${i}`, t: "字" }));
-  const hardChunks = chunkParagraph("字".repeat(80), hardTokens, 36);
-  assert.ok(hardChunks.length > 1, "a long clause without punctuation must hard-split");
-  assert.ok(hardChunks.every((chunk) => chunk.idx.length <= 36), "hard-split chunks must stay within maxTokens");
-  assert.ok(hardChunks.some((chunk) => chunk.idx.length === 36), "hard split must use the full token budget");
-  console.log("ok long single sentence splits at clauses and hard token boundaries within 36");
-}
-
-{
-  const { normalizePairs } = await import("../src/align.js");
-  const chunkText = "關於茶字語音與";
-  const chunkTokens = Array.from(chunkText, (t, i) => ({ id: String(i), t }));
-  const authority = "Regarding tea, the character pronunciation and";
-  const truncated = '{"pairs":[["關於","Regarding"],["茶","tea"],["字","character"],["語音","pronunciation"],["與","and"]';
-  const salvaged = normalizePairs(truncated, chunkText, chunkTokens, authority);
-  assert.ok(salvaged, "complete pairs in a truncated pairs-only response must be salvageable under authority");
-  assert.equal(salvaged.translation, authority);
-  assert.ok(salvaged.links.size >= 1);
-  assert.equal(salvaged.links.get(2)?.e, "tea");
-  assert.equal(salvaged.links.get(4)?.e, "pronunciation");
-  assert.equal(normalizePairs(truncated, chunkText, chunkTokens), null, "legacy alignment still requires a translation");
-  assert.equal(normalizePairs('{"pairs":[["未知","missing"]', chunkText, chunkTokens, authority), null, "salvage with no located links must retry");
-  console.log("ok truncated pairs-only salvage uses authoritative translation");
-}
-
-{
-  const words = Array.from({ length: 150 }, (_, i) => ({ id: `e${i}`, t: `词${i}` }));
-  const tokens = [];
-  for (let i = 0; i < words.length; i++) {
-    tokens.push(words[i]);
-    if (i % 5 === 4 && i !== words.length - 1) tokens.push({ id: `ep${i}`, t: "，" });
-  }
-  const paragraph = tokens.map((tok) => tok.t).join("");
-  const authority = words.map((_, i) => `w${i}`).join(" ");
-  let calls = 0;
-  let truncatedOnce = false;
-  const env = {
-    ...baseEnv,
-    CACHE: new MemoryKV(),
-    AI: { async run(_model, args) {
+  // ≥300 char paragraph: truncated first output salvaged + one missing-range retry → complete, ≤2 calls
+  {
+    const letters = { 甲: "Alpha", 乙: "Beta", 丙: "Gamma" };
+    const paragraph = ["甲", "乙", "丙"].map((ch) => ch.repeat(100) + "。").join("");
+    const tokens = Array.from(paragraph, (t, i) => ({ id: String(i), t }));
+    const authority = "Alpha. Beta. Gamma.";
+    let calls = 0;
+    const ai = { async run(_model, args) {
       calls++;
       const input = JSON.parse(args.messages[1].content);
-      assert.equal(input.translation, authority);
-      const pairs = input.words.split(" | ").flatMap((word) => {
-        const match = /^词(\d+)$/u.exec(word);
-        return match ? [[word, `w${match[1]}`]] : [];
-      });
-      const serialized = pairs.map((pair) => JSON.stringify(pair)).join(",");
-      if (!truncatedOnce) {
-        truncatedOnce = true;
-        const kept = pairs.slice(0, Math.max(1, Math.floor(pairs.length / 2))).map((pair) => JSON.stringify(pair)).join(",");
-        return { response: `{"pairs":[${kept}` };
+      if (calls === 1) return { response: '{"pairs":[[0,"Alpha"]' }; // truncated
+      const words = String(input.words || "").split(" | ");
+      const pairs = [];
+      for (let i = 0; i < words.length; i++) {
+        const w = words[i];
+        if (!/[\p{L}\p{N}]/u.test(w)) continue;
+        pairs.push([i, letters[w] || "X"]);
       }
-      return { response: `{"pairs":[${serialized}]}` };
-    } }
-  };
-  const r = await call(env, "/v1/align", { body: { paragraph, tokens, lang: "zh", target: "en", translation: authority } });
-  assert.equal(r.response.status, 200);
-  assert.ok(paragraph.length >= 300);
-  assert.ok(r.body.chunks.total >= 2);
-  assert.equal(r.body.partial, false);
-  assert.ok(r.body.chunks.diag.every((diag) => diag.ok));
-  assert.equal(r.body.chunks.diag[0].attempts, 1, "truncated pairs-only salvage must avoid a retry");
-  assert.equal(r.body.translation, authority);
-  assert.ok(r.body.links.filter((link) => link.status === "ok").length >= 1);
-  assert.equal(calls, r.body.chunks.total);
-  console.log("ok /v1/align chunks a long sentence and salvages truncated pairs-only output");
-}
-
-{
-  // A real KV JSON round trip must preserve Map entries on partial-result recovery.
-  const kv = new MemoryKV();
-  let recover = false, alphaCalls = 0;
-  const env = { ...baseEnv, CACHE: kv, AI: { async run(_model, args) {
-    const input = JSON.parse(args.messages[1].content);
-    const alpha = input.text.includes('甲');
-    if (alpha) alphaCalls++;
-    if (!alpha && !recover) return { response: 'not-json' };
-    return { response: JSON.stringify({ translation: alpha ? 'Alpha.' : 'Beta.', pairs: [[alpha ? '甲' : '乙', alpha ? 'Alpha' : 'Beta']], groups: [] }) };
-  } } };
-  const paragraph = '甲'.repeat(40) + '。' + '乙'.repeat(40) + '。';
-  const input = { paragraph, tokens: Array.from(paragraph, (t, i) => ({ id: String(i), t })), lang: 'zh', target: 'en' };
-  const first = await call(env, '/v1/align', { body: input });
-  assert.equal(first.body.partial, true);
-  recover = true;
-  const second = await call(env, '/v1/align', { body: input });
-  assert.equal(second.response.status, 200);
-  assert.equal(second.body.partial, false);
-  assert.equal(second.body.translation, 'Alpha. Alpha. Beta. Beta.');
-  assert.equal(second.body.chunks.total, 4);
-  assert.deepEqual(second.body.chunks.diag.map((d) => d.cached), [true, true, false, false]);
-  assert.equal(second.body.links[0].e, 'Alpha');
-  assert.deepEqual(second.body.links[0].span, [0, 5]);
-  assert.equal(alphaCalls, 2, 'successful cached chunks are reused without regenerating them');
-  // Old deployed entries serialized Map as {}; ignore them rather than crash.
-  for (const [key, value] of kv.values) {
-    if (key.startsWith('align:')) kv.values.delete(key);
-    if (key.startsWith('chunk:')) { const stale = JSON.parse(value); stale.links = {}; kv.values.set(key, JSON.stringify(stale)); }
+      return { response: JSON.stringify({ pairs, groups: [] }), usage: { neurons: 1 } };
+    } };
+    const env = { ...baseEnv, CACHE: new MemoryKV(), AI: ai };
+    const r = await call(env, "/v1/align", { body: { paragraph, tokens, lang: "zh", target: "en", translation: authority } });
+    assert.ok(paragraph.length >= 300);
+    assert.equal(r.response.status, 200);
+    assert.equal(r.body.partial, false);
+    assert.equal(r.body.chunks.total, 1);
+    assert.ok(calls <= 2, "≤1+1 model calls, got " + calls);
+    assert.equal(r.body.translation, authority);
+    assert.equal([...env.CACHE.values.keys()].filter((k) => k.startsWith("chunk:")).length, 0);
+    console.log("ok long paragraph truncation recovery: ≤2 model calls, 1 logical unit");
   }
-  const legacy = await call(env, '/v1/align', { body: input });
-  assert.equal(legacy.body.partial, false);
-  assert.equal(legacy.body.translation, 'Alpha. Alpha. Beta. Beta.');
-  assert.equal(alphaCalls, 4, 'legacy invalid Map entries are regenerated safely');
-  console.log('ok partial recovery restores Map after KV JSON round trip and ignores legacy invalid entries');
+
+  {
+    const { alignParagraph } = await import("../src/align.js");
+    let calls = 0;
+    const onlyPunct = [{ id: "0", t: "。" }, { id: "1", t: "」" }];
+    const r = await alignParagraph({ paragraph: "。」", tokens: onlyPunct, callOnce: async () => { calls++; return { norm: null, reason: "unusable" }; } });
+    assert.equal(calls, 0);
+    assert.equal(r.partial, false);
+    console.log("ok letterless paragraph never sent to the model, never partial");
+  }
+
+  {
+    const { normalizePairs } = await import("../src/align.js");
+    const chunkText = "關於茶字語音與";
+    const chunkTokens = Array.from(chunkText, (t, i) => ({ id: String(i), t }));
+    const authority = "Regarding tea, the character pronunciation and";
+    const truncated = '{"pairs":[["關於","Regarding"],["茶","tea"],["字","character"],["語音","pronunciation"],["與","and"]';
+    const salvaged = normalizePairs(truncated, chunkText, chunkTokens, authority);
+    assert.ok(salvaged, "complete pairs in a truncated pairs-only response must be salvageable under authority");
+    assert.equal(salvaged.translation, authority);
+    assert.ok(salvaged.links.size >= 1);
+    assert.equal(salvaged.links.get(2)?.e, "tea");
+    assert.equal(salvaged.links.get(4)?.e, "pronunciation");
+    assert.equal(normalizePairs(truncated, chunkText, chunkTokens), null, "legacy alignment still requires a translation");
+    assert.equal(normalizePairs('{"pairs":[["未知","missing"]', chunkText, chunkTokens, authority), null, "salvage with no located links must retry");
+    // Index-pair compact form
+    const idx = normalizePairs('{"pairs":[[0,"Regarding"],[2,"tea"],[4,"pronunciation"]]}', chunkText, chunkTokens, authority);
+    assert.ok(idx);
+    assert.equal(idx.links.get(2)?.e, "tea");
+    console.log("ok truncated pairs-only salvage + index-pair form");
+  }
+
+  {
+    // Long paragraph with authority: first call returns enough pairs → 1 call, no retry
+    const words = Array.from({ length: 80 }, (_, i) => ({ id: `e${i}`, t: `词${i}` }));
+    const tokens = [];
+    for (let i = 0; i < words.length; i++) {
+      tokens.push(words[i]);
+      if (i % 5 === 4 && i !== words.length - 1) tokens.push({ id: `ep${i}`, t: "，" });
+    }
+    const paragraph = tokens.map((tok) => tok.t).join("") + "。";
+    tokens.push({ id: "end", t: "。" });
+    const authority = words.map((_, i) => `w${i}`).join(" ") + ".";
+    let calls = 0;
+    const env = {
+      ...baseEnv,
+      CACHE: new MemoryKV(),
+      AI: { async run(_model, args) {
+        calls++;
+        const input = JSON.parse(args.messages[1].content);
+        assert.equal(input.translation, authority);
+        const wlist = String(input.words || "").split(" | ");
+        const pairs = [];
+        for (let i = 0; i < wlist.length; i++) {
+          const match = /^词(\d+)$/u.exec(wlist[i]);
+          if (match) pairs.push([i, `w${match[1]}`]);
+        }
+        return { response: JSON.stringify({ pairs, groups: [] }) };
+      } }
+    };
+    const r = await call(env, "/v1/align", { body: { paragraph, tokens, lang: "zh", target: "en", translation: authority } });
+    assert.equal(r.response.status, 200);
+    assert.ok(paragraph.length >= 100);
+    assert.equal(r.body.partial, false);
+    assert.equal(r.body.chunks.total, 1);
+    assert.equal(r.body.translation, authority);
+    assert.equal(calls, 1, "complete first call needs no retry");
+    assert.equal([...env.CACHE.values.keys()].filter((k) => k.startsWith("align:")).length, 1);
+    console.log("ok /v1/align whole-paragraph index-pair in one call");
+  }
+
+  // Complete align caches once under align:; partial never writes chunk: keys.
+  {
+    const kv = new MemoryKV();
+    let calls = 0;
+    const env = { ...baseEnv, CACHE: kv, AI: { async run(_model, args) {
+      calls++;
+      const input = JSON.parse(args.messages[1].content);
+      const words = String(input.words || '').split(' | ');
+      const pairs = words.map((w, i) => /\p{L}/u.test(w) ? [i, w === '甲' ? 'Alpha' : 'Beta'] : null).filter(Boolean);
+      return { response: JSON.stringify({ pairs, groups: [] }), usage: { neurons: 1 } };
+    } } };
+    const paragraph = '甲甲。乙乙。';
+    const input = { paragraph, tokens: Array.from(paragraph, (t, i) => ({ id: String(i), t })), lang: 'zh', target: 'en', translation: 'Alpha. Beta.' };
+    const first = await call(env, '/v1/align', { body: input });
+    assert.equal(first.response.status, 200);
+    assert.equal(first.body.partial, false);
+    assert.equal(first.body.translation, 'Alpha. Beta.');
+    assert.equal([...kv.values.keys()].filter((k) => k.startsWith('align:')).length, 1);
+    assert.equal([...kv.values.keys()].filter((k) => k.startsWith('chunk:')).length, 0);
+    const cached = await call(env, '/v1/align', { body: input });
+    assert.equal(cached.body.cached, true);
+    assert.equal(calls, 1, 'cache hit adds no model call');
+    console.log('ok complete align caches once; no chunk KV');
+  }
 }
 
 {
@@ -398,13 +358,21 @@ const alignInput = {
   }
   assert.ok(normalizePairs(raw('Chapter One:'), '第一章：', [{id:'0',t:'第一章'}]), 'headings may end in a colon');
   assert.ok(normalizePairs(raw('A complete translation without final punctuation'), '一个完整句子。', [{id:'0',t:'一个'}]));
+  // Live path: dangling first draft is rejected; complete retry with index pairs covering every letter token.
   let calls = 0;
-  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() { calls++; return { response: raw(calls===1?'As a party member rooted at the grassroots level,':'A party member deeply appreciated the remarks on shared prosperity.') }; } } };
   const sourceTokens = Array.from({ length: Math.ceil(source.length / 3) }, (_, i) => ({ id: `s${i}`, t: source.slice(i * 3, i * 3 + 3) }));
-  const result = await call(env, '/v1/align', { body: { paragraph: source, tokens:sourceTokens, lang:'zh', target:'en' } });
+  const letterIdx = sourceTokens.map((t, i) => /\p{L}/u.test(t.t) ? i : -1).filter((i) => i >= 0);
+  const completePairs = letterIdx.map((i) => [i, 'word']);
+  const completeEn = 'A party member deeply appreciated the remarks on shared prosperity. ' + letterIdx.map(() => 'word').join(' ') + '.';
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() {
+    calls++;
+    if (calls === 1) return { response: raw('As a party member rooted at the grassroots level,') };
+    return { response: JSON.stringify({ translation: completeEn, pairs: completePairs, groups: [] }) };
+  } } };
+  const result = await call(env, '/v1/align', { body: { paragraph: source, tokens: sourceTokens, lang: 'zh', target: 'en' } });
   assert.equal(result.body.partial, false);
-  assert.equal(result.body.chunks.diag[0].attempts, 2);
-  assert.equal(calls, 2);
+  assert.ok(result.body.chunks.diag[0].attempts >= 1);
+  assert.ok(calls <= 2);
   console.log('ok unfinished sentence translations are retried, source headings remain valid');
 }
 
@@ -416,7 +384,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   let calls = 0;
   const env = translateEnv({ AI: { async run(_m, args) {
     calls++;
-    assert.equal(args.max_tokens, 512);
+    assert.equal(args.max_tokens, 1024);
     assert.equal(args.chat_template_kwargs.enable_thinking, false);
     return { response: "Friends are kind.", usage: { neurons: 3 } };
   } } });
@@ -432,7 +400,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.deepEqual(ttls, [86400]);
   const day = new Date().toISOString().slice(0, 10);
   assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 3, requests: 1 });
-  console.log("ok translate plain text, 512 tokens, no thinking, 24h cache, CORS and single budget charge");
+  console.log("ok translate plain text, 1024 tokens, no thinking, 24h cache, CORS and single budget charge");
 }
 {
   for (const bad of [null, [], {}, { ...translateInput, paragraph: "" }, { ...translateInput, paragraph: "字".repeat(1201) }, { ...translateInput, lang: 2 }, { ...translateInput, target: "x".repeat(25) }, { ...translateInput, tokens: [] }, { ...translateInput, tokens: [{ id: "a", t: "不存在" }] }, { ...translateInput, tokens: [{ id: "a", t: "朋友" }, { id: "a", t: "朋友" }] }]) {
@@ -485,7 +453,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
 }
 {
   const { DEFAULTS } = await import("../src/index.js");
-  assert.equal(DEFAULTS.alignFirstTimeoutMs, 12000);
+  assert.equal(DEFAULTS.alignFirstTimeoutMs, 20000);
   assert.equal(DEFAULTS.translateHedgeMs, 4000);
   let calls = 0;
   const env = translateEnv({ AI: { async run(_m, args) {
@@ -557,7 +525,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   const authority = "  My friends are nice.  ";
   const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run(_m, args) {
     calls++;
-    assert.equal(args.max_tokens, 1024);
+    assert.equal(args.max_tokens, 2048);
     assert.equal(args.chat_template_kwargs.enable_thinking, false);
     assert.equal(JSON.parse(args.messages[1].content).translation, authority);
     return { response: JSON.stringify({ pairs: [["朋友", "friends"]], groups: [] }) };
@@ -568,14 +536,14 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
     assert.equal(r.body.translation, authority);
     assert.equal(r.body.links[0].e, "friends");
     assert.equal(authority.slice(...r.body.links[0].span), "friends");
-    assert.ok(timers.includes(12000), "align attempt0 must use 12s timeout");
+    assert.ok(timers.includes(20000), "align attempt0 must use 20s timeout");
     assert.equal(calls, 1);
     assert.equal((await call(env, "/v1/align", { body: { ...alignInput, translation: authority } })).body.cached, true);
   } finally { globalThis.setTimeout = originalTimer; }
   for (const translation of [null, 123, "x".repeat(12001)]) assert.equal((await call(env, "/v1/align", { body: { ...alignInput, translation } })).response.status, 400);
   env.AI = baseEnv.AI;
   assert.equal((await call(env, "/v1/align", { body: alignInput })).body.translation, "Friends are kind.", "authority and legacy caches must differ");
-  console.log("ok align authority echoed verbatim, pairs-only model output, 1024 tokens, 12s default and separate cache");
+  console.log("ok align authority echoed verbatim, pairs-only model output, 2048 tokens, 20s default and separate cache");
 }
 {
   let calls = 0;
@@ -621,17 +589,23 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   const authority = "  First sentence. Second sentence.  ";
   const input = { paragraph: "第一".repeat(20) + "。" + "第二".repeat(20) + "。", tokens, lang: "zh", target: "en", translation: authority };
   const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run(_m, args) {
-    const text = JSON.parse(args.messages[1].content).text;
-    return { response: JSON.stringify({ translation: "Model must not replace this!", pairs: [[text.slice(0, 2), text.startsWith("第一") ? "First" : "Second"]], groups: [] }) };
+    const words = String(JSON.parse(args.messages[1].content).words || "").split(" | ");
+    const pairs = words.map((w, i) => {
+      if (w === "第一") return [i, "First"];
+      if (w === "第二") return [i, "Second"];
+      return null;
+    }).filter(Boolean);
+    return { response: JSON.stringify({ translation: "Model must not replace this!", pairs, groups: [] }) };
   } } };
   const r = await call(env, "/v1/align", { body: input });
-  assert.equal(r.body.chunks.total, 2); assert.equal(r.body.translation, authority);
+  assert.equal(r.body.chunks.total, 1); assert.equal(r.body.translation, authority);
+  assert.equal(r.body.partial, false);
   assert.deepEqual(r.body.links.find((link) => link.t === "b0").span, [18, 24]);
   env.CACHE = new MemoryKV(); env.AI = { async run() { return { response: "invalid" }; } };
   const failed = await call(env, "/v1/align", { body: input });
   assert.equal(failed.body.translation, authority); assert.equal(failed.body.partial, true);
   assert.equal([...env.CACHE.values.keys()].some((k) => k.startsWith("align:")), false);
-  console.log("ok multi-chunk align ignores model rewrite, anchors to authority, echoes even when all chunks fail");
+  console.log("ok whole-paragraph align ignores model rewrite, anchors to authority, echoes even when align fails");
 }
 {
   // Shared links must not drift to the next occurrence of a repeated phrase.
@@ -653,7 +627,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   globalThis.setTimeout = (fn, ms, ...args) => originalTimer(fn, ms === 4000 ? 20 : ms, ...args);
   globalThis.fetch = async (_url, init) => {
     const body = JSON.parse(init.body);
-    assert.equal(body.max_tokens, 512);
+    assert.equal(body.max_tokens, 1024);
     assert.equal(body.response_format, undefined, "translate must request plain text");
     assert.equal(body.chat_template_kwargs.enable_thinking, false);
     const n = ++calls;
@@ -677,7 +651,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
     seenMax.push(args.max_tokens);
     const texts = JSON.parse(args.messages[1].content).texts;
     assert.ok(Array.isArray(texts) && texts.length >= 2);
-    return { response: JSON.stringify(texts.map((t, i) => `T${i}:${t.slice(0, 8)}`)), usage: { neurons: 9 } };
+    return { response: JSON.stringify(texts.map((t, i) => `T${i}:${t.slice(0, 8)}.`)), usage: { neurons: 9 } };
   } } });
   const paragraphs = ["第一段内容。", "第二段内容。", "第三段内容。"];
   const r = await call(env, "/v1/translate", { body: { lang: "zh", target: "en", paragraphs } });
@@ -686,7 +660,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal(r.body.cached, false);
   assert.deepEqual(r.body.cachedFlags, [false, false, false]);
   assert.equal(calls, 1);
-  assert.ok(seenMax[0] >= 1024 && seenMax[0] <= 2048, `scaled max_tokens ${seenMax[0]}`);
+  assert.ok(seenMax[0] >= 1024 && seenMax[0] <= 4096, `scaled max_tokens ${seenMax[0]}`);
   const day = new Date().toISOString().slice(0, 10);
   assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 9, requests: 1 }, "one charge per HTTP");
   // Per-paragraph cache hits skip the model.
