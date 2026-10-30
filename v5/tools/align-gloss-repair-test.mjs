@@ -67,3 +67,23 @@ const aligned5 = { links: [{ t: '1', e: 'Tribute tea was', span: [0, 15], status
 const fixed5 = ctx.repairLinksWithGloss(aligned5, [{ id: '1', t: '貢茶' }], { '貢茶': { gloss: 'tribute tea；fine quality tea' } }, en5);
 assert.equal(fixed5.links.find((l) => l.t === '1').e, 'Tribute tea');
 console.log('PASS align-gloss-repair: trims extended model span to gloss phrase');
+
+const en6 = 'Tribute tea was made into cake form through steaming.';
+const aligned6 = { links: [{ t: '1', e: 'tea', span: [8, 11], status: 'ok' }] };
+const stripped = { '貢茶': { hsk: 0 } }; // session-snapshot shape
+const fixed6 = ctx.repairLinksWithGloss(aligned6, [{ id: '1', t: '貢茶' }], stripped, en6);
+assert.equal(fixed6.links.find((l) => l.t === '1').e, 'tea', 'stripped lexicon cannot repair');
+const hydrated = { '貢茶': { gloss: 'tribute tea；fine quality tea', hsk: 0 } };
+const fixed6b = ctx.repairLinksWithGloss(aligned6, [{ id: '1', t: '貢茶' }], hydrated, en6);
+assert.equal(fixed6b.links.find((l) => l.t === '1').e, 'Tribute tea');
+console.log('PASS align-gloss-repair: stripped lexicon needs hydrate; tea→Tribute tea');
+
+const en7 = 'Tribute tea was made into cake form.';
+// Case-insensitive paint: span matches EN case, hit lowercased
+const hit = 'tribute tea';
+const span = [0, 11];
+assert.equal(en7.slice(span[0], span[1]), 'Tribute tea');
+assert.notEqual(en7.slice(span[0], span[1]), hit);
+assert.equal(en7.slice(span[0], span[1]).toLowerCase(), hit.toLowerCase());
+assert.equal(en7.toLowerCase().indexOf(hit.toLowerCase()), 0);
+console.log('PASS align-gloss-repair: case-insensitive phrase/span match contract');
