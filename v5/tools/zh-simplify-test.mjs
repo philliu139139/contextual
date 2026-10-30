@@ -36,4 +36,6 @@ for (const trad of ['貢', '狀', '經']) {
 for (const ch of z.toSimplified('貢茶')) {
   assert.ok(dict[ch], `zh-dict missing char ${ch} from 貢茶`);
 }
+assert.equal(z.toSimplified('乾'), '乾', 'one-to-many 乾 kept');
+assert.equal(z.toSimplified('乾隆'), '乾隆');
 console.log(`PASS zh-simplify: ${cases.length} trad→simp + dict resolve; MAP.size=${z.MAP.size}`);

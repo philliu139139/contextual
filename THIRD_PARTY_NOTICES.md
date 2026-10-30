@@ -7,6 +7,7 @@
 - Referenced work: CEDICT - Copyright (C) 1997, 1998 Paul Andrew Denisowski
 - Version bundled: 2026-10-19 (data/raw/cedict_1_0_ts_utf-8_mdbg.txt.gz, 125,303 entries)
 - Changes made: converted to a compact JSON format by scripts/build-dict.mjs; entries are not edited.
+- Also derived: `v5/data/zh-trad-index.json` (traditional→simplified word map for heads whose simplified form is in `zh-dict.json`) and the single-char map in `v5/lib/zh-simplify.js` (one-to-many traditional characters are omitted so the original glyph is kept).
 - Generated dictionary data files distributed with this extension also fall under CC BY-SA 4.0.
 
 ## PDF.js (pdfjs-dist)
