@@ -30,7 +30,9 @@ const gateConsts = bg.slice(gateStart, gateEnd);
 const names = [
   'enSentenceBounds', 'highlightUseful', 'lightStem', 'glossContentSenses', 'glossAnchors',
   'locateGlossSpan', 'collectGlossHits', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
+
   'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote', 'repairLinksWithGloss',
+
 ];
 const ctx = {};
 vm.runInNewContext(
@@ -161,6 +163,7 @@ test('incomplete align + wrong focus link cleared → 部分未译 when locate a
   assert.equal(ctx.wordAlignNote(p, '3'), '部分未译');
 });
 
+
 test('repairLinksWithGloss focus-only clears unrepairable bad link', () => {
   const en = 'Nothing matching here at all.';
   const aligned = { links: [{ t: '1', e: 'the', span: [0, 3], status: 'ok' }] };
@@ -173,6 +176,7 @@ test('repairLinksWithGloss focus-only clears unrepairable bad link', () => {
   );
   assert.equal(fixed.links.find((l) => l.t === '1').e, '');
 });
+
 
 
 test('tea appears twice in sentence → gloss re-locate yields no highlight', () => {
