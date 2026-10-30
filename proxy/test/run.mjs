@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fetchHandler, resetBudgetTripForTests } from "../src/index.js";
+import { fetchHandler, resetBudgetTripForTests, DEFAULTS } from "../src/index.js";
 
 class MemoryKV {
   values = new Map();
@@ -525,7 +525,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   const authority = "  My friends are nice.  ";
   const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run(_m, args) {
     calls++;
-    assert.equal(args.max_tokens, 768);
+    assert.equal(args.max_tokens, DEFAULTS.alignMaxTokens);
     assert.equal(args.chat_template_kwargs.enable_thinking, false);
     assert.equal(JSON.parse(args.messages[1].content).translation, authority);
     return { response: JSON.stringify({ pairs: [["朋友", "friends"]], groups: [] }) };
@@ -543,7 +543,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   for (const translation of [null, 123, "x".repeat(12001)]) assert.equal((await call(env, "/v1/align", { body: { ...alignInput, translation } })).response.status, 400);
   env.AI = baseEnv.AI;
   assert.equal((await call(env, "/v1/align", { body: alignInput })).body.translation, "Friends are kind.", "authority and legacy caches must differ");
-  console.log("ok align authority echoed verbatim, pairs-only model output, 768 tokens, 20s default and separate cache");
+  console.log("ok align authority echoed verbatim, pairs-only model output, default alignMaxTokens, 20s default and separate cache");
 }
 {
   let calls = 0;
