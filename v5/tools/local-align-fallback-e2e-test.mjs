@@ -32,11 +32,14 @@ function fakeNode(tag = 'div') {
   return n;
 }
 
-function makeBg({ localAlignFallback = true } = {}) {
-  const listeners = {}, session = {}, localStore = {
-    localAlignFallback, localAlignOnly: false,
+function makeBg(opts = {}) {
+  const listeners = {}, session = {};
+  const localStore = {
+    localAlignOnly: false,
     proxyUrl: 'http://127.0.0.1:8787', excludedHosts: [],
   };
+  if (!opts.omitFallbackKey) localStore.localAlignFallback = opts.localAlignFallback !== false;
+  const translation = opts.translation || "In the Tang dynasty, Lu Yu's Classic of Tea also records tea culture.";
   const event = (n) => ({ addListener: (f) => { listeners[n] = f; } });
   const tabMessages = [];
   let alignCalls = 0, alignPausedReads = [];
@@ -80,6 +83,12 @@ function makeBg({ localAlignFallback = true } = {}) {
     載: [1, 50, ['zai3', 'record', '']], 的: [1, 10, ['de5', 'of', '']],
     唐: [1, 50, ['tang2', 'Tang', '']], 代: [1, 50, ['dai4', 'era', '']],
     時: [1, 50, ['shi2', 'time', '']], 期: [1, 50, ['qi1', 'period', '']],
+    人民: [1, 100, ['ren2 min2', 'the people', '']], 军队: [1, 100, ['jun1 dui4', 'army', '']],
+    了: [1, 10, ['le5', 'completed action marker', '']], 于: [1, 10, ['yu2', 'in', '']],
+    是: [1, 50, ['shi4', 'is', '']], 喝: [1, 50, ['he1', 'drink', '']],
+    已: [1, 50, ['yi3', 'already', '']], 成: [1, 50, ['cheng2', 'become', '']],
+    一: [1, 50, ['yi1', 'one', '']], 种: [1, 50, ['zhong3', 'kind', '']],
+    文: [1, 50, ['wen2', 'culture', '']], 化: [1, 50, ['hua4', 'culture', '']],
   };
   const ctx = vm.createContext({
     chrome,
@@ -94,7 +103,7 @@ function makeBg({ localAlignFallback = true } = {}) {
       if (u.includes('zh-extra.json')) return { ok: true, json: async () => ({}) };
       if (u.includes('/v1/translate')) {
         return { ok: true, status: 200, headers: { get: () => null },
-          json: async () => ({ translation: "In the Tang dynasty, Lu Yu's Classic of Tea also records tea culture.", links: [], groups: [] }) };
+          json: async () => ({ translation, links: [], groups: [] }) };
       }
       if (u.includes('/v1/align')) {
         alignCalls++;
@@ -245,6 +254,105 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
   assert.match(blob, /Tang dynasty/);
   // Must not collapse the sentence area to quota-only when local is set.
   assert.ok(!/^今天的 AI 额度用完了/.test(blob.split('\n').find((t) => t.includes('额度') || t.includes('Tang')) || ''), blob);
+});
+
+
+const STOPLIST = ['的','了','着','过','地','得','之','于','和','与','及','而','也','都','就','在','把','被','对','是','吗','呢','吧','啊'];
+
+await test('default ON (no localAlignFallback key): align-only daily_cap fallback; zero stoplist links', async () => {
+  const h = makeBg({ omitFallbackKey: true, translation: "the people's army" });
+  // No storage listener — shipped get() default must apply.
+
+  const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const processCode = source.slice(source.indexOf(' async function process('), source.indexOf(' async function digest('));
+  const listenerCode = source.slice(
+    source.indexOf('function onRuntimeMessage('),
+    source.indexOf('chrome.storage.onChanged.addListener(onStorageChange)')
+  );
+  const shadow = fakeNode('shadow');
+  const host = { shadowRoot: shadow, dataset: {}, isConnected: true };
+  const el = { isConnected: true, append() {} };
+  let contentListeners = [];
+  // Override translate body for this case via a fresh bg whose fetch already returns Classic of Tea —
+  // paragraph includes 的 so soft-of matching would otherwise link it.
+  const contentCtx = vm.createContext({
+    docId: 'doc', stopped: false,
+    partialRequests: new Map(), pendingPromotions: new Map(), pendingAligns: new Map(),
+    paragraphs: new Map(), pendingHosts: new Map([[el, host]]),
+    queued: new Set(), processed: new Set(), initialRetry: new Map(), pendingRetry: new Set(),
+    crypto: { randomUUID: () => 'p1' }, digest: async () => 'h1',
+    inView: () => true, eligible: () => true, statusHost: () => host,
+    stampTiming() {}, clearRecovery() {}, scheduleRecovery() {}, proxyIssue() {}, partStatus() {},
+    queueRetry: async (_e, _p, run) => run('visible'),
+    cleanText: () => ({ text: '人民的军队', nodes: [] }),
+    document: { querySelector: () => null, createElement: fakeNode, createTextNode: (t) => ({ textContent: t, nodeType: 3 }), addEventListener() {} },
+    eventController: { signal: undefined }, locate: () => null, wrap() {}, recovered() {}, active() {}, stop() {},
+    requestParagraph: async (request) => {
+      // Use a dedicated bg with custom translation for stoplist paragraph
+      return h.send({
+        type: 'PARAGRAPH_REQUEST', priority: 'visible',
+        docId: 'doc', paragraphId: request.paragraphId, hash: request.hash,
+        paragraph: '人民的军队。',
+      });
+    },
+    chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener(f) { contentListeners.push(f); }, removeListener() {} } } },
+    el,
+  });
+  // Rebuild bg fetch translation for this paragraph
+  // (makeBg already returns Classic of Tea — override by sending through panel after align)
+  vm.runInContext(processCode + listenerCode, contentCtx);
+
+  // Drive bg directly for stoplist assertions (content path covered above).
+  const reply = await h.send({
+    type: 'PARAGRAPH_REQUEST', priority: 'visible',
+    docId: 'doc2', paragraphId: 'p2', hash: 'h2',
+    paragraph: '人民的军队。',
+  }, { tab: { id: 8 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' });
+  assert.equal(reply.ok, true);
+
+  let aligned = null;
+  for (let i = 0; i < 120; i++) {
+    await h.tick(5);
+    aligned = h.tabMessages.find((x) => x.m?.type === 'PARAGRAPH_ALIGNED' && x.m.paragraphId === 'p2');
+    if (aligned) break;
+  }
+  assert.ok(aligned, 'must notify PARAGRAPH_ALIGNED under default ON');
+  assert.equal(aligned.m.local, true, JSON.stringify(aligned.m));
+  assert.equal(aligned.m.localAlignLabel, '本地对齐（参考）');
+
+  const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
+  const para = panel.doc?.paragraphs?.p2;
+  assert.equal(para?.local, true, JSON.stringify(para));
+  const tokens = para.tokens || [];
+  const linked = (para.links || []).map((l) => tokens.find((t) => String(t.i) === String(l.t))?.w).filter(Boolean);
+  for (const w of linked) assert.equal(STOPLIST.includes(w), false, 'stoplist linked: ' + w);
+  assert.ok(linked.length >= 1, 'need content-word link: ' + JSON.stringify(linked));
+});
+
+await test('explicit localAlignFallback:false disables fallback on daily_cap', async () => {
+  const h = makeBg({ localAlignFallback: false, translation: "the people's army" });
+  h.listeners.storage?.({ localAlignFallback: { newValue: false } }, 'local');
+  const reply = await h.send({
+    type: 'PARAGRAPH_REQUEST', priority: 'visible',
+    docId: 'doc3', paragraphId: 'p3', hash: 'h3',
+    paragraph: '人民的军队。',
+  }, { tab: { id: 9 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' });
+  assert.equal(reply.ok, true);
+  let aligned = null, para;
+  for (let i = 0; i < 120; i++) {
+    await h.tick(5);
+    aligned = h.tabMessages.find((x) => x.m?.type === 'PARAGRAPH_ALIGNED' && x.m.paragraphId === 'p3');
+    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 9 }, { url: 'chrome-extension://test/side_panel.html' });
+    para = panel.doc?.paragraphs?.p3;
+    if (aligned || para?.error?.code === 'daily_cap' || para?.local) break;
+  }
+  // With flag off, either no local paint, or aligned without local label.
+  if (aligned) {
+    assert.notEqual(aligned.m.local, true);
+    assert.notEqual(aligned.m.localAlignLabel, '本地对齐（参考）');
+  }
+  assert.notEqual(para?.local, true);
+  assert.notEqual(para?.localAlignLabel, '本地对齐（参考）');
 });
 
 process.exitCode = failed ? 1 : 0;

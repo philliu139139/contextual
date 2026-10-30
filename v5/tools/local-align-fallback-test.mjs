@@ -1,16 +1,23 @@
-// localAlignFallback flag on/off around daily_cap; default OFF keeps sticky copy unchanged.
+// localAlignFallback: default ON (no storage key); explicit false disables;
+// stoplist words (的/了/…) never appear as links when fallback runs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 
-function makeEnv({ localAlignFallback = false } = {}) {
-  const listeners = {}, session = {}, localStore = {
-    localAlignFallback,
+const STOPLIST = ['的', '了', '着', '过', '地', '得', '之', '于', '和', '与', '及', '而', '也', '都', '就', '在', '把', '被', '对', '是', '吗', '呢', '吧', '啊'];
+
+function makeEnv(opts = {}) {
+  // opts.omitFallbackKey: do not put localAlignFallback in storage → shipped default applies
+  const listeners = {}, session = {};
+  const localStore = {
     localAlignOnly: false,
     proxyUrl: 'http://127.0.0.1:8787',
     excludedHosts: [],
   };
+  if (!opts.omitFallbackKey) {
+    localStore.localAlignFallback = opts.localAlignFallback;
+  }
   const event = (n) => ({ addListener: (f) => { listeners[n] = f; } });
   const calls = [];
   const chrome = {
@@ -43,13 +50,19 @@ function makeEnv({ localAlignFallback = false } = {}) {
     tabs: { onRemoved: event('removed'), onUpdated: event('updated'), query: async () => [], create: async () => {} },
     scripting: { executeScript: async () => {} },
   };
+  // Rich dict so wordMAP can link content words; stoplist entries include glosses that appear in EN.
   const dict = {
+    人民: [1, 100, ['ren2 min2', 'the people', '']],
+    的: [1, 10, ['de5', 'of', '']],
+    军队: [1, 100, ['jun1 dui4', 'army', '']],
+    了: [1, 10, ['le5', 'completed action marker', '']],
+    于: [1, 10, ['yu2', 'in', '']],
     茶: [1, 100, ['cha2', 'tea', '']],
     是: [1, 50, ['shi4', 'is', '']],
     好: [1, 50, ['hao3', 'good', '']],
-    的: [1, 10, ['de5', 'of', '']],
   };
   let alignMode = 'ok';
+  let translation = "the people's army";
   const ctx = vm.createContext({
     chrome,
     importScripts: (...paths) => {
@@ -57,18 +70,22 @@ function makeEnv({ localAlignFallback = false } = {}) {
     },
     crypto: webcrypto,
     URL, Intl, console, setTimeout, clearTimeout, setInterval, clearInterval, AbortSignal, AbortController,
-    fetch: async (url, init) => {
+    fetch: async (url) => {
       const u = String(url);
       calls.push({ url: u });
-      if (u.includes('zh-dict.json')||u.includes('zh-extra.json')) return { ok: true, json: async () => dict };
+      if (u.includes('zh-dict.json') || u.includes('zh-extra.json')) return { ok: true, json: async () => dict };
       if (u.includes('/v1/translate')) {
-        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ translation: 'Tea is good.', links: [], groups: [] }) };
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ translation, links: [], groups: [] }) };
       }
       if (u.includes('/v1/align')) {
         if (alignMode === 'daily_cap') {
-          return { ok: false, status: 429, headers: { get: (h) => (h === 'Retry-After' ? '60' : null) }, json: async () => ({ code: 'daily_cap', error: { code: 'daily_cap' } }) };
+          return {
+            ok: false, status: 429,
+            headers: { get: (h) => (h === 'Retry-After' ? '3600' : null) },
+            json: async () => ({ code: 'daily_cap', error: { code: 'daily_cap', message: '今日公共免费额度已用完' } }),
+          };
         }
-        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ translation: 'Tea is good.', links: [{ t: '0', e: 'Tea', span: [0, 3] }], groups: [] }) };
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ translation, links: [{ t: '0', e: 'people', span: [4, 10] }], groups: [] }) };
       }
       return { ok: true, json: async () => ({}) };
     },
@@ -77,7 +94,30 @@ function makeEnv({ localAlignFallback = false } = {}) {
   const send = (m, sender = { tab: { id: 31 }, frameId: 0, url: 'https://fixture.test/x' }) =>
     new Promise((r) => listeners.message(m, sender, r));
   const tick = async (n = 20) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
-  return { send, calls, setAlignMode: (m) => { alignMode = m; }, tick, localStore, listeners };
+  return {
+    send, calls, tick, localStore, listeners,
+    setAlignMode: (m) => { alignMode = m; },
+    setTranslation: (t) => { translation = t; },
+  };
+}
+
+async function waitPara(h, tabId, paragraphId, pred) {
+  let para;
+  for (let i = 0; i < 100; i++) {
+    await h.tick(5);
+    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId }, { url: 'chrome-extension://test/side_panel.html' });
+    para = panel.doc?.paragraphs?.[paragraphId];
+    if (para && pred(para)) return para;
+  }
+  return para;
+}
+
+function linkedWords(para) {
+  const tokens = para.tokens || [];
+  return (para.links || []).map((l) => {
+    const tok = tokens.find((t) => String(t.i) === String(l.t) || String(t.id) === String(l.t));
+    return tok?.w;
+  }).filter(Boolean);
 }
 
 let failed = 0;
@@ -86,43 +126,63 @@ async function test(name, fn) {
   catch (e) { failed++; console.log('FAIL', name, e.stack || e.message); }
 }
 
-await test('flag OFF (default): daily_cap sticky copy unchanged, no local label', async () => {
+await test('default ON (no storage key): daily_cap paints 本地对齐（参考）; stoplist never linked; content link exists', async () => {
+  const h = makeEnv({ omitFallbackKey: true });
+  h.setAlignMode('daily_cap');
+  h.setTranslation("the people's army");
+  // Do NOT fire storage change — rely on chrome.storage.local.get default true.
+  const r = await h.send({
+    type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h',
+    paragraph: '人民的军队。',
+  });
+  assert.equal(r.ok, true);
+  const para = await waitPara(h, 31, 'p', (p) => p.local || p.localAlignLabel);
+  assert.equal(para?.local, true, JSON.stringify(para));
+  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
+  assert.equal(para?.error?.code, 'daily_cap');
+  const words = linkedWords(para);
+  for (const w of words) {
+    assert.equal(STOPLIST.includes(w), false, 'stoplist linked: ' + w);
+  }
+  assert.ok(words.length >= 1, 'expected ≥1 content-word link, got ' + JSON.stringify(words) + ' links=' + JSON.stringify(para.links));
+  assert.ok(words.some((w) => w === '人民' || w === '军队'), 'expected 人民 or 军队 linked: ' + JSON.stringify(words));
+});
+
+await test('explicit false: daily_cap sticky unchanged, no local label', async () => {
   const h = makeEnv({ localAlignFallback: false });
   h.setAlignMode('daily_cap');
-  const r = await h.send({ type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h', paragraph: '茶是好的。' });
+  // Sync cached top-level (===true semantics): explicit false must win.
+  h.listeners.storage?.({ localAlignFallback: { newValue: false } }, 'local');
+  const r = await h.send({
+    type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h',
+    paragraph: '人民的军队。',
+  });
   assert.equal(r.ok, true);
-  let para;
-  for (let i = 0; i < 80; i++) {
-    await h.tick(5);
-    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 31 }, { url: 'chrome-extension://test/side_panel.html' });
-    para = panel.doc?.paragraphs?.p;
-    if (para?.error?.code === 'daily_cap' || para?.local) break;
-  }
+  const para = await waitPara(h, 31, 'p', (p) => p?.error?.code === 'daily_cap' || p?.local);
   assert.equal(para?.error?.code, 'daily_cap');
   assert.equal(para?.local, undefined);
   assert.equal(para?.localAlignLabel, undefined);
   assert.match(para?.error?.message || '', /额度用完/);
 });
 
-await test('flag ON: daily_cap uses local align with 本地对齐（参考）; 的 filtered', async () => {
+await test('explicit true: daily_cap local align; 的/是/于 filtered', async () => {
   const h = makeEnv({ localAlignFallback: true });
   h.setAlignMode('daily_cap');
-  // Seed cached flag used by background
   h.listeners.storage?.({ localAlignFallback: { newValue: true } }, 'local');
-  const r = await h.send({ type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h', paragraph: '茶是好的。' });
+  const r = await h.send({
+    type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h',
+    paragraph: '人民的军队。',
+  });
   assert.equal(r.ok, true);
-  let para;
-  for (let i = 0; i < 100; i++) {
-    await h.tick(5);
-    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 31 }, { url: 'chrome-extension://test/side_panel.html' });
-    para = panel.doc?.paragraphs?.p;
-    if (para?.local || (para?.alignmentReady && para?.localAlignLabel)) break;
-  }
+  const para = await waitPara(h, 31, 'p', (p) => p.local || (p.alignmentReady && p.localAlignLabel));
   assert.equal(para?.local, true, JSON.stringify(para));
   assert.equal(para?.localAlignLabel, '本地对齐（参考）');
-  assert.equal(para?.error?.code, 'daily_cap'); // keepDailyCap
-  const de = (para.tokens || []).find((t) => t.w === '的');
-  if (de) assert.equal((para.links || []).some((l) => String(l.t) === String(de.i)), false);
+  assert.equal(para?.error?.code, 'daily_cap');
+  const words = linkedWords(para);
+  for (const w of STOPLIST) {
+    assert.equal(words.includes(w), false, 'stoplist word linked: ' + w);
+  }
+  assert.ok(words.length >= 1, 'expected content link: ' + JSON.stringify(words));
 });
 
 process.exitCode = failed ? 1 : 0;
