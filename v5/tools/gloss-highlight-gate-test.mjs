@@ -30,9 +30,8 @@ const gateConsts = bg.slice(gateStart, gateEnd);
 const names = [
   'enSentenceBounds', 'highlightUseful', 'lightStem', 'glossContentSenses', 'glossAnchors',
   'locateGlossSpan', 'collectGlossHits', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
-
+  'hasLongerCompoundNeighbor', 'locateUniqueShortGloss',
   'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote', 'repairLinksWithGloss',
-
 ];
 const ctx = {};
 vm.runInNewContext(
@@ -73,9 +72,11 @@ test('glossOverlap accepts the six good highlights', () => {
   }
 });
 
-test('function-word allowlist: 在→at ok, 在→cold fail', () => {
+test('function-word allowlist: 在→at ok, 在→to/cold fail', () => {
   const gloss = 'to exist; to be alive; (of sb or sth) to be (located) at';
   assert.equal(ctx.glossOverlapHighlight('at', { gloss }, '在'), true);
+  assert.equal(ctx.glossOverlapHighlight('in', { gloss }, '在'), true);
+  assert.equal(ctx.glossOverlapHighlight('to', { gloss }, '在'), false, 'gloss stopword to must never count for 在');
   assert.equal(ctx.glossOverlapHighlight('cold', { gloss }, '在'), false);
 });
 
@@ -243,6 +244,52 @@ test('partial + 英國 unconfirmed + United Kingdom once → no highlight + 部�
   ctx.sanitizeFocusLink(p, '2', entry, '英國');
   assert.equal(p.links.find((l) => l.t === '2').e, '');
   assert.equal(ctx.wordAlignNote(p, '2'), '部分未译');
+});
+
+test('在→to rejected even when align linked to', () => {
+  const gloss = 'to exist; to be alive; (of sb or sth) to be (located) at; (used before a verb to indicate an action in progress)';
+  assert.equal(ctx.glossOverlapHighlight('to', { gloss }, '在'), false);
+  const en = 'Tea had yet to become a daily drink in the pre-Qin and Han literature.';
+  const at = en.indexOf(' to ');
+  const p = {
+    status: 'ok', alignmentReady: true, partial: false, translation: en,
+    tokens: [{ w: '在', i: 0 }, { w: '先秦', i: 1 }],
+    links: [{ t: '0', e: 'to', span: [at + 1, at + 3], status: 'ok' }],
+  };
+  const hl = ctx.wordHighlight(p, '0', { gloss, word: '在' }, '在');
+  assert.equal(hl.highlightEn, '', '在 must not keep align "to"');
+  ctx.sanitizeFocusLink(p, '0', { gloss, word: '在' }, '在');
+  assert.equal(p.links[0].e, '');
+});
+
+test('茶 first-char must not take 茶樹 tea-plant span', () => {
+  const gloss = 'tea; tea plant; tea tree';
+  const en = 'Tea is made from the tender leaves of the tea plant.';
+  const plantAt = en.toLowerCase().indexOf('tea plant');
+  const teaAt = en.indexOf('Tea');
+  const p = {
+    status: 'ok', alignmentReady: true, partial: false, translation: en,
+    tokens: [
+      { w: '茶', i: 0, s: 0, e: 1 },
+      { w: '是', i: 1 },
+      { w: '茶樹', i: 2, s: 3, e: 5 },
+    ],
+    links: [
+      { t: '0', e: 'tea plant', span: [plantAt, plantAt + 9], status: 'ok' },
+      { t: '2', e: 'tea plant', span: [plantAt, plantAt + 9], status: 'ok' },
+    ],
+  };
+  assert.equal(ctx.hasLongerCompoundNeighbor(p, '茶'), true);
+  // Multi-word "tea plant" is a valid gloss phrase for 茶 alone, but a longer neighbor 茶樹 blocks it.
+  assert.equal(ctx.glossOverlapHighlight('tea plant', { gloss }, '茶'), true, 'gloss phrase itself still overlaps');
+  const hl = ctx.wordHighlight(p, '0', { gloss, word: '茶' }, '茶');
+  assert.notEqual(String(hl.highlightEn).toLowerCase(), 'tea plant', 'first 茶 must not keep 茶樹 span');
+  // Prefer unique short "Tea" at sentence start when "tea" also appears inside tea plant → ambiguous → empty OR Tea if unique after bounds
+  // "Tea" and "tea" in "tea plant" → two hits for anchor tea → short relocate fails → empty
+  assert.equal(hl.highlightEn, '', 'ambiguous Tea/tea → no invent; never tea plant');
+  ctx.sanitizeFocusLink(p, '0', { gloss, word: '茶' }, '茶');
+  assert.notEqual(String(p.links[0].e).toLowerCase(), 'tea plant');
+  assert.equal(p.links[0].e, '');
 });
 
 if (failures) process.exit(1);

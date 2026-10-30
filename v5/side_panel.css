@@ -16,3 +16,13 @@
 .sentence-en{font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif;color:#3d5c4c;margin:.5em 0}.sentence-en-hit{background:rgba(98,153,124,.38);border-radius:3px;padding:0 .12em}
 
 .align-note{font:12px system-ui;color:#9a5b2e;margin:.25em 0}
+/* Card stack must scroll; gloss above sentence, no clip */
+.standalone-panel>.cards-layer:not([hidden]){display:flex;flex-direction:column;overflow:hidden;inset:54px 0 0}
+.standalone-panel .card-handle{flex:0 0 auto}
+.standalone-panel .card-scroll{flex:1 1 auto;min-height:0;overflow:auto;max-height:none;padding:12px 12px 24px;-webkit-overflow-scrolling:touch}
+.standalone-panel .large-card-host{min-height:0}
+.standalone-panel .large-card{position:relative;overflow:visible}
+.standalone-panel .word-gloss{position:relative;z-index:1;margin:.35em 0;color:#3a5245;font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif}
+.standalone-panel .sentence-en{position:relative;z-index:0;clear:both;margin:.6em 0 .4em}
+.standalone-panel .align-note{margin:.25em 0 .6em;color:#9a5b2e;font:12px system-ui}
+.standalone-panel .ai-box{margin-top:12px;margin-bottom:16px}
