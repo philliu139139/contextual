@@ -120,6 +120,18 @@ function linkedWords(para) {
   }).filter(Boolean);
 }
 
+/** Option A: translate-only until WORD_CLICK starts completeAlignment. */
+async function clickToAlign(h, { docId='d', paragraphId='p', tabId=31, sender } = {}) {
+  const s = sender || { tab: { id: tabId }, frameId: 0, url: 'https://fixture.test/x' };
+  let para = await waitPara(h, tabId, paragraphId, (p) => p?.status === 'translated' && p.translation);
+  assert.ok(para, 'expected translated paragraph before click');
+  const tok = (para.tokens || []).find((x) => /\p{Script=Han}/u.test(x.w));
+  assert.ok(tok, 'expected Han token to click');
+  await h.send({ type: 'WORD_CLICK', docId, paragraphId, token: { w: tok.w, i: tok.i } }, s);
+  return tok;
+}
+
+
 let failed = 0;
 async function test(name, fn) {
   try { await fn(); console.log('PASS', name); }
@@ -136,6 +148,7 @@ await test('default ON (no storage key): daily_cap paints 本地对齐（参考�
     paragraph: '人民的军队。',
   });
   assert.equal(r.ok, true);
+  await clickToAlign(h);
   const para = await waitPara(h, 31, 'p', (p) => p.local || p.localAlignLabel);
   assert.equal(para?.local, true, JSON.stringify(para));
   assert.equal(para?.localAlignLabel, '本地对齐（参考）');
@@ -158,6 +171,7 @@ await test('explicit false: daily_cap sticky unchanged, no local label', async (
     paragraph: '人民的军队。',
   });
   assert.equal(r.ok, true);
+  await clickToAlign(h);
   const para = await waitPara(h, 31, 'p', (p) => p?.error?.code === 'daily_cap' || p?.local);
   assert.equal(para?.error?.code, 'daily_cap');
   assert.equal(para?.local, undefined);
@@ -174,6 +188,7 @@ await test('explicit true: daily_cap local align; 的/是/于 filtered', async (
     paragraph: '人民的军队。',
   });
   assert.equal(r.ok, true);
+  await clickToAlign(h);
   const para = await waitPara(h, 31, 'p', (p) => p.local || (p.alignmentReady && p.localAlignLabel));
   assert.equal(para?.local, true, JSON.stringify(para));
   assert.equal(para?.localAlignLabel, '本地对齐（参考）');
@@ -196,6 +211,7 @@ await test('WORD_CLICK card label: linked word shows 本地对齐（参考）; �
     paragraph: '人民的军队。',
   }, sender);
   assert.equal(r.ok, true);
+  await clickToAlign(h, { sender });
   const para = await waitPara(h, 31, 'p', (p) => p.local || p.localAlignLabel);
   assert.equal(para?.localAlignLabel, '本地对齐（参考）');
   assert.ok(Array.isArray(para?.tokens) && para.tokens.length >= 2, 'tokens: ' + JSON.stringify(para?.tokens));

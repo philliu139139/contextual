@@ -178,9 +178,17 @@ await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no
   vm.runInContext(processCode + listenerCode, contentCtx);
 
   await vm.runInContext('process(el)', contentCtx);
-  assert.match(statusText(shadow), /还没好/, 'precondition: translated shows 还没好');
+  // Option A: translated page note stays empty (no 「还没好」) until a word click owns align.
+  assert.doesNotMatch(statusText(shadow), /还没好/, 'precondition: translated must not hang 还没好');
 
-  // Drain align + forward PARAGRAPH_ALIGNED to content the way chrome.tabs.sendMessage would.
+  // Click-owned align: start completeAlignment via WORD_CLICK, then forward ALIGNED to content.
+  const before = await h.send({ type: 'GET_PANEL_STATE', tabId: 7 }, { url: 'chrome-extension://test/side_panel.html' });
+  const beforePara = before.doc?.paragraphs?.p1 || Object.values(before.doc?.paragraphs || {})[0];
+  assert.ok(beforePara?.translation, 'expected translation before click: ' + JSON.stringify(beforePara));
+  const clickTok = (beforePara.tokens || []).find((x) => /\p{Script=Han}/u.test(x.w)) || { w: '茶', i: 0 };
+  const clickPid = beforePara.paragraphId || Object.keys(before.doc.paragraphs)[0];
+  await h.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: clickPid, token: { w: clickTok.w, i: clickTok.i } });
+
   let aligned = null;
   for (let i = 0; i < 120; i++) {
     await h.tick(5);
@@ -353,12 +361,26 @@ await test('default ON (no localAlignFallback key): align-only daily_cap fallbac
   vm.runInContext(processCode + listenerCode, contentCtx);
 
   // Drive bg directly for stoplist assertions (content path covered above).
+  const sender2 = { tab: { id: 8 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' };
   const reply = await h.send({
     type: 'PARAGRAPH_REQUEST', priority: 'visible',
     docId: 'doc2', paragraphId: 'p2', hash: 'h2',
     paragraph: '人民的军队。',
-  }, { tab: { id: 8 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' });
+  }, sender2);
   assert.equal(reply.ok, true);
+
+  // Option A: click owns align (daily_cap → local fallback under default ON).
+  let translated = null;
+  for (let i = 0; i < 80; i++) {
+    await h.tick(5);
+    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
+    translated = panel.doc?.paragraphs?.p2;
+    if (translated?.status === 'translated' && translated.translation) break;
+  }
+  assert.equal(translated?.status, 'translated', JSON.stringify(translated));
+  const tok2 = (translated.tokens || []).find((x) => /\p{Script=Han}/u.test(x.w));
+  assert.ok(tok2, 'expected Han token');
+  await h.send({ type: 'WORD_CLICK', docId: 'doc2', paragraphId: 'p2', token: { w: tok2.w, i: tok2.i } }, sender2);
 
   let aligned = null;
   for (let i = 0; i < 120; i++) {
@@ -382,12 +404,24 @@ await test('default ON (no localAlignFallback key): align-only daily_cap fallbac
 await test('explicit localAlignFallback:false disables fallback on daily_cap', async () => {
   const h = makeBg({ localAlignFallback: false, translation: "the people's army" });
   h.listeners.storage?.({ localAlignFallback: { newValue: false } }, 'local');
+  const sender3 = { tab: { id: 9 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' };
   const reply = await h.send({
     type: 'PARAGRAPH_REQUEST', priority: 'visible',
     docId: 'doc3', paragraphId: 'p3', hash: 'h3',
     paragraph: '人民的军队。',
-  }, { tab: { id: 9 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' });
+  }, sender3);
   assert.equal(reply.ok, true);
+  let translated3 = null;
+  for (let i = 0; i < 80; i++) {
+    await h.tick(5);
+    const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 9 }, { url: 'chrome-extension://test/side_panel.html' });
+    translated3 = panel.doc?.paragraphs?.p3;
+    if (translated3?.status === 'translated' && translated3.translation) break;
+  }
+  assert.equal(translated3?.status, 'translated', JSON.stringify(translated3));
+  const tok3 = (translated3.tokens || []).find((x) => /\p{Script=Han}/u.test(x.w));
+  assert.ok(tok3, 'expected Han token');
+  await h.send({ type: 'WORD_CLICK', docId: 'doc3', paragraphId: 'p3', token: { w: tok3.w, i: tok3.i } }, sender3);
   let aligned = null, para;
   for (let i = 0; i < 120; i++) {
     await h.tick(5);

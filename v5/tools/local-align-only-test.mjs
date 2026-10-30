@@ -94,23 +94,32 @@ await test('localAlignOnly: paragraph aligns locally with 0 /v1/align calls', as
     paragraph: '茶是中国的传统饮料。',
   });
   assert.equal(r.ok, true, JSON.stringify(r));
-  // Wait for deferred completeAlignment
+  // Option A: align starts on WORD_CLICK (localAlignOnly still uses completeAlignment).
+  let para;
+  for (let i = 0; i < 40; i++) {
+    await tick(5);
+    const panel = await send({ type: 'GET_PANEL_STATE', tabId: 21 }, { url: 'chrome-extension://test/side_panel.html' });
+    para = panel.doc?.paragraphs?.p1;
+    if (para?.status === 'translated' && para.translation) break;
+  }
+  assert.equal(para?.status, 'translated', JSON.stringify(para));
+  const tok = (para.tokens || []).find((t) => /\p{Script=Han}/u.test(t.w));
+  assert.ok(tok, 'expected Han token');
+  await send({ type: 'WORD_CLICK', docId: 'd1', paragraphId: 'p1', token: { w: tok.w, i: tok.i } });
+  para = null;
   for (let i = 0; i < 80; i++) {
     await tick(5);
     const panel = await send({ type: 'GET_PANEL_STATE', tabId: 21 }, { url: 'chrome-extension://test/side_panel.html' });
-    const para = panel.doc?.paragraphs?.p1;
-    if (para?.alignmentReady || para?.status === 'ok') {
-      assert.equal(para.local, true);
-      assert.equal(para.localAlignLabel, '本地对齐（参考）');
-      assert.ok(para.translation.includes('Tea'));
-      // 的 must not be linked
-      const de = (para.tokens || []).find((t) => t.w === '的');
-      if (de) {
-        const linked = (para.links || []).some((l) => String(l.t) === String(de.i));
-        assert.equal(linked, false, '的 linked');
-      }
-      break;
-    }
+    para = panel.doc?.paragraphs?.p1;
+    if (para?.alignmentReady || para?.status === 'ok') break;
+  }
+  assert.equal(para?.local, true, JSON.stringify(para));
+  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
+  assert.ok(para.translation.includes('Tea'));
+  const de = (para.tokens || []).find((t) => t.w === '的');
+  if (de) {
+    const linked = (para.links || []).some((l) => String(l.t) === String(de.i));
+    assert.equal(linked, false, '的 linked');
   }
   const alignCalls = calls.filter((c) => c.url.includes('/v1/align'));
   const translateCalls = calls.filter((c) => c.url.includes('/v1/translate'));
@@ -134,6 +143,17 @@ await test('localAlignOnly default path with flag off still hits /v1/align', asy
     paragraph: '茶是中国的传统饮料。',
   }, { tab: { id: 22 }, frameId: 0, url: 'https://fixture.test/tea2' });
   assert.equal(r.ok, true);
+  let para;
+  for (let i = 0; i < 40; i++) {
+    await tick(5);
+    const panel = await send({ type: 'GET_PANEL_STATE', tabId: 22 }, { url: 'chrome-extension://test/side_panel.html' });
+    para = panel.doc?.paragraphs?.p2;
+    if (para?.status === 'translated' && para.translation) break;
+  }
+  assert.equal(para?.status, 'translated', JSON.stringify(para));
+  const tok = (para.tokens || []).find((t) => /\p{Script=Han}/u.test(t.w));
+  assert.ok(tok, 'expected Han token');
+  await send({ type: 'WORD_CLICK', docId: 'd2', paragraphId: 'p2', token: { w: tok.w, i: tok.i } }, { tab: { id: 22 }, frameId: 0, url: 'https://fixture.test/tea2' });
   for (let i = 0; i < 80; i++) {
     await tick(5);
     if (calls.some((c) => c.url.includes('/v1/align'))) break;
