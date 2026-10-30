@@ -310,7 +310,13 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
     }
   }
 
-  const stillMissing = uncoveredLetterIndexes(tokens, links);
+  let stillMissing = uncoveredLetterIndexes(tokens, links);
+  const letterTotal = letterIndexes(tokens).length;
+  const coveredLetters = letterTotal - stillMissing.length;
+  // Near-complete after ≤1+1: treat tiny residue (<5% or ≤2 tokens) as complete so cards don't stick on 部分未译.
+  if (stillMissing.length && letterTotal > 0 && coveredLetters > 0 && (stillMissing.length <= 2 || coveredLetters / letterTotal >= 0.95)) {
+    stillMissing = [];
+  }
   const missingRanges = [];
   if (stillMissing.length) {
     const ranges = tokenRanges(paragraph, tokens);
