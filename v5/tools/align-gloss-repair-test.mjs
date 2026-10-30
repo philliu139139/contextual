@@ -19,8 +19,8 @@ function extract(name) {
 }
 const ctx = {};
 vm.runInNewContext(
-  ['enSentenceBounds', 'highlightUseful', 'glossAnchors', 'locateGlossSpan', 'repairLinksWithGloss'].map(extract).join('\n')
-  + ';Object.assign(this,{enSentenceBounds,highlightUseful,glossAnchors,locateGlossSpan,repairLinksWithGloss});',
+  ['enSentenceBounds', 'highlightUseful', 'glossAnchors', 'locateGlossSpan', 'trimEnHighlight', 'repairLinksWithGloss'].map(extract).join('\n')
+  + ';Object.assign(this,{enSentenceBounds,highlightUseful,glossAnchors,locateGlossSpan,trimEnHighlight,repairLinksWithGloss});',
   ctx
 );
 
@@ -51,6 +51,19 @@ console.log('PASS align-gloss-repair: teahouse gloss matches "tea houses"');
 const en3 = 'The production of tribute tea flourished during the Song Dynasty.';
 const aligned3 = { links: [{ t: '1', e: 'tea flourished during', span: [26, 47], status: 'ok' }] };
 const fixed3 = ctx.repairLinksWithGloss(aligned3, [{ id: '1', t: '貢茶' }], { '貢茶': { gloss: 'tribute tea；fine quality tea' } }, en3);
-assert.match(fixed3.links.find((l) => l.t === '1').e, /tribute/i);
-assert.ok(!/flourished/i.test(fixed3.links.find((l) => l.t === '1').e));
-console.log('PASS align-gloss-repair: 貢茶 prefers tribute over weak tea span');
+assert.match(fixed3.links.find((l) => l.t === '1').e, /^tribute tea$/i);
+assert.ok(!/flourished|was/i.test(fixed3.links.find((l) => l.t === '1').e));
+console.log('PASS align-gloss-repair: 貢茶 prefers full phrase "tribute tea"');
+
+const en4 = 'Tribute tea was made into cake form through steaming.';
+const aligned4 = { links: [{ t: '1', e: 'tea was', span: [8, 15], status: 'ok' }] };
+const fixed4 = ctx.repairLinksWithGloss(aligned4, [{ id: '1', t: '貢茶' }], { '貢茶': { gloss: 'tribute tea；fine quality tea' } }, en4);
+assert.equal(fixed4.links.find((l) => l.t === '1').e, 'Tribute tea');
+assert.ok(!/\bwas\b/i.test(fixed4.links.find((l) => l.t === '1').e));
+console.log('PASS align-gloss-repair: strips trailing function word was; full Tribute tea');
+
+const en5 = 'Tribute tea was made into cake form.';
+const aligned5 = { links: [{ t: '1', e: 'Tribute tea was', span: [0, 15], status: 'ok' }] };
+const fixed5 = ctx.repairLinksWithGloss(aligned5, [{ id: '1', t: '貢茶' }], { '貢茶': { gloss: 'tribute tea；fine quality tea' } }, en5);
+assert.equal(fixed5.links.find((l) => l.t === '1').e, 'Tribute tea');
+console.log('PASS align-gloss-repair: trims extended model span to gloss phrase');

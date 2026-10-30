@@ -115,7 +115,8 @@ for (const [name, paragraph] of Object.entries(PARA)) {
 // Assertions on highlight quality
 const gong = results.gongcha.clicks['茶→貢茶'] || results.gongcha.clicks['貢茶→貢茶'];
 assert.ok(gong, 'gongcha click');
-assert.match(String(gong.highlightEn), /tribute/i, `貢茶 highlight should mention tribute, got ${gong.highlightEn}`);
+assert.match(String(gong.highlightEn), /tribute\s+tea/i, `貢茶 highlight should be tribute tea, got ${gong.highlightEn}`);
+assert.ok(!/\bwas\b/i.test(gong.highlightEn), `貢茶 must not keep trailing was: ${gong.highlightEn}`);
 
 const cha = results.chaguan.clicks['茶館→茶館'];
 assert.ok(cha?.highlightEn, '茶館 must have highlight');
