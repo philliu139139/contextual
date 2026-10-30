@@ -52,7 +52,7 @@ function setup(){
   await h.click();
   await h.advance(100);
   assert.equal(h.aligns().length,1,'one word click starts exactly one align');
-  assert.equal(h.panels.find(m=>m.type==='PANEL_WORD')?.item.sentenceEn,'还没好','card waits with local lookup copy');
+  const waitItem=h.panels.find(m=>m.type==='PANEL_WORD')?.item;assert.equal(waitItem?.sentenceEn,'Tea is a traditional drink.','waiting card keeps sentence EN');assert.equal(waitItem?.alignNote,'还没好','waiting card shows 还没好 as alignNote');
 
   await h.click();
   await h.advance(100);
