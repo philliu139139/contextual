@@ -1,4 +1,4 @@
-importScripts('lib/cedict-clean.js','lib/align-pack.js','lib/zh-simplify.js');
+importScripts('lib/cedict-clean.js','lib/align-pack.js','lib/zh-simplify.js','lib/wordmap.min.js','lib/local-align.js');
 const DEFAULT_PROXY = 'https://contextual-proxy.adark7.workers.dev';
 const SENSITIVE = ['icbc.com.cn','ccb.com','boc.cn','abchina.com','cmbchina.com','alipay.com','paypal.com','mail.google.com','outlook.live.com','mail.qq.com','mail.163.com','nhs.uk','mayoclinic.org','12306.cn'];
 const safeHosts = ['127.0.0.1:8787','localhost:8787'];const LIVE_HOST = new URL(DEFAULT_PROXY).host;const proxyAllowed=u=>!u.username&&!u.password&&((u.protocol==='https:'&&u.host===LIVE_HOST)||(u.protocol==='http:'&&safeHosts.includes(u.host)));
@@ -27,8 +27,8 @@ function cancelPrefetch(sender,msg={}){const tabId=sender.tab?.id;if(!Number.isI
  for(const [key,pending] of [...deferredParagraphs]){if(pending.sender.tab?.id!==tabId||keep.some(p=>sameParagraph(pending.msg,p)))continue;if(pending.msg.priority==='background'&&!pending.msg.promoted&&!pending.alignRequested){clearTimeout(pending.timer);deferredParagraphs.delete(key);continue;}if(pending.msg.priority==='visible'||pending.msg.promoted){pending.msg.priority='background';pending.msg.promoted=false;clearTimeout(pending.timer);pending.timer=null;}}
  pump();}
 // Diagnostics use one cached switch: no per-request clock reads or log payloads while disabled.
-let debugTiming=false;void chrome.storage.local.get({debugTiming:false}).then(s=>{debugTiming=s.debugTiming===true;}).catch(()=>{});
-chrome.storage.onChanged?.addListener((changes,area)=>{if(area==='local'&&changes.debugTiming)debugTiming=changes.debugTiming.newValue===true;});
+let debugTiming=false,localAlignOnly=false,localAlignFallback=false;void chrome.storage.local.get({debugTiming:false,localAlignOnly:false,localAlignFallback:false}).then(s=>{debugTiming=s.debugTiming===true;localAlignOnly=s.localAlignOnly===true;localAlignFallback=s.localAlignFallback===true;}).catch(()=>{});
+chrome.storage.onChanged?.addListener((changes,area)=>{if(area!=='local')return;if(changes.debugTiming)debugTiming=changes.debugTiming.newValue===true;if(changes.localAlignOnly)localAlignOnly=changes.localAlignOnly.newValue===true;if(changes.localAlignFallback)localAlignFallback=changes.localAlignFallback.newValue===true;});
 // Keep paragraph admission caps; network concurrency is owned by the translate/align schedulers.
 async function acquire(tabId){while(activeRequests>=48||(activePerTab.get(tabId)||0)>=44)await new Promise(r=>setTimeout(r,40));activeRequests++;activePerTab.set(tabId,(activePerTab.get(tabId)||0)+1);return()=>{activeRequests--;const n=(activePerTab.get(tabId)||1)-1;if(n)activePerTab.set(tabId,n);else activePerTab.delete(tabId);};}
 let dictPromise;
@@ -43,7 +43,7 @@ function unsafe(url, password) {
   if (SENSITIVE.some(x=>h===x||h.endsWith('.'+x))||labels.some(x=>['bank','banking','pay','payment','mail','health','medical'].includes(x))||h.endsWith('.gov')||h.endsWith('.gov.cn')||/(^|\/)(login|signin|auth|oauth|password|checkout)(\/|$)/i.test(u.pathname)||password) return '敏感页面已拦截';
   return '';
 }
-async function settings(){return await chrome.storage.local.get({proxyUrl:DEFAULT_PROXY,excludedHosts:[]});}
+async function settings(){return await chrome.storage.local.get({proxyUrl:DEFAULT_PROXY,excludedHosts:[],localAlignOnly:false,localAlignFallback:false});}
 async function dictionary(){if(!dictPromise)dictPromise=fetch(chrome.runtime.getURL('data/zh-dict.json')).then(r=>r.json());return dictPromise;}
 function segment(text,dict){const seg=new Intl.Segmenter('zh',{granularity:'word'});const toSimp=w=>{try{return ZX_SIMPLIFY.toSimplified(w)}catch{return w}};const inDict=w=>dict[w]||dict[toSimp(w)];const pieces=[];for(const part of seg.segment(text)){if(!part.isWordLike){pieces.push({w:part.segment,s:part.index,e:part.index+part.segment.length});continue;}let i=0;while(i<part.segment.length){let found='';for(let n=Math.min(6,part.segment.length-i);n>0;n--){const w=part.segment.slice(i,i+n);if(inDict(w)){found=w;break;}}if(!found)found=Array.from(part.segment.slice(i))[0];pieces.push({w:found,s:part.index+i,e:part.index+i+found.length});i+=found.length;}}return pieces.map((x,i)=>({...x,i}));}
 function lookup(word,dict){let simp=word;try{simp=ZX_SIMPLIFY.toSimplified(word)}catch{}const row=dict[word]||dict[simp];if(!row)return {word,pinyin:'',gloss:'释义待确认',hsk:0,measure:''};const clean=typeof ZX_CEDICT!=='undefined'&&ZX_CEDICT.cleanGloss?g=>ZX_CEDICT.cleanGloss(g).join('；'):g=>String(g||'');const entries=row.slice(2,5).map(x=>({pinyin:x[0]||'',gloss:clean(x[1]||''),measure:x[2]||''}));return {word,hsk:row[0]||0,freqRank:row[1]||0,...(entries[0]||{pinyin:'',gloss:'释义待确认',measure:''}),entries};}
@@ -53,6 +53,8 @@ async function proxy(path,payload,settingsValue,timing=null,installValue=null,ba
 // Wrap DOMExceptions: their numeric, read-only code must never become a proxy code.
 function alignError(err){if(err.code==='cancelled')return err;if(['TimeoutError','AbortError'].includes(err.name))return Object.assign(new Error('翻译请求超时，正在自动重试'),{code:'timeout'});if(err.name==='TypeError')return Object.assign(new Error('网络连接失败，请稍后重试'),{code:'network'});return err;}
 function transientAlign(err){const code=String(err?.code||'');if(['rate_limit','daily_cap','quota_exhausted','cancelled','sensitive','excluded'].includes(code)||err?.status>=400&&err.status<500)return false;return ['timeout','network','proxy_error','proxy_unreachable'].includes(code)||err?.status>=500||/^5\d\d$/.test(code)||/^upstream(?:_|$)/.test(code);}
+function localAlignPayload(tokens,translation,lexicon){return ZX_LOCAL_ALIGN.align({tokens,translation:translation||'',lexicon:lexicon||{},threshold:ZX_LOCAL_ALIGN.DEFAULT_THRESHOLD});}
+function applyLocalAlign(result,aligned,{keepDailyCap=false}={}){Object.assign(result,{links:aligned.links||[],groups:aligned.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],status:'ok',alignmentReady:true,error:keepDailyCap?{code:'daily_cap',message:'今天的 AI 额度用完了，明早 8 点恢复'}:null,local:true,localAlignLabel:aligned.localAlignLabel||'本地对齐（参考）',alignedAt:Date.now()});if(keepDailyCap)result.dailyCap=true;return result;}
 function retryAlign(job,err){if(job.promotedCopy){if(job.settled)return;const id=job.sender.tab?.id;const live=[...alignQueue,...[...alignBackoffs].map(e=>e.job),...[...inflightBatches].flatMap(b=>b.jobs)].some(j=>j!==job&&!j.promotedCopy&&j.sender.tab?.id===id&&sameParagraph(j.msg,job.msg));if(live)return;job.promotedCopy=false;}if(!transientAlign(err)||(job.attempts||0)>=2){job.reject(err);return;}job.attempts=(job.attempts||0)+1;job.single=true;const entry={job,timer:null};entry.timer=setTimeout(()=>{alignBackoffs.delete(entry);job.enqueuedAt=Date.now();queueFor(job).push(job);pump();},job.attempts===1?1000:4000);alignBackoffs.add(entry);}
 async function alignViaScheduler({msg,tokens,settings,timing,priority='visible',sender,kind='align',translation,meta=null}){const installValue=await installId();if(msg.cancelled&&!msg.promoted)throw Object.assign(new Error('cancelled'),{code:'cancelled'});return new Promise((resolve,reject)=>{const prio=msg.promoted?'visible':priority==='background'?'background':'visible';const job={msg,tokens,settings,timing,installValue,kind,translation,priority:prio,sender,enqueuedAt:Date.now(),attempts:0,settled:false,single:Boolean(msg.promoted)||(kind==='translate'?prio==='visible':translation!==undefined),meta};job.resolve=v=>{if(job.settled)return;job.settled=true;resolve(v)};job.reject=e=>{if(job.settled)return;job.settled=true;reject(e)};if(meta&&meta.alignQueuedAt==null)meta.alignQueuedAt=job.enqueuedAt;queueFor(job).push(job);
  // Coalesce background translates briefly so siblings can pack into one request (visible starts immediately).
@@ -117,7 +119,7 @@ function pump(){
   lastAlignAt=now;alignStarts.push(now);alignInflight++;for(const j of jobs){if(j.meta){if(j.meta.alignStartedAt==null)j.meta.alignStartedAt=now;if(j.meta.alignQueueIndex==null)j.meta.alignQueueIndex=Math.max(0,alignQueue.length);}}
   const batch={jobs,isBackground:head.priority==='background',kind:'align',controller:new AbortController()};inflightBatches.add(batch);
   const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:jobs.length}:null;
-  void (async()=>{try{const aligned=await proxy('/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}}catch(err){err=alignError(err);if(head.translation!==undefined&&(err.code==='rate_limit'||err.status===429))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);alignInflight--;pump();}})();
+  void (async()=>{try{let aligned;if((head.settings?.localAlignOnly||localAlignOnly)&&head.translation!==undefined){aligned=localAlignPayload(item(head).tokens,head.translation,{});if(jobs.length===1)head.resolve(aligned);else jobs.forEach(j=>j.resolve(localAlignPayload(item(j).tokens,j.translation||head.translation,{})));}else{aligned=await proxy('/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}}}catch(err){err=alignError(err);if(head.translation!==undefined&&(err.code==='rate_limit'||err.status===429))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);alignInflight--;pump();}})();
   return true;
  };
  // Drain translates first; promoted/clicked aligns may still start while translatePending.
@@ -159,12 +161,35 @@ async function completeAlignment(pending){
   return;
  }
  pending.running=true;
- try{const alignPriority=(msg.priority==='visible'||msg.promoted)?'visible':'background';const aligned=await alignViaScheduler({msg,sender,tokens,settings:s,timing,priority:alignPriority,kind:'align',translation:result.translation,meta:pending});
+ try{
+  const useLocalOnly=Boolean(s?.localAlignOnly||localAlignOnly);
+  const useLocalFallback=Boolean(s?.localAlignFallback||localAlignFallback);
+  const stickyCap=()=>{const e=result.error?.code||docs.get(sender.tab.id)?.paragraphs?.[msg.paragraphId]?.error?.code;return e==='daily_cap'||e==='quota_exhausted';};
+  // localAlignOnly: never call /v1/align; fill high-confidence links from wordMAP.
+  if(useLocalOnly&&result.translation){
+   const aligned=localAlignPayload(tokens,result.translation,result.lexicon);
+   applyLocalAlign(result,aligned,{keepDailyCap:false});
+   result.error=null;
+   deferredParagraphs.delete(deferredKey(msg,sender));
+   await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
+   const docLocal=docs.get(sender.tab.id);if(docLocal?.docId===msg.docId&&docLocal.lastWord?.paragraphId===msg.paragraphId){docLocal.lastWord.sentenceEn=result.translation;docLocal.lastWord.localAlignLabel=result.localAlignLabel;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docLocal.lastWord}).catch(()=>{});}
+   return;
+  }
+  // daily_cap sticky + optional local fallback (flagged; default off until accuracy gate).
+  if(stickyCap()){
+   if(useLocalFallback&&result.translation){
+    const aligned=localAlignPayload(tokens,result.translation,result.lexicon);
+    applyLocalAlign(result,aligned,{keepDailyCap:true});
+    deferredParagraphs.delete(deferredKey(msg,sender));
+    const docCap=docs.get(sender.tab.id);if(docCap?.docId===msg.docId){docCap.dailyCap=true;if(docCap.paragraphs?.[msg.paragraphId])Object.assign(docCap.paragraphs[msg.paragraphId],result);}
+    await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
+    if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.translation;docCap.lastWord.localAlignLabel=result.localAlignLabel;docCap.lastWord.dailyCap=true;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
+   }else{deferredParagraphs.delete(deferredKey(msg,sender));}
+   pending.running=false;return;
+  }
+  const alignPriority=(msg.priority==='visible'||msg.promoted)?'visible':'background';const aligned=await alignViaScheduler({msg,sender,tokens,settings:s,timing,priority:alignPriority,kind:'align',translation:result.translation,meta:pending});
   if(deferredParagraphs.get(deferredKey(msg,sender))!==pending)return;
   if(aligned.deferred){pending.running=false;void completeAlignment(pending);return;}
-  // daily_cap is sticky for this paragraph — later align_failed/ok must not clobber it.
-  const stickyCap=()=>{const e=result.error?.code||docs.get(sender.tab.id)?.paragraphs?.[msg.paragraphId]?.error?.code;return e==='daily_cap'||e==='quota_exhausted';};
-  if(stickyCap()){deferredParagraphs.delete(deferredKey(msg,sender));pending.running=false;return;}
   if(alignAllFailed(aligned)){
    Object.assign(result,{links:aligned.links||[],groups:aligned.groups||[],partial:true,missing:Array.isArray(aligned.missing)?aligned.missing:[],status:'align_failed',alignmentReady:true,error:{code:'align_failed',message:'对齐失败'},translatedAt:result.translatedAt||pending.translatedAt||null,alignQueuedAt:pending.alignQueuedAt||null,alignStartedAt:pending.alignStartedAt||null,alignQueueIndex:pending.alignQueueIndex??null,alignedAt:Date.now()});
    deferredParagraphs.delete(deferredKey(msg,sender));
@@ -178,11 +203,17 @@ async function completeAlignment(pending){
   }
  }catch(err){
   if(err.code==='daily_cap'||err.code==='quota_exhausted'){
-   result.status='error';result.alignmentReady=true;result.error={code:'daily_cap',status:err.status,message:'今天的 AI 额度用完了，明早 8 点恢复'};
+   const useLocalFallback=Boolean(s?.localAlignFallback||localAlignFallback);
+   if(useLocalFallback&&result.translation){
+    const aligned=localAlignPayload(tokens,result.translation,result.lexicon);
+    applyLocalAlign(result,aligned,{keepDailyCap:true});
+   }else{
+    result.status='error';result.alignmentReady=true;result.error={code:'daily_cap',status:err.status,message:'今天的 AI 额度用完了，明早 8 点恢复'};
+   }
    deferredParagraphs.delete(deferredKey(msg,sender));
    const docCap=docs.get(sender.tab.id);if(docCap?.docId===msg.docId){docCap.dailyCap=true;if(docCap.paragraphs?.[msg.paragraphId])Object.assign(docCap.paragraphs[msg.paragraphId],result);}
    await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
-   if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.error.message;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
+   if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.local?result.translation:result.error.message;if(result.localAlignLabel)docCap.lastWord.localAlignLabel=result.localAlignLabel;docCap.lastWord.dailyCap=true;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
   }else if(err.code==='rate_limit'||err.code==='upstream_error'||err.status===429){
    alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;
    pending.upstreamRedrives=(pending.upstreamRedrives||0)+1;
@@ -204,8 +235,13 @@ async function completeAlignment(pending){
 async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0)throw new Error('无效页面来源');const s=await settings(),url=sender.url||'',gate=unsafe(url,Boolean(msg.password));if(gate||excluded(url,s))throw Object.assign(new Error(gate||'此站点已排除'),{code:gate?'sensitive':'excluded'});const dict=await dictionary(),tokens=segment(msg.paragraph,dict);const tokenPayload=tokens.map(t=>({id:String(t.i),t:t.w}));let aligned={translation:'',links:[],groups:[],status:'offline'};let translatedAt=null;try{const prior=docs.get(tabId),saved=prior?.docId===msg.docId?prior.paragraphs?.[msg.paragraphId]:null;
  // Sticky daily_cap: never re-translate/re-align the same paragraph after quota.
  if(saved&&saved.hash===msg.hash&&(saved.error?.code==='daily_cap'||saved.error?.code==='quota_exhausted')){
-  const sticky={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon:Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)])),translation:saved.translation||'',links:saved.links||[],groups:saved.groups||[],partial:Boolean(saved.partial),missing:Array.isArray(saved.missing)?saved.missing:[],status:'error',alignmentReady:true,error:{code:'daily_cap',message:'今天的 AI 额度用完了，明早 8 点恢复'},segMode:saved.segMode||'fallback',warnings:saved.warnings||[],translatedAt:saved.translatedAt||null};
-  const paragraphs=prior?.paragraphs||{};paragraphs[msg.paragraphId]={...sticky,paragraph:msg.paragraph};const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,...(prior.lastWord?{lastWord:prior.lastWord}:{})};docs.set(tabId,current);await persistDoc(tabId,current);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});
+  const lexicon=Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)]));
+  let sticky={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon,translation:saved.translation||'',links:saved.links||[],groups:saved.groups||[],partial:Boolean(saved.partial),missing:Array.isArray(saved.missing)?saved.missing:[],status:'error',alignmentReady:true,error:{code:'daily_cap',message:'今天的 AI 额度用完了，明早 8 点恢复'},segMode:saved.segMode||'fallback',warnings:saved.warnings||[],translatedAt:saved.translatedAt||null};
+  if((s.localAlignFallback||localAlignFallback)&&sticky.translation){
+   const aligned=localAlignPayload(tokenPayload,sticky.translation,lexicon);
+   applyLocalAlign(sticky,aligned,{keepDailyCap:true});
+  }
+  const paragraphs=prior?.paragraphs||{};paragraphs[msg.paragraphId]={...sticky,paragraph:msg.paragraph};const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,dailyCap:true,...(prior.lastWord?{lastWord:prior.lastWord}:{})};docs.set(tabId,current);await persistDoc(tabId,current);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});
   return sticky;
  }
  if(saved&&saved.hash===msg.hash&&saved.translation&&saved.translation!=='待确认')aligned={translation:saved.translation};
@@ -238,7 +274,7 @@ chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{if(m.type==='WORD
  if(m.type==='START_CONTENT'){if(!sender.tab?.id)return {ok:false};await chrome.sidePanel.setOptions({tabId:sender.tab.id,path:`side_panel.html?tabId=${sender.tab.id}`,enabled:true}).catch(()=>{});try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})},files:['content.js']});await markStarted(sender);return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}};}}
  if(m.type==='OPEN_OPTIONS'){await chrome.runtime.openOptionsPage();return {ok:true};}
  if(m.type==='STOP'){const tabId=sender.tab?.id;clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);await chrome.storage.session.remove(`doc:${tabId}`);return {ok:true};}
- if(m.type==='WORD_CLICK'){const d=await docFor(sender.tab?.id);if(!d||d.docId!==m.docId)return {ok:false,error:{code:'stale'}};const p=d.paragraphs?.[m.paragraphId];const dict=await dictionary();const looked=lookup(m.token.w,dict);const raw=m.lexicon||p?.lexicon?.[m.token.w];const entry=(raw&&raw.pinyin)?raw:looked;const failEn=(p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted'||d.dailyCap)?'今天的 AI 额度用完了，明早 8 点恢复':p?.status==='align_failed'||p?.error?.code==='align_failed'?'对齐失败':(p?.status==='error'||p?.status==='offline')?(p?.error?.message||p?.translation||''):'';const item={word:m.token.w,tokenId:String(m.token.i),lexicon:entry||{},paragraphId:m.paragraphId,sentenceZh:p?.paragraph||'',sentenceEn:failEn||(p?.alignmentReady===false||p?.status==='translated'||p?.status==='fallback'?'还没好':p?.translation||''),dailyCap:Boolean(d.dailyCap||p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted')};d.lastWord=item;docs.set(sender.tab.id,d);await persistDoc(sender.tab.id,d);chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item}).catch(()=>{});
+ if(m.type==='WORD_CLICK'){const d=await docFor(sender.tab?.id);if(!d||d.docId!==m.docId)return {ok:false,error:{code:'stale'}};const p=d.paragraphs?.[m.paragraphId];const dict=await dictionary();const looked=lookup(m.token.w,dict);const raw=m.lexicon||p?.lexicon?.[m.token.w];const entry=(raw&&raw.pinyin)?raw:looked;const itemQuota=Boolean(d.dailyCap||p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted');const failEn=p?.local? '':(itemQuota?'今天的 AI 额度用完了，明早 8 点恢复':p?.status==='align_failed'||p?.error?.code==='align_failed'?'对齐失败':(p?.status==='error'||p?.status==='offline')?(p?.error?.message||p?.translation||''):'');const item={word:m.token.w,tokenId:String(m.token.i),lexicon:entry||{},paragraphId:m.paragraphId,sentenceZh:p?.paragraph||'',sentenceEn:failEn||(p?.alignmentReady===false||p?.status==='translated'||p?.status==='fallback'?'还没好':p?.translation||''),dailyCap:itemQuota,localAlignLabel:p?.localAlignLabel||'',local:Boolean(p?.local)};d.lastWord=item;docs.set(sender.tab.id,d);await persistDoc(sender.tab.id,d);chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item}).catch(()=>{});
  // Belt-and-suspenders: re-drive deferred/not-aligned paragraph on click (visible-originated pendingAligns / scroll gate miss).
  if(p&&(p.status==='translated'||p.status==='fallback'||p.alignmentReady===false)){
   const pending=[...deferredParagraphs.values()].find(x=>x.sender.tab?.id===sender.tab.id&&sameParagraph(x.msg,{docId:m.docId,paragraphId:m.paragraphId,hash:p.hash||m.hash}));
