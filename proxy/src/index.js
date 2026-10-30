@@ -2,7 +2,7 @@ import { aiSystem } from "./prompts.js";
 import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
 import { ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT, alignParagraph, normalizePairs, locateEnglish } from "./align.js";
 
-export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 768, alignRetryMaxTokens: 1024, alignMaxTokensCap: 1536, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
+export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 1536, alignRetryMaxTokens: 1792, alignMaxTokensCap: 2048, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
 
 const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 const AI_DAILY_LIMIT = 10;
@@ -736,7 +736,9 @@ async function handleAlign(request, env, installId) {
             text: span.text,
             words: span.tokens.map((tok) => tok.t).join(" | "),
             ...(authority === undefined ? {} : { translation: authority }),
-            maxEntries: attempt === 0 ? 60 : 40,
+            maxEntries: attempt === 0 ? 96 : 64,
+            enWordCount: authority ? authority.trim().split(/\s+/).filter(Boolean).length : undefined,
+            tokenCount: span.tokens.length,
             ...(focusIdx && focusIdx.length ? { focus: focusIdx } : {})
           },
           {
