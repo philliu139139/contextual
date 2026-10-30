@@ -2,7 +2,7 @@ import { aiSystem } from "./prompts.js";
 import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
 import { ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT, alignParagraph, normalizePairs, locateEnglish } from "./align.js";
 
-export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 2048, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
+export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 2048, alignRetryMaxTokens: 4096, alignMaxTokensCap: 8192, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
 
 const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 const AI_DAILY_LIMIT = 10;
@@ -715,6 +715,11 @@ async function handleAlign(request, env, installId) {
         const t0 = Date.now();
         // Align retries only after failure/timeout/incomplete; never launch a hedge.
         // Retry call covers only the missing token range (one call, not per chunk).
+        // Long paragraphs need more than 2048 completion tokens for index pairs (mercury-3
+        // finish_reason=length truncated the 宋代 tea paragraph at 2048 → incomplete).
+        const letterN = span.tokens.filter((tok) => /\p{L}|\p{N}/u.test(tok.t)).length;
+        const scaled = Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignMaxTokens, 256 + letterN * 10));
+        const maxTokens = attempt === 0 ? scaled : Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignRetryMaxTokens, scaled));
         const generated = await modelResult(
           env,
           authority === undefined ? ALIGN_PROMPT_V4 : ALIGN_EXISTING_PROMPT,
@@ -725,7 +730,7 @@ async function handleAlign(request, env, installId) {
           },
           {
             endpoint: "align",
-            maxTokens: DEFAULTS.alignMaxTokens,
+            maxTokens,
             timeoutMs: attempt === 0
               ? (Number(env.ALIGN_FIRST_TIMEOUT_MS) || DEFAULTS.alignFirstTimeoutMs)
               : (Number(env.ALIGN_RETRY_TIMEOUT_MS) || 25000)
@@ -758,12 +763,32 @@ async function handleAlign(request, env, installId) {
   const aligned = authority === undefined
     ? { translation: merged.translation || "待确认", links: merged.links, groups: merged.groups }
     : reanchorTranslation(base, authority);
-  const complete = live && !merged.partial && aligned.translation !== "待确认";
+  // Reanchor can drop English that does not locate in the authority text. Recompute
+  // partial from surviving links so we never cache a false-complete sparse result.
+  const letterTok = input.tokens.filter((tok) => /\p{L}|\p{N}/u.test(tok.t));
+  const useful = aligned.links.filter((l) => l && l.e).length;
+  const letterN = letterTok.length;
+  const residue = Math.max(0, letterN - useful);
+  const nearComplete = letterN > 0 && useful > 0 && (residue <= 2 || useful / letterN >= 0.95);
+  let partial = Boolean(merged.partial);
+  let chunks = merged.chunks;
+  if (!partial && letterN > 0 && !nearComplete) {
+    partial = true;
+    chunks = {
+      ...merged.chunks,
+      failed: 1,
+      diag: (merged.chunks?.diag || []).map((d, i) => (i === 0 ? { ...d, ok: false, reason: d?.reason || "reanchor_sparse" } : d))
+    };
+  } else if (partial && nearComplete) {
+    partial = false;
+    chunks = { ...merged.chunks, failed: 0, diag: (merged.chunks?.diag || []).map((d, i) => (i === 0 ? { ...d, ok: true, reason: null } : d)) };
+  }
+  const complete = live && !partial && aligned.translation !== "待确认";
   const response = {
     ...aligned,
-    chunks: merged.chunks,
-    missing: merged.missing,
-    partial: merged.partial,
+    chunks,
+    missing: partial ? merged.missing : [],
+    partial,
     provider: live ? [...providers].filter((x) => x !== "mock")[0] : "mock",
     mode: live ? "live" : "mock",
     cached: false
@@ -773,8 +798,8 @@ async function handleAlign(request, env, installId) {
   if (complete) {
     // One KV write per complete paragraph; no per-chunk cache.
     await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: 86400 });
-  } else if (live && merged.partial) {
-    console.log(JSON.stringify({ evt: "align_partial", len: input.paragraph.length, tokens: input.tokens.length, modelCalls: merged.modelCalls, diag: merged.chunks.diag }));
+  } else if (live && partial) {
+    console.log(JSON.stringify({ evt: "align_partial", len: input.paragraph.length, tokens: input.tokens.length, modelCalls: merged.modelCalls, diag: chunks.diag }));
   }
   return json({ ...response, usage });
 }

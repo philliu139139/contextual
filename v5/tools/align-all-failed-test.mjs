@@ -243,7 +243,8 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   assert.ok(partials.some((message) => message.type === 'PARAGRAPH_ALIGNED' && message.status === 'align_failed'));
 
   await h.send({type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: {w: '中', i: 0}}, sender);
-  assert.equal(vm.runInContext('docs.get(1).lastWord.sentenceEn', h.ctx), '对齐失败');
+  assert.equal(vm.runInContext('docs.get(1).lastWord.sentenceEn', h.ctx), 'Tea is a traditional drink.', 'true align_failed still keeps sentence EN on the card');
+  assert.equal(vm.runInContext('docs.get(1).lastWord.alignNote', h.ctx), '对齐失败');
 
   assert.equal(shadow.querySelector('.translation').textContent, 'Tea is a traditional drink.');
   assert.match(shadow.querySelector('.status').textContent, /对齐失败/);
