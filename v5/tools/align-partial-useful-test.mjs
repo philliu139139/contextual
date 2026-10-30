@@ -99,5 +99,25 @@ await test('client: useful single-call partial stays ok + keeps sentence EN (not
   assert.ok(true);
 });
 
+
+await test('word-index compact a-form parses and normalizes', () => {
+  const auth = 'Song tea culture further developed on the Tang foundation.';
+  const tokens = ['宋代','茶','文化','在','唐代','基础','上','进一步','发展','。'].map((t, i) => ({ id: String(i), t }));
+  const raw = '{"a":"0-2=0-2;4=6;5=7;7-8=3-4"}';
+  const norm = normalizePairs(raw, tokens.map((t) => t.t).join(''), tokens, auth);
+  assert.ok(norm && norm.links.size >= 6, `links ${norm?.links?.size}`);
+  assert.equal(norm.links.get(0).e.split(' ')[0], 'Song');
+});
+
+await test('word-index salvage keeps truncated a-string entries', () => {
+  const auth = 'Song tea culture further developed on the Tang foundation.';
+  const tokens = Array.from({ length: 20 }, (_, i) => ({ id: String(i), t: '词' }));
+  const trunc = '{"a":"0-2=0-2;4=6;5=7;7-8=3-4;10-12=8-1';
+  const parsed = parseAlignOutput(trunc);
+  assert.ok(parsed);
+  const norm = normalizePairs(trunc, '词'.repeat(20), tokens, auth);
+  assert.ok(norm && norm.links.size >= 4, `salvaged links ${norm?.links?.size}`);
+});
+
 if (failures) process.exit(1);
 console.log('PASS align-partial-useful: single-call partial keeps EN/highlights');

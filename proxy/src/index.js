@@ -2,7 +2,7 @@ import { aiSystem } from "./prompts.js";
 import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
 import { ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT, alignParagraph, normalizePairs, locateEnglish } from "./align.js";
 
-export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 2048, alignRetryMaxTokens: 4096, alignMaxTokensCap: 8192, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
+export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 768, alignRetryMaxTokens: 1024, alignMaxTokensCap: 1536, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
 
 const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
 const AI_DAILY_LIMIT = 10;
@@ -673,6 +673,12 @@ function reanchorTranslation(merged, translation) {
     // Consecutive tokens that share the same English phrase keep one span
     // (normalizePairs assigns the same e to every token in a multi-token pair).
     if (prev && prev.e === link.e && prev.span) return { ...link, span: prev.span, status: "ok" };
+    // Offset-compact form already sliced from the authority text — trust a verified span.
+    if (Array.isArray(link.span) && link.span.length === 2 && translation.slice(link.span[0], link.span[1]) === link.e) {
+      cursor = Math.max(cursor, link.span[1]);
+      prev = { e: link.e, span: link.span };
+      return { ...link, status: "ok" };
+    }
     const span = locateEnglish(translation, link.e, cursor);
     if (!span) return { t: link.t, e: "", span: null, status: "待确认" };
     cursor = span[1];
@@ -715,18 +721,23 @@ async function handleAlign(request, env, installId) {
         const t0 = Date.now();
         // Align retries only after failure/timeout/incomplete; never launch a hedge.
         // Retry call covers only the missing token range (one call, not per chunk).
-        // Long paragraphs need more than 2048 completion tokens for index pairs (mercury-3
-        // finish_reason=length truncated the 宋代 tea paragraph at 2048 → incomplete).
+        // Offset-compact {"a":"i-j:s-e …"} targets ≤3 completion tokens per linked source token
+        // (≤600 for the 395-token 宋代 paragraph). Legacy index-pairs needed ~5–7 tok/pair.
         const letterN = span.tokens.filter((tok) => /\p{L}|\p{N}/u.test(tok.t)).length;
-        const scaled = Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignMaxTokens, 256 + letterN * 10));
+        const scaled = Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignMaxTokens, 64 + letterN * 2));
         const maxTokens = attempt === 0 ? scaled : Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignRetryMaxTokens, scaled));
+        const focusIdx = attempt > 0
+          ? span.tokens.map((_, local) => local).filter((local) => /\p{L}|\p{N}/u.test(span.tokens[local].t))
+          : null;
         const generated = await modelResult(
           env,
           authority === undefined ? ALIGN_PROMPT_V4 : ALIGN_EXISTING_PROMPT,
           {
             text: span.text,
             words: span.tokens.map((tok) => tok.t).join(" | "),
-            ...(authority === undefined ? {} : { translation: authority })
+            ...(authority === undefined ? {} : { translation: authority }),
+            maxEntries: attempt === 0 ? 60 : 40,
+            ...(focusIdx && focusIdx.length ? { focus: focusIdx } : {})
           },
           {
             endpoint: "align",
@@ -744,6 +755,10 @@ async function handleAlign(request, env, installId) {
         providers.add(generated.provider);
         if (generated.provider === "mock" || generated.mode === "mock") {
           return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
+        }
+        if (env.DEBUG_ALIGN === "1") {
+          console.log(JSON.stringify({ evt: "align_call", attempt, len: span.text.length, tokens: span.tokens.length, maxTokens, finish: generated.usage?.finish_reason ?? null, prompt_tokens: generated.usage?.prompt_tokens ?? null, completion_tokens: generated.usage?.completion_tokens ?? null, rawLen: String(generated.raw || "").length, rawHead: String(generated.raw || "").slice(0, 220) }));
+          try { await import("node:fs/promises").then((fs) => fs.writeFile(`/tmp/align-raw-a${attempt}.txt`, String(generated.raw || ""))); } catch { /* ignore */ }
         }
         const norm = normalizePairs(safeJsonText(generated.raw), span.text, span.tokens, authority);
         if (!norm) console.log(JSON.stringify({ evt: "align_call_fail", attempt, len: span.text.length, tokens: span.tokens.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable", raw: String(generated.raw || "").slice(0, 160) }));
