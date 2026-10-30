@@ -61,7 +61,7 @@ const ctx = vm.createContext({
   fetch: async (url, init) => {
     const u = String(url);
     calls.push({ url: u, body: init?.body ? JSON.parse(init.body) : null });
-    if (u.includes('zh-dict.json')) return { ok: true, json: async () => dict };
+    if (u.includes('zh-dict.json')||u.includes('zh-extra.json')) return { ok: true, json: async () => dict };
     if (u.includes('/v1/translate')) {
       return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ translation: 'Tea is a traditional Chinese beverage.', links: [], groups: [] }) };
     }

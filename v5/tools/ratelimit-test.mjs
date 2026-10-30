@@ -16,7 +16,7 @@ async function scenario(mode,nested=false){
  const pageMsgListeners=[];
  const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),
   sendMessage:async(tabId,msg)=>{for(const f of pageMsgListeners)try{f(msg)}catch{};return true;}}};
- let translateCalls=0,alignCalls=0;const fetch=async url=>{if(String(url).includes('zh-dict.json'))return {json:async()=>({})};const translate=String(url).endsWith('/v1/translate');starts.push(Date.now());calls++;
+ let translateCalls=0,alignCalls=0;const fetch=async url=>{if(String(url).includes('zh-dict.json')||String(url).includes('zh-extra.json'))return {json:async()=>({})};const translate=String(url).endsWith('/v1/translate');starts.push(Date.now());calls++;
   const errorBody=(c)=>({code:c,...(c==='daily_cap'?{message:'今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。'}:{}),...(c==='quota_exhausted'?{quota:{remaining:0,resetAt:'2026-10-27T00:00:00Z'}}:{})});
   const deny=(c,retry)=>new Response(JSON.stringify(nested?{error:errorBody(c)}:errorBody(c)),{status:429,headers:{'Retry-After':String(retry)}});
   if(translate){

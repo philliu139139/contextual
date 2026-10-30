@@ -1,0 +1,250 @@
+// E2E: translate OK → align-only daily_cap (429 + Retry-After 3600) → localAlignFallback ON
+// must paint 「本地对齐（参考）」 via the same receiveUpdate path content.js uses in Chrome,
+// must NOT freeze the align window, and the side panel card must show label + EN (not only quota).
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
+
+function fakeNode(tag = 'div') {
+  const n = {
+    tagName: tag, className: '', textContent: '', children: [], style: {}, dataset: {}, attributes: {},
+    shadowRoot: null, hidden: false, disabled: false, type: '', title: '',
+    attachShadow() { this.shadowRoot = fakeNode('shadow'); return this.shadowRoot; },
+    append(...items) { for (const i of items) { this.children.push(i); if (typeof i === 'string') this.textContent += i; else if (i?.textContent) this.textContent += i.textContent; } },
+    replaceChildren(...items) { this.children = [...items]; this.textContent = items.map((i) => (typeof i === 'string' ? i : i?.textContent || '')).join(''); },
+    querySelector(sel) {
+      if (sel === '.status') return this.children.find((c) => c.className === 'status') || null;
+      if (sel === '.translation') return this.children.find((c) => c.className === 'translation') || null;
+      if (sel === '.local-align-label') return this.children.find((c) => c.className === 'local-align-label') || null;
+      if (sel === '.sentence-en') return this.children.find((c) => c.className === 'sentence-en') || null;
+      if (sel?.startsWith?.('.')) return this.children.find((c) => c.className === sel.slice(1)) || null;
+      if (sel?.startsWith?.('#')) return null;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel?.startsWith?.('.')) return this.children.filter((c) => c.className === sel.slice(1));
+      return [];
+    },
+    addEventListener() {}, setAttribute(k, v) { this.attributes[k] = v; },
+    closest() { return null; },
+  };
+  return n;
+}
+
+function makeBg({ localAlignFallback = true } = {}) {
+  const listeners = {}, session = {}, localStore = {
+    localAlignFallback, localAlignOnly: false,
+    proxyUrl: 'http://127.0.0.1:8787', excludedHosts: [],
+  };
+  const event = (n) => ({ addListener: (f) => { listeners[n] = f; } });
+  const tabMessages = [];
+  let alignCalls = 0, alignPausedReads = [];
+  const chrome = {
+    runtime: {
+      getURL: (p) => 'chrome-extension://test/' + p,
+      onMessage: event('message'), onInstalled: event('installed'),
+      sendMessage: async (m) => { tabMessages.push({ via: 'runtime', m }); },
+      openOptionsPage: async () => {},
+    },
+    storage: {
+      session: {
+        get: async (k) => (typeof k === 'string' ? { [k]: session[k] } : {}),
+        set: async (v) => Object.assign(session, structuredClone(v)),
+        remove: async (k) => { delete session[k]; },
+      },
+      local: {
+        get: async (defaults) => {
+          if (typeof defaults === 'string') return { [defaults]: localStore[defaults] };
+          const out = { ...defaults };
+          for (const k of Object.keys(defaults || {})) if (k in localStore) out[k] = localStore[k];
+          return out;
+        },
+        set: async (v) => Object.assign(localStore, v),
+      },
+      onChanged: event('storage'),
+    },
+    action: { onClicked: event('action') },
+    sidePanel: { setOptions: async () => {}, open: async () => {} },
+    tabs: {
+      onRemoved: event('removed'), onUpdated: event('updated'),
+      query: async () => [], create: async () => {},
+      sendMessage: async (tabId, m) => { tabMessages.push({ via: 'tabs', tabId, m }); },
+    },
+    scripting: { executeScript: async () => {} },
+  };
+  const dict = {
+    陸: [1, 100, ['lu4', 'Lu', '']], 羽: [1, 100, ['yu3', 'feather', '']],
+    茶: [1, 100, ['cha2', 'tea', '']], 經: [1, 100, ['jing1', 'classic', '']],
+    亦: [1, 50, ['yi4', 'also', '']], 記: [1, 50, ['ji4', 'record', '']],
+    載: [1, 50, ['zai3', 'record', '']], 的: [1, 10, ['de5', 'of', '']],
+    唐: [1, 50, ['tang2', 'Tang', '']], 代: [1, 50, ['dai4', 'era', '']],
+    時: [1, 50, ['shi2', 'time', '']], 期: [1, 50, ['qi1', 'period', '']],
+  };
+  const ctx = vm.createContext({
+    chrome,
+    importScripts: (...paths) => {
+      for (const path of paths) vm.runInContext(fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8'), ctx);
+    },
+    crypto: webcrypto, URL, Intl, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    AbortSignal, AbortController,
+    fetch: async (url) => {
+      const u = String(url);
+      if (u.includes('zh-dict.json')||u.includes('zh-extra.json')) return { ok: true, json: async () => dict };
+      if (u.includes('zh-extra.json')) return { ok: true, json: async () => ({}) };
+      if (u.includes('/v1/translate')) {
+        return { ok: true, status: 200, headers: { get: () => null },
+          json: async () => ({ translation: "In the Tang dynasty, Lu Yu's Classic of Tea also records tea culture.", links: [], groups: [] }) };
+      }
+      if (u.includes('/v1/align')) {
+        alignCalls++;
+        // Exact FAULT_ALIGN_QUOTA shape from local-proxy (Retry-After: 3600).
+        return {
+          ok: false, status: 429,
+          headers: { get: (h) => (h === 'Retry-After' ? '3600' : null) },
+          json: async () => ({ code: 'daily_cap', message: '今日公共免费额度已用完', resetAt: '2099-01-01T00:00:00.000Z' }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    },
+  });
+  vm.runInContext(fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8'), ctx);
+  // Hook alignPausedUntil reads after load
+  const send = (m, sender = { tab: { id: 7 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/茶' }) =>
+    new Promise((r) => listeners.message(m, sender, r));
+  const tick = async (n = 20) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  const readPaused = () => vm.runInContext('alignPausedUntil', ctx);
+  return { send, tick, tabMessages, getAlignCalls: () => alignCalls, readPaused, listeners, ctx };
+}
+
+function statusText(shadow) {
+  return shadow.querySelector('.status')?.textContent || '';
+}
+
+let failed = 0;
+async function test(name, fn) {
+  try { await fn(); console.log('PASS', name); }
+  catch (e) { failed++; console.log('FAIL', name, e.stack || e.message); }
+}
+
+await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no 3600s align freeze', async () => {
+  const h = makeBg({ localAlignFallback: true });
+  h.listeners.storage?.({ localAlignFallback: { newValue: true } }, 'local');
+
+  // Content harness (same slice as daily-cap-sticky / refetch tests).
+  const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const processCode = source.slice(source.indexOf(' async function process('), source.indexOf(' async function digest('));
+  const listenerCode = source.slice(
+    source.indexOf('function onRuntimeMessage('),
+    source.indexOf('chrome.storage.onChanged.addListener(onStorageChange)')
+  );
+  const shadow = fakeNode('shadow');
+  const host = { shadowRoot: shadow, dataset: {}, isConnected: true };
+  const el = { isConnected: true, append() {} };
+  let contentListeners = [];
+  const contentCtx = vm.createContext({
+    docId: 'doc', stopped: false,
+    partialRequests: new Map(), pendingPromotions: new Map(), pendingAligns: new Map(),
+    paragraphs: new Map(), pendingHosts: new Map([[el, host]]),
+    queued: new Set(), processed: new Set(), initialRetry: new Map(), pendingRetry: new Set(),
+    crypto: { randomUUID: () => 'p1' }, digest: async () => 'h1',
+    inView: () => true, eligible: () => true, statusHost: () => host,
+    stampTiming() {}, clearRecovery() {}, scheduleRecovery() {}, proxyIssue() {}, partStatus() {},
+    queueRetry: async (_e, _p, run) => run('visible'),
+    cleanText: () => ({ text: '陸羽《茶經》亦記載唐代時期', nodes: [] }),
+    document: { querySelector: () => null, createElement: fakeNode, createTextNode: (t) => ({ textContent: t, nodeType: 3 }), addEventListener() {} },
+    eventController: { signal: undefined }, locate: () => null, wrap() {}, recovered() {}, active() {}, stop() {},
+    requestParagraph: async (request) => {
+      const reply = await h.send({
+        type: 'PARAGRAPH_REQUEST', priority: 'visible',
+        docId: 'doc', paragraphId: request.paragraphId, hash: request.hash,
+        paragraph: '陸羽《茶經》亦記載唐代時期喝茶已成一種文化。',
+      });
+      // Forward any ALIGNED that already raced in.
+      return reply;
+    },
+    chrome: { runtime: { sendMessage: async () => {}, onMessage: { addListener(f) { contentListeners.push(f); }, removeListener() {} } } },
+    el,
+  });
+  vm.runInContext(processCode + listenerCode, contentCtx);
+
+  await vm.runInContext('process(el)', contentCtx);
+  assert.match(statusText(shadow), /还没好/, 'precondition: translated shows 还没好');
+
+  // Drain align + forward PARAGRAPH_ALIGNED to content the way chrome.tabs.sendMessage would.
+  let aligned = null;
+  for (let i = 0; i < 120; i++) {
+    await h.tick(5);
+    aligned = h.tabMessages.find((x) => x.m?.type === 'PARAGRAPH_ALIGNED');
+    if (aligned) break;
+  }
+  assert.ok(aligned, 'background must notify PARAGRAPH_ALIGNED');
+  assert.equal(aligned.m.local, true, JSON.stringify(aligned.m));
+  assert.equal(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.equal(aligned.m.error?.code, 'daily_cap');
+
+  // Align-only daily_cap must NOT arm the hour-long rate-limit pause (Retry-After: 3600).
+  const paused = h.readPaused();
+  assert.ok(paused <= Date.now() + 5000, `alignPausedUntil must not be ~3600s ahead, got delta=${paused - Date.now()}`);
+
+  vm.runInContext('onRuntimeMessage', contentCtx)({ ...aligned.m, docId: 'doc' });
+  assert.match(statusText(shadow), /本地对齐（参考）/);
+  assert.doesNotMatch(statusText(shadow), /还没好/);
+});
+
+await test('side_panel: local fallback card shows label + EN, not quota-only sentence', async () => {
+  const source = fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
+  // Guard: showLocal path must exist (fails on pre-fix side_panel).
+  assert.match(source, /showLocal/, 'side_panel must special-case local align cards');
+  assert.match(source, /sentence-en/, 'side_panel must render EN sentence for local cards');
+
+  const nodes = new Map();
+  const element = () => {
+    const n = fakeNode();
+    n.replaceChildren = function (...items) { this.children = items; this.textContent = ''; };
+    return n;
+  };
+  const $ = (s) => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
+  const listeners = {};
+  const event = (name) => ({ addListener: (f) => { listeners[name] = f; } });
+  const chrome = {
+    runtime: {
+      getURL: (p) => 'chrome-extension://test/' + p,
+      sendMessage: async () => ({ ok: true, doc: null, states: {} }),
+      onMessage: event('message'),
+    },
+    tabs: { query: async () => [{ id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' }], onActivated: event('activated'), onUpdated: event('updated') },
+    storage: { onChanged: event('storage') },
+  };
+  const ctx = vm.createContext({
+    chrome, location: { search: '?tabId=1' }, URLSearchParams,
+    document: { querySelector: $, querySelectorAll: () => [], createElement: () => element() },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    console, setTimeout, clearTimeout, setImmediate, CSS: { escape: (s) => s },
+  });
+  vm.runInContext(source, ctx);
+  // Drive PANEL_WORD with a local-fallback item (as WORD_CLICK would emit).
+  listeners.message({
+    type: 'PANEL_WORD', tabId: 1,
+    item: {
+      word: '唐代', tokenId: '0', lexicon: { pinyin: 'tang2 dai4', gloss: 'Tang dynasty' },
+      paragraphId: 'p1',
+      sentenceZh: '陸羽《茶經》亦記載',
+      sentenceEn: "In the Tang dynasty, Lu Yu's Classic of Tea also records tea culture.",
+      dailyCap: true, local: true, localAlignLabel: '本地对齐（参考）',
+    },
+  });
+  const large = $('#large-card-host');
+  const card = large.children[0];
+  assert.ok(card, 'card rendered');
+  const texts = [];
+  const walk = (n) => { if (!n) return; if (n.textContent) texts.push(n.textContent); for (const c of n.children || []) walk(c); };
+  walk(card);
+  const blob = texts.join('\n');
+  assert.match(blob, /本地对齐（参考）/);
+  assert.match(blob, /Tang dynasty/);
+  // Must not collapse the sentence area to quota-only when local is set.
+  assert.ok(!/^今天的 AI 额度用完了/.test(blob.split('\n').find((t) => t.includes('额度') || t.includes('Tang')) || ''), blob);
+});
+
+process.exitCode = failed ? 1 : 0;

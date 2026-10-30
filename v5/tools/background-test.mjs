@@ -6,7 +6,7 @@ import { webcrypto } from 'node:crypto';
 const listeners={},session={};
 const event=n=>({addListener:f=>{listeners[n]=f}});
 const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},openOptionsPage:async()=>{}},storage:{session:{get:async k=>({[k]:session[k]}),set:async v=>Object.assign(session,structuredClone(v)),remove:async k=>delete session[k]},local:{get:async defaults=>typeof defaults==='object'?defaults:{},set:async()=>{}}},action:{onClicked:event('action')},sidePanel:{setOptions:async()=>{},open:async()=>{}},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),query:async()=>[],create:async()=>{}},scripting:{executeScript:async()=>{}}};
-const defaultFetch=async(url)=>({ok:true,json:async()=>(String(url).includes('zh-dict')?{}:{})});
+const defaultFetch=async(url)=>({ok:true,json:async()=>(String(url).includes('zh-dict')||String(url).includes('zh-extra')?{}:{})});
 const ctx=vm.createContext({chrome,importScripts:(...paths)=>{for(const path of paths)vm.runInContext(fs.readFileSync(new URL('../'+path,import.meta.url),'utf8'),ctx);},crypto:webcrypto,URL,Intl,console,setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController,fetch:defaultFetch});
 vm.runInContext(fs.readFileSync(new URL('../background.js',import.meta.url),'utf8'),ctx);
 const send=(m,sender={url:'chrome-extension://test/side_panel.html'})=>new Promise(r=>listeners.message(m,sender,r));
@@ -34,7 +34,7 @@ await test('session snapshot quota cannot discard a successful translation',asyn
  const originalSet=chrome.storage.session.set,originalGet=chrome.storage.local.get;
  chrome.storage.session.set=async()=>{throw Error('QUOTA_BYTES quota exceeded')};
  chrome.storage.local.get=async defaults=>({...defaults,proxyUrl:'http://127.0.0.1:8787'});
- ctx.fetch=async url=>({ok:true,json:async()=>String(url).includes('zh-dict.json')?{}:{translation:'A complete paragraph.',links:[],groups:[],partial:false}});
+ ctx.fetch=async url=>({ok:true,json:async()=>String(url).includes('zh-dict.json')||String(url).includes('zh-extra.json')?{}:{translation:'A complete paragraph.',links:[],groups:[],partial:false}});
  try{const r=await send({type:'PARAGRAPH_REQUEST',docId:'quota',paragraphId:'q',hash:'q',paragraph:'中文段落用于验证会话存储满时仍然显示翻译。'},{tab:{id:12},frameId:0,url:'https://fixture.test/article'});assert.equal(r.ok,true);assert.equal(r.data.translation,'A complete paragraph.');const panel=await send({type:'GET_PANEL_STATE',tabId:12});assert.equal(panel.doc.paragraphs.q.translation,'A complete paragraph.');}finally{chrome.storage.session.set=originalSet;chrome.storage.local.get=originalGet}
 });
 process.exitCode=failed?1:0;

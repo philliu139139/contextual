@@ -33,7 +33,7 @@ The WebAssembly image decoders include PDFium/Mozilla components under Apache-2.
 ## zh-dictionary offline packs
 - Upstream: https://github.com/fbngrm/zh-dictionary
 - Code: MIT
-- `data/zh` tags (`v5/data/zh-tags.json`): CC0 1.0
+- `data/zh` tags (`v5/data/zh-tags.json`) and gloss pack for tag-only words (`v5/data/zh-extra.json`): CC0 1.0
 - Tatoeba example sentences (`v5/data/offline-examples.json`): CC BY 2.0 FR — each sentence attributes `Tatoeba #<id> · @<author>` with link to https://tatoeba.org/sentences/show/<id>
 - AISHELL sentences are not bundled (Apache-2.0)
 - Rebuild: `SPIKE_OUT=... ZH_DICT_DATA=... HSK_CSV=... node scripts/build-offline-examples.mjs`

@@ -44,8 +44,8 @@ function unsafe(url, password) {
   return '';
 }
 async function settings(){return await chrome.storage.local.get({proxyUrl:DEFAULT_PROXY,excludedHosts:[],localAlignOnly:false,localAlignFallback:false});}
-async function dictionary(){if(!dictPromise)dictPromise=fetch(chrome.runtime.getURL('data/zh-dict.json')).then(r=>r.json());return dictPromise;}
-function segment(text,dict){const seg=new Intl.Segmenter('zh',{granularity:'word'});const toSimp=w=>{try{return ZX_SIMPLIFY.toSimplified(w)}catch{return w}};const inDict=w=>dict[w]||dict[toSimp(w)];const pieces=[];for(const part of seg.segment(text)){if(!part.isWordLike){pieces.push({w:part.segment,s:part.index,e:part.index+part.segment.length});continue;}let i=0;while(i<part.segment.length){let found='';for(let n=Math.min(6,part.segment.length-i);n>0;n--){const w=part.segment.slice(i,i+n);if(inDict(w)){found=w;break;}}if(!found)found=Array.from(part.segment.slice(i))[0];pieces.push({w:found,s:part.index+i,e:part.index+i+found.length});i+=found.length;}}return pieces.map((x,i)=>({...x,i}));}
+async function dictionary(){if(!dictPromise)dictPromise=(async()=>{const dict=await fetch(chrome.runtime.getURL('data/zh-dict.json')).then(r=>r.json());try{const extra=await fetch(chrome.runtime.getURL('data/zh-extra.json')).then(r=>r.json());for(const [w,ex]of Object.entries(extra||{})){if(!dict[w])dict[w]=[0,0,[ex.pinyin||'',ex.gloss||'参考释义','']];}}catch{}return dict;})();return dictPromise;}
+function segment(text,dict){const seg=new Intl.Segmenter('zh',{granularity:'word'});const toSimp=w=>{try{return ZX_SIMPLIFY.toSimplified(w)}catch{return w}};const inDict=w=>dict[w]||dict[toSimp(w)];const pieces=[];for(const part of seg.segment(text)){if(!part.isWordLike){pieces.push({w:part.segment,s:part.index,e:part.index+part.segment.length});continue;}let i=0;while(i<part.segment.length){let found='';for(let n=Math.min(8,part.segment.length-i);n>0;n--){const w=part.segment.slice(i,i+n);if(inDict(w)){found=w;break;}}if(!found)found=Array.from(part.segment.slice(i))[0];pieces.push({w:found,s:part.index+i,e:part.index+i+found.length});i+=found.length;}}return pieces.map((x,i)=>({...x,i}));}
 function lookup(word,dict){let simp=word;try{simp=ZX_SIMPLIFY.toSimplified(word)}catch{}const row=dict[word]||dict[simp];if(!row)return {word,pinyin:'',gloss:'释义待确认',hsk:0,measure:''};const clean=typeof ZX_CEDICT!=='undefined'&&ZX_CEDICT.cleanGloss?g=>ZX_CEDICT.cleanGloss(g).join('；'):g=>String(g||'');const entries=row.slice(2,5).map(x=>({pinyin:x[0]||'',gloss:clean(x[1]||''),measure:x[2]||''}));return {word,hsk:row[0]||0,freqRank:row[1]||0,...(entries[0]||{pinyin:'',gloss:'释义待确认',measure:''}),entries};}
 // Accept both proxy error envelopes; Retry-After is seconds or an HTTP date.
 function proxyError(data,response){const detail=data.error&&typeof data.error==='object'?data.error:data,code=detail.code||'proxy_error',raw=response.headers?.get('Retry-After'),retryAfter=raw&&/^\d+$/.test(raw)?Number(raw):raw?Math.max(0,Math.ceil((Date.parse(raw)-Date.now())/1000)):0;const message=code==='daily_cap'?'今天的 AI 额度用完了，明早 8 点恢复':code==='quota_exhausted'?'今日 AI 额度已用完，北京时间 08:00 重置':code==='rate_limit'?'请求较多，请稍后重试':detail.message||'代理请求失败';return Object.assign(new Error(message),{code,status:response.status,retryAfter:Number.isFinite(retryAfter)?retryAfter:0});}
@@ -119,7 +119,7 @@ function pump(){
   lastAlignAt=now;alignStarts.push(now);alignInflight++;for(const j of jobs){if(j.meta){if(j.meta.alignStartedAt==null)j.meta.alignStartedAt=now;if(j.meta.alignQueueIndex==null)j.meta.alignQueueIndex=Math.max(0,alignQueue.length);}}
   const batch={jobs,isBackground:head.priority==='background',kind:'align',controller:new AbortController()};inflightBatches.add(batch);
   const timing=head.timing?{...head.timing,queueWaitMs:now-head.enqueuedAt,batchSize:jobs.length}:null;
-  void (async()=>{try{let aligned;if((head.settings?.localAlignOnly||localAlignOnly)&&head.translation!==undefined){aligned=localAlignPayload(item(head).tokens,head.translation,{});if(jobs.length===1)head.resolve(aligned);else jobs.forEach(j=>j.resolve(localAlignPayload(item(j).tokens,j.translation||head.translation,{})));}else{aligned=await proxy('/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}}}catch(err){err=alignError(err);if(head.translation!==undefined&&(err.code==='rate_limit'||err.status===429))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);alignInflight--;pump();}})();
+  void (async()=>{try{let aligned;if((head.settings?.localAlignOnly||localAlignOnly)&&head.translation!==undefined){aligned=localAlignPayload(item(head).tokens,head.translation,{});if(jobs.length===1)head.resolve(aligned);else jobs.forEach(j=>j.resolve(localAlignPayload(item(j).tokens,j.translation||head.translation,{})));}else{aligned=await proxy('/v1/align',{lang:'zh',target:'en',...(packed||item(head)),...(head.translation===undefined?{}:{translation:head.translation})},head.settings,timing,head.installValue,batch.controller.signal);if(jobs.length===1)head.resolve(aligned);else{const results=ZX_PACK.unpackAligned(jobs.map(item),aligned);if(results)jobs.forEach((j,k)=>j.resolve(results[k]));else for(const j of jobs){j.priority='visible';j.single=true;j.enqueuedAt=Date.now();alignQueue.push(j);}}}}catch(err){err=alignError(err);if(head.translation!==undefined&&(err.code==='rate_limit'||(err.status===429&&err.code!=='daily_cap'&&err.code!=='quota_exhausted')))alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;jobs.forEach(j=>retryAlign(j,err));}finally{inflightBatches.delete(batch);alignInflight--;pump();}})();
   return true;
  };
  // Drain translates first; promoted/clicked aligns may still start while translatePending.
@@ -135,7 +135,7 @@ async function persistDoc(tabId,doc){
  const dailyCap=Boolean(doc.dailyCap)||Object.values(doc.paragraphs||{}).some(p=>p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted');
  if(dailyCap)doc.dailyCap=true;
  const snapshot={docId:doc.docId,origin:doc.origin,updatedAt:doc.updatedAt,noParagraphs:Boolean(doc.noParagraphs),dailyCap,paragraphs:{},...(doc.lastWord?{lastWord:doc.lastWord}:{})};
- for(const [id,p] of Object.entries(doc.paragraphs||{}))snapshot.paragraphs[id]={paragraph:p.paragraph,translation:p.translation,status:p.status,error:p.error||null,tokens:(p.tokens||[]).filter(t=>/\p{Script=Han}/u.test(t.w)).map(t=>({w:t.w})),lexicon:Object.fromEntries(Object.entries(p.lexicon||{}).map(([w,entry])=>[w,{hsk:entry.hsk||0}]))};
+ for(const [id,p] of Object.entries(doc.paragraphs||{}))snapshot.paragraphs[id]={paragraph:p.paragraph,translation:p.translation,status:p.status,error:p.error||null,links:Array.isArray(p.links)?p.links:[],groups:Array.isArray(p.groups)?p.groups:[],local:Boolean(p.local),localAlignLabel:p.localAlignLabel||'',alignmentReady:p.alignmentReady,partial:Boolean(p.partial),tokens:(p.tokens||[]).filter(t=>/\p{Script=Han}/u.test(t.w)).map(t=>({w:t.w,i:t.i})),lexicon:Object.fromEntries(Object.entries(p.lexicon||{}).map(([w,entry])=>[w,{hsk:entry.hsk||0}]))};
  try{await chrome.storage.session.set({[`doc:${tabId}`]:snapshot});}catch{console.warn('[Contextual] session snapshot unavailable');}
 }
 async function docFor(tabId){if(docs.has(tabId))return docs.get(tabId);const bag=await chrome.storage.session.get(`doc:${tabId}`),doc=bag[`doc:${tabId}`];if(doc)docs.set(tabId,doc);return doc;}
@@ -178,12 +178,12 @@ async function completeAlignment(pending){
   // daily_cap sticky + optional local fallback (flagged; default off until accuracy gate).
   if(stickyCap()){
    if(useLocalFallback&&result.translation){
-    const aligned=localAlignPayload(tokens,result.translation,result.lexicon);
-    applyLocalAlign(result,aligned,{keepDailyCap:true});
+    try{const aligned=localAlignPayload(tokens,result.translation,result.lexicon);applyLocalAlign(result,aligned,{keepDailyCap:true});}
+    catch{applyLocalAlign(result,{links:[],groups:[],partial:true,missing:[],localAlignLabel:'本地对齐（参考）'},{keepDailyCap:true});}
     deferredParagraphs.delete(deferredKey(msg,sender));
-    const docCap=docs.get(sender.tab.id);if(docCap?.docId===msg.docId){docCap.dailyCap=true;if(docCap.paragraphs?.[msg.paragraphId])Object.assign(docCap.paragraphs[msg.paragraphId],result);}
+    const docCap=docs.get(sender.tab.id);if(docCap?.docId===msg.docId){docCap.dailyCap=true;docCap.paragraphs=docCap.paragraphs||{};docCap.paragraphs[msg.paragraphId]=Object.assign(docCap.paragraphs[msg.paragraphId]||{},result,{paragraph:docCap.paragraphs[msg.paragraphId]?.paragraph||msg.paragraph});}
     await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
-    if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.translation;docCap.lastWord.localAlignLabel=result.localAlignLabel;docCap.lastWord.dailyCap=true;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
+    if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.translation;docCap.lastWord.localAlignLabel=result.localAlignLabel||'';docCap.lastWord.local=true;docCap.lastWord.dailyCap=true;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
    }else{deferredParagraphs.delete(deferredKey(msg,sender));}
    pending.running=false;return;
   }
@@ -205,16 +205,16 @@ async function completeAlignment(pending){
   if(err.code==='daily_cap'||err.code==='quota_exhausted'){
    const useLocalFallback=Boolean(s?.localAlignFallback||localAlignFallback);
    if(useLocalFallback&&result.translation){
-    const aligned=localAlignPayload(tokens,result.translation,result.lexicon);
-    applyLocalAlign(result,aligned,{keepDailyCap:true});
+    try{const aligned=localAlignPayload(tokens,result.translation,result.lexicon);applyLocalAlign(result,aligned,{keepDailyCap:true});}
+    catch{applyLocalAlign(result,{links:[],groups:[],partial:true,missing:[],localAlignLabel:'本地对齐（参考）'},{keepDailyCap:true});}
    }else{
     result.status='error';result.alignmentReady=true;result.error={code:'daily_cap',status:err.status,message:'今天的 AI 额度用完了，明早 8 点恢复'};
    }
    deferredParagraphs.delete(deferredKey(msg,sender));
-   const docCap=docs.get(sender.tab.id);if(docCap?.docId===msg.docId){docCap.dailyCap=true;if(docCap.paragraphs?.[msg.paragraphId])Object.assign(docCap.paragraphs[msg.paragraphId],result);}
+   const docCap=docs.get(sender.tab.id);if(docCap?.docId===msg.docId){docCap.dailyCap=true;docCap.paragraphs=docCap.paragraphs||{};docCap.paragraphs[msg.paragraphId]=Object.assign(docCap.paragraphs[msg.paragraphId]||{},result,{paragraph:docCap.paragraphs[msg.paragraphId]?.paragraph||msg.paragraph});}
    await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
-   if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.local?result.translation:result.error.message;if(result.localAlignLabel)docCap.lastWord.localAlignLabel=result.localAlignLabel;docCap.lastWord.dailyCap=true;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
-  }else if(err.code==='rate_limit'||err.code==='upstream_error'||err.status===429){
+   if(docCap?.docId===msg.docId&&docCap.lastWord?.paragraphId===msg.paragraphId){docCap.lastWord.sentenceEn=result.local?result.translation:(result.error?.message||'');docCap.lastWord.localAlignLabel=result.localAlignLabel||'';docCap.lastWord.local=Boolean(result.local);docCap.lastWord.dailyCap=true;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docCap.lastWord}).catch(()=>{});}
+  }else if(err.code==='rate_limit'||err.code==='upstream_error'||(err.status===429&&err.code!=='daily_cap'&&err.code!=='quota_exhausted')){
    alignPausedUntil=Date.now()+Math.max(err.retryAfter||60,1)*1000;
    pending.upstreamRedrives=(pending.upstreamRedrives||0)+1;
    if(pending.upstreamRedrives<=1&&deferredParagraphs.get(deferredKey(msg,sender))===pending){
@@ -238,8 +238,8 @@ async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?
   const lexicon=Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)]));
   let sticky={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon,translation:saved.translation||'',links:saved.links||[],groups:saved.groups||[],partial:Boolean(saved.partial),missing:Array.isArray(saved.missing)?saved.missing:[],status:'error',alignmentReady:true,error:{code:'daily_cap',message:'今天的 AI 额度用完了，明早 8 点恢复'},segMode:saved.segMode||'fallback',warnings:saved.warnings||[],translatedAt:saved.translatedAt||null};
   if((s.localAlignFallback||localAlignFallback)&&sticky.translation){
-   const aligned=localAlignPayload(tokenPayload,sticky.translation,lexicon);
-   applyLocalAlign(sticky,aligned,{keepDailyCap:true});
+   try{const aligned=localAlignPayload(tokenPayload,sticky.translation,lexicon);applyLocalAlign(sticky,aligned,{keepDailyCap:true});}
+   catch{applyLocalAlign(sticky,{links:[],groups:[],partial:true,missing:[],localAlignLabel:'本地对齐（参考）'},{keepDailyCap:true});}
   }
   const paragraphs=prior?.paragraphs||{};paragraphs[msg.paragraphId]={...sticky,paragraph:msg.paragraph};const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,dailyCap:true,...(prior.lastWord?{lastWord:prior.lastWord}:{})};docs.set(tabId,current);await persistDoc(tabId,current);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});
   return sticky;
