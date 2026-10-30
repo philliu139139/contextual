@@ -44,21 +44,16 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
  const msg={type:'PARAGRAPH_REQUEST',docId:'d',paragraphId:'stable',hash:'hash',paragraph:'中文段落'},sender={tab:{id:1},frameId:0,url:'https://fixture.test/article'};
  const [failed]=await h.drain([h.send(msg,sender)]);assert.equal(failed.data.error.code,'timeout');assert.equal(failed.data.status,'error');
  h.ctx.fetch=async()=>({ok:true,json:async()=>({translation:'Recovered',links:[],groups:[]})});
- const [ok]=await h.drain([h.send(msg,sender)]);assert.equal(ok.data.status,'translated');await h.advance(50);assert.equal(vm.runInContext("docs.get(1).paragraphs.stable.status",h.ctx),'ok');assert.equal(vm.runInContext("Object.values(docs.get(1).paragraphs).some(p=>['error','offline','waiting'].includes(p.status))",h.ctx),false);assert.equal(vm.runInContext('Object.keys(docs.get(1).paragraphs).length',h.ctx),1);
+ const [ok]=await h.drain([h.send(msg,sender)]);assert.equal(ok.data.status,'translated');await h.advance(50);assert.equal(vm.runInContext("docs.get(1).paragraphs.stable.status",h.ctx),'translated','recovered translation does not auto-align');h.ctx.chrome.sidePanel={setOptions:async()=>{},open:async()=>{}};await h.send({type:'WORD_CLICK',docId:'d',paragraphId:'stable',token:{w:'中',i:0}},sender);await h.advance(50);assert.equal(vm.runInContext("docs.get(1).paragraphs.stable.status",h.ctx),'ok');assert.equal(vm.runInContext("Object.values(docs.get(1).paragraphs).some(p=>['error','offline','waiting'].includes(p.status))",h.ctx),false);assert.equal(vm.runInContext('Object.keys(docs.get(1).paragraphs).length',h.ctx),1);
 }
 // Other visible work continues while one job waits in timeout backoff.
 {
  const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),first=h.enqueue();await h.advance(2);const later=h.enqueue('visible','后来段落');await h.drain([first,later]);assert.equal(h.calls[1].payload.paragraph,'后来段落');assert.equal(h.calls[2].payload.paragraph,'中文段落');
 }
-// A promoted in-flight pack member already has its own single; do not retry its old copy.
+// Viewport promotion cannot clone an alignment pack or grant it another retry budget.
 {
  const h=harness({latency:p=>p.tokens.some(t=>t.id==='n1')?1000:1,mode:p=>p.tokens.some(t=>t.id==='n1')?'timeout':'ok'});
- const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'},{kind:'align'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.length,5);assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,1);
-}
-// The promoted single owns its own retry budget even if the old packed copy fails.
-{
- const h=harness({latency:p=>p.tokens.some(t=>t.id==='n1')?1000:1,mode:(p,n)=>p.tokens.some(t=>t.id==='n1')||n===3?'timeout':'ok'});
- const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'},{kind:'align'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,2);
+ const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','段落'+i,1,{docId:'d',paragraphId:String(i),hash:'h'},{kind:'align'}));await h.advance(151);await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2',hash:'h'});await h.drain(jobs);assert.equal(h.calls.length,5,'pack timeout retries only the three failed members');assert.equal(h.calls.filter(c=>c.payload.paragraph==='段落2').length,1,'viewport promote adds no extra single');
 }
 // The deadline covers response-body consumption as well as waiting for headers.
 for(const name of ['TimeoutError','AbortError','TypeError']){

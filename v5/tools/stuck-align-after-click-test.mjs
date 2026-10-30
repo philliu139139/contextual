@@ -1,4 +1,4 @@
-// After cancel demote, WORD_CLICK must re-dispatch exactly one /v1/align (no duplicate).
+// Visible translation stays unaligned; WORD_CLICK starts exactly one /v1/align and reuses it.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {harness} from './scheduler-test.mjs';
@@ -33,15 +33,15 @@ for(let i=0;i<200&&reply===undefined;i++)await h.advance(10);
 await work;
 assert.equal(reply.data.status,'translated');
 await h.advance(30);
-assert.ok(h.aligns().length>=1,'initial visible align must start');
-await h.send({type:'PREFETCH_CANCEL',docId:'doc',keepParagraphs:[]},h.sender);
-vm.runInContext(`for(const b of [...inflightBatches])if(b.kind==='align')b.controller.abort(Object.assign(new Error('cancelled'),{code:'cancelled'}));`,h.ctx);
-await h.advance(50);
-const n=h.aligns().length;
+assert.equal(h.aligns().length,0,'visible translate must not auto-align');
 await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'vis',token:{w:'中',i:0},lexicon:{pinyin:'zhōng'}},h.sender);
-await h.advance(200);
-assert.equal(h.aligns().length,n+1,'WORD_CLICK must dispatch exactly one fresh /v1/align after cancel demote');
+await h.advance(30);
+assert.equal(h.aligns().length,1,'WORD_CLICK must dispatch exactly one /v1/align');
+await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'vis',token:{w:'中',i:0},lexicon:{pinyin:'zhōng'}},h.sender);
+await h.advance(100);
+assert.equal(h.aligns().length,1,'same-paragraph click while running must reuse the in-flight align');
 h.ctx.releaseAlign();
 await h.advance(50);
-assert.equal(h.aligns().length,n+1,'no duplicate align after release');
-console.log('PASS stuck-align-after-click: align before=%d after=%d (exactly +1)',n,h.aligns().length);
+assert.equal(h.aligns().length,1,'no duplicate align after release');
+assert.equal(vm.runInContext('docs.get(1).paragraphs.vis.alignmentReady',h.ctx),true);
+console.log('PASS stuck-align-after-click: auto=0, first click=1, second click=0 new');

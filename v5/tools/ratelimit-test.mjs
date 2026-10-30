@@ -14,7 +14,7 @@ async function scenario(mode,nested=false){
  const listeners={},snapshots=[],starts=[],session={};let calls=0;
  const event=name=>({addListener:f=>{listeners[name]=f}}),origin='https://fixture.test',proxyUrl='http://127.0.0.1:8787';
  const pageMsgListeners=[];
- const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),
+ const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed'),sendMessage:async()=>{},getPlatformInfo:async()=>({})},storage:{local:{get:async defaults=>typeof defaults==='string'?{installId:'test'}:{...defaults,proxyUrl,consents:{[origin]:{allow:true,disclosureVersion:'a22-v1',proxyUrl}}}},session:{get:async k=>({[k]:session[k]}),set:async v=>{Object.assign(session,structuredClone(v));snapshots.push(structuredClone(v['doc:7']))}}},action:{onClicked:event('action')},sidePanel:{setOptions:async()=>{},open:async()=>{}},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),
   sendMessage:async(tabId,msg)=>{for(const f of pageMsgListeners)try{f(msg)}catch{};return true;}}};
  let translateCalls=0,alignCalls=0;const fetch=async url=>{if(String(url).includes('zh-dict.json')||String(url).includes('zh-extra.json'))return {json:async()=>({})};const translate=String(url).endsWith('/v1/translate');starts.push(Date.now());calls++;
   const errorBody=(c)=>({code:c,...(c==='daily_cap'?{message:'今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。'}:{}),...(c==='quota_exhausted'?{quota:{remaining:0,resetAt:'2026-10-27T00:00:00Z'}}:{})});
@@ -57,12 +57,23 @@ async function scenario(mode,nested=false){
  const panelStatus=async doc=>{await panel.evaluate(({source,doc})=>{window.chrome={runtime:{sendMessage:async()=>({ok:true,doc,states:{}})},storage:{}};const code=source.slice(0,source.indexOf("$('#overview-toggle').addEventListener"));window.refreshPanel=new Function(code+';tabId=7;tabUrl="https://fixture.test";return refresh')();}, {source:source('side_panel.js'),doc});await panel.evaluate(()=>refreshPanel());return panel.evaluate(()=>({status:document.querySelector('#page-status').textContent,hint:document.querySelector('#overview-hint').textContent}))};
  try{
   if(mode==='partial'){
+   await page.waitForFunction(()=>document.querySelector('.zhext-v5-token'),{timeout:7000});
+   assert.equal(alignCalls,0,'translation alone never aligns');
+   const firstParagraph=Object.keys(session['doc:7'].paragraphs)[0];
+   await send({type:'WORD_CLICK',docId:session['doc:7'].docId,paragraphId:firstParagraph,token:{w:'茶',i:0}});
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.retry')),{timeout:7000});
    const disabledOnClick=await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);b.click();return b.disabled;});
    assert.equal(disabledOnClick,true);
    await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-zhext-owned]')].map(h=>h.shadowRoot?.querySelector('.retry')).find(Boolean);if(b)for(let i=0;i<3;i++)b.dispatchEvent(new MouseEvent('click'));});
-   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>{const sr=h.shadowRoot;return sr?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'&&!sr.querySelector('.partial')&&!/翻译中|排队中|还没好/.test(sr.querySelector('.status')?.textContent||'');}),{timeout:7000});
-   assert.ok(calls>=3);console.log('PASS partial manual retry: translate-first align partial → retry clears, no duplicate loops, requests='+calls);
+   // A translation refetch must not silently create another align.
+   assert.equal(alignCalls,1,'manual translation retry is not an align trigger');
+   assert.equal(calls,2,'one translate plus the clicked align');
+   await new Promise(resolve=>setTimeout(resolve,200));
+   const partialState=await page.evaluate(()=>[...document.querySelectorAll('[data-zhext-owned]')].map(h=>({translation:h.shadowRoot?.querySelector('.translation')?.textContent,partial:!!h.shadowRoot?.querySelector('.partial')})).find(h=>h.translation));
+   assert.equal(partialState.translation,'Tea is a traditional drink.');
+   assert.equal(partialState.partial,true,'ready partial alignment is retained by translation refetch');
+   assert.equal(alignCalls,1,'ready alignment cannot be silently restarted by manual translation retry');
+   console.log('PASS partial manual retry: ready result reused, no duplicate alignment, requests='+calls);
   }else{
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>/请求较多|今天的 AI 额度用完了|08:00|今日.*额度/.test(h.shadowRoot?.textContent||'')),{timeout:5000});
   const first=await notes();assert.ok(!first.includes('rate_limit'));assert.ok(!first.includes('待确认'),'never show 待确认 on cap/limit');
@@ -93,7 +104,7 @@ async function scenario(mode,nested=false){
    assert.match(first,/请求较多，约 60 秒后自动重试一次/);
    await page.waitForFunction(()=>[...document.querySelectorAll('[data-zhext-owned]')].some(h=>h.shadowRoot?.querySelector('.translation')?.textContent==='Tea is a traditional drink.'),{timeout:15000});
    assert.equal(translateCalls,2,'one deny + one auto-retry success');
-   assert.ok(calls>=3,'translate×2 + align');
+   assert.equal(calls,2,'translate retry success stays translate-only');assert.equal(alignCalls,0,'rate-limit recovery must not auto-align');
    assert.ok(!await hasRetry(),'success path has no failure 重试');
    const lastPanel=await panelStatus(session['doc:7']);
    assert.ok(!/自动重试/.test(lastPanel.hint||''));

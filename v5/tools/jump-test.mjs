@@ -69,13 +69,13 @@ await test('e cancellation scope, rejection and pipeline without doc writes',asy
  await h.advance(50);await h.send({type:'PREFETCH_CANCEL',docId:'pipeline'});const r=await pipeline;
  assert.equal(r.ok,true);assert.equal(r.data.status,'cancelled');assert.equal(vm.runInContext('writes+docs.size',h.ctx),0);await h.drain([active]);
 });
-await test('f in-flight batch promotion duplicates once and resolves early',async()=>{
+await test('f viewport promotion leaves an in-flight align pack unduplicated',async()=>{
  const h=harness({latency:p=>p.tokens.some(t=>t.id==='n1')?12000:1000});
  const jobs=Array.from({length:4},(_,i)=>h.enqueue('background','pack'+i,1,{docId:'d',paragraphId:String(i)},{kind:'align'}));
  await h.advance(150);assert.equal(h.calls[1].payload.paragraph,'pack1\npack2\npack3');
  let done=false;jobs[2].then(()=>done=true);
  await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2'});await h.send({type:'PRIORITY_PROMOTE',docId:'d',paragraphId:'2'});
- await h.advance(2500);assert.ok(h.calls.length>=3);assert.ok(h.calls.some(c=>c.payload.paragraph==='pack2'));assert.equal(done,true);
+ await h.advance(2500);assert.equal(h.calls.length,2,'no duplicate align on viewport promote');assert.equal(h.calls.some(c=>c.payload.paragraph==='pack2'),false);assert.equal(done,false,'original pack still owns completion');
  await h.drain(jobs);check(h);
 });
 await test('g shared translate window: oldest start gates both visible and prefetch',async()=>{

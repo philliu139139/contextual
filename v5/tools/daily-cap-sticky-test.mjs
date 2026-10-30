@@ -308,6 +308,9 @@ await test('background: translate daily_cap then align_failed notify must not re
   await h2.drain([
     h2.send({ type: 'PARAGRAPH_REQUEST', docId: 'doc', paragraphId: 'p', hash: 'h', paragraph: '陸羽《茶經》', priority: 'visible' }, sender),
   ]);
+  assert.equal(aligns, 0, 'visible translation does not auto-align');
+  h2.ctx.chrome.sidePanel = { setOptions: async () => {}, open: async () => {} };
+  await h2.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: { w: '陸', i: 0 } }, sender);
   await h2.advance(2000);
   const p2 = vm.runInContext('docs.get(1).paragraphs.p', h2.ctx);
   assert.equal(p2.error?.code, 'daily_cap', 'align daily_cap sticks');

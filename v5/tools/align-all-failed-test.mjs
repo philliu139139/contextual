@@ -216,6 +216,8 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
 
   const work = vm.runInContext('process(el)', contentContext);
   await h.drain([work]);
+  assert.equal(h.calls.filter(c=>String(c.url).endsWith('/align')).length,0,'visible translation does not auto-align');
+  await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'中',i:0}},sender);
   for (let i = 0; i < 40; i++) {
     await h.advance(50);
     if (/对齐失败/.test(shadow.querySelector('.status')?.textContent || '')) break;
@@ -226,7 +228,7 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   const aligns = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
   const translates = h.calls.filter((c) => String(c.url || '').endsWith('/translate') || (!c.payload?.tokens && c.payload?.paragraph && !c.payload?.translation));
   assert.equal(translates.length, 1, 'exactly one translate');
-  assert.equal(aligns.length, 1, 'exactly one automatic align (Worker owns the in-request retry; client must not auto-fire another)');
+  assert.equal(aligns.length, 1, 'exactly one clicked align (Worker owns the in-request retry; client must not auto-fire another)');
 
   const paragraphState = vm.runInContext('docs.get(1).paragraphs.p', h.ctx);
   assert.equal(paragraphState.translation, 'Tea is a traditional drink.', 'shown translation is preserved');
@@ -251,7 +253,9 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
 
   const before = h.calls.length;
   await h.drain([retryButton.fire('click')]);
-  // Manual retry re-enters translate-then-align; wait until the second align lands and UI updates.
+  assert.equal(h.calls.filter(c=>String(c.url).endsWith('/align')).length,1,'manual translation refetch alone does not align');
+  await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'中',i:0}},sender);
+  // The next click after manual reset owns the second align.
   for (let i = 0; i < 40; i++) {
     await h.advance(50);
     const alignsSoFar = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));

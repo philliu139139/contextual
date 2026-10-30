@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-28. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-30. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 默认先显示英文译文，可见段落随后补充词语对齐高亮；尚未对齐时点词会明确显示「还没好」，本地词典释义仍可查看。后台预取仅翻译，进入视口后才补对齐；对齐额度紧张时保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
+Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -15,7 +15,7 @@ Primary language: 简体中文。
 
 Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
 A24 evidence: /workspace/zh-ext-design/design-v5/shots/a24-user/ (1440×900 full desktop captures; review evidence, not store-sized submissions).
-Refresh reading screenshots for paragraph-contained queue/translation labels before submission.
+Refresh reading screenshots for paragraph-contained queue/translation labels, translate-only paragraph status, and the clicked word card waiting for alignment before submission.
 Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
 ## Permissions justification
@@ -33,7 +33,7 @@ Network destinations are restricted by code and extension CSP to https://context
 
 ## Privacy and data use
 
-**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落，以及视口下方约一屏内预取的中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照和对齐信息。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
+**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落，以及视口下方约一屏内预取的中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照。仅在点击尚未对齐的段落中的中文词语时，该段原文、词元和已显示的译文才发送以生成对齐信息；滚动和视口提升不会请求对齐。同段复用等待中或已完成的对齐。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
@@ -51,6 +51,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P0 Option A | 2026-10-30 | 滚动和阅读只翻译，首次点词才对齐整段；同段并发点击、等待及已完成结果复用，跳转清除后点击可重建待对齐任务。未点词段落不显示「还没好」，词卡保留本地释义和等待文案。「本句 AI」不发送等待占位文字。对齐 HTTP 最多初次加一次重试，限流和网络恢复共享预算；Worker 内仅补失败分块的一轮保持不变。保留 daily_cap 提示和粘性行为；权限、网络目标、Worker 上限不变。 | 本地测试，未发布 |
 | 5.0.0 / P0 translate-first | 2026-10-28 | 默认逐段先 translate 并立即展示权威译文，再仅为可见段落 align；后台只翻译，提升后补对齐。translate 与 align 各自最多 28 次／60 秒，预取仍独立限制 10 次／60 秒，保留 8／6 分槽、150ms 间隔、跳转取消和超时重试；额度紧或 align 429 时保存 translated 待对齐状态，稍后重排。点词未就绪显示「还没好」。权限、网络目标不变。 | 本地测试，未发布 |
 | 5.0.0 / P0 跳转与状态位置 | 2026-10-28 | 快速跳转取消远处未完成的预取，保留可见及附近正文；只预取下一屏，预取每 60 秒至多启动 10 次、所有请求合计至多 28 次（取消请求仍计数），给可见段落留出额度。排队／翻译标签及译文附在对应段落内，避免被误认为下一标题的状态。 | 本地回归验证，未发布 |
 | 5.0.0 / P0 超时恢复 | 2026-10-28 | 对齐请求超时缩短为 35 秒；暂时失败在后台最多重试两次（1／4 秒），页面最多自动恢复三次（15／45／45 秒），仍遵守可见优先和启动限速。手动重试重置页面计数，停止处理清除计时器；恢复后清除提示并覆盖旧错误记录。 | 纯 Node 回归验证；Chrome 受沙箱限制，未发布 |
@@ -64,4 +65,4 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 ## Readiness and limitations
 
-Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately one viewport below the visible area may be prefetched; each paragraph first uses an individual translate request; background prefetch does not align until promoted to visible. Pending alignment is kept with the document as status `translated`, with empty links/groups; delayed visible alignment resumes through the same scheduler. The client keeps the first displayed translation verbatim when merging alignment. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
+Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately one viewport below the visible area may be prefetched; each paragraph first uses an individual translate request; background prefetch and viewport promotion never start alignment. Pending alignment is kept with the document as status `translated`, with empty links/groups; only a word click starts it, and subsequent clicks reuse the pending or ready result. Clicked alignment delayed by the window resumes through the same scheduler. The client keeps the first displayed translation verbatim when merging alignment. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
