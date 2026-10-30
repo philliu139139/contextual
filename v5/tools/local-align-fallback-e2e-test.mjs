@@ -257,6 +257,56 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
 });
 
 
+
+await test('side panel: 的 (unlinked) PANEL_WORD must NOT show 本地对齐（参考）', async () => {
+  const source = fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
+  const nodes = new Map();
+  const element = () => {
+    const n = fakeNode();
+    n.replaceChildren = function (...items) { this.children = items; this.textContent = ''; };
+    return n;
+  };
+  const $ = (s) => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
+  const listeners = {};
+  const event = (name) => ({ addListener: (f) => { listeners[name] = f; } });
+  const chrome = {
+    runtime: {
+      getURL: (p) => 'chrome-extension://test/' + p,
+      sendMessage: async () => ({ ok: true, doc: null, states: {} }),
+      onMessage: event('message'),
+    },
+    tabs: { query: async () => [{ id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' }], onActivated: event('activated'), onUpdated: event('updated') },
+    storage: { onChanged: event('storage') },
+  };
+  const ctx = vm.createContext({
+    chrome, location: { search: '?tabId=1' }, URLSearchParams,
+    document: { querySelector: $, querySelectorAll: () => [], createElement: () => element() },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    console, setTimeout, clearTimeout, setImmediate, CSS: { escape: (s) => s },
+  });
+  vm.runInContext(source, ctx);
+  listeners.message({
+    type: 'PANEL_WORD', tabId: 1,
+    item: {
+      word: '的', tokenId: '1', lexicon: { pinyin: 'de5', gloss: 'of' },
+      paragraphId: 'p1',
+      sentenceZh: '人民的军队。',
+      sentenceEn: "the people's army",
+      dailyCap: true, local: true, localAlignLabel: '',
+    },
+  });
+  const large = $('#large-card-host');
+  const card = large.children[0];
+  assert.ok(card, 'card rendered');
+  const texts = [];
+  const walk = (n) => { if (!n) return; if (n.textContent) texts.push(n.textContent); for (const c of n.children || []) walk(c); };
+  walk(card);
+  const blob = texts.join('\n');
+  assert.ok(!blob.includes('本地对齐（参考）'), 'unlinked 的 card must not show label: ' + blob);
+  assert.equal(card.querySelector('.local-align-label'), null);
+});
+
+
 const STOPLIST = ['的','了','着','过','地','得','之','于','和','与','及','而','也','都','就','在','把','被','对','是','吗','呢','吧','啊'];
 
 await test('default ON (no localAlignFallback key): align-only daily_cap fallback; zero stoplist links', async () => {

@@ -18,12 +18,12 @@ const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
 
 await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async () => {
   const listeners = {}, nodes = new Map(), requests = [];
-  const element = () => ({ textContent: '', hidden: false, dataset: {}, replaceChildren() {}, addEventListener() {}, append(...c){this._ch=(this._ch||[]).concat(c);} });
+  const element = () => ({ textContent: '', hidden: false, dataset: {}, children: [], replaceChildren(...c) { this.children = [...c]; this.textContent = ''; }, addEventListener() {}, append(...c){ this.children=(this.children||[]).concat(c); this._ch=(this._ch||[]).concat(c);} });
   const $ = (s) => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
   const event = (name) => ({ addListener: (f) => { listeners[name] = f; } });
   let current = { id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' };
   const chrome = {
-    runtime: { sendMessage: (m) => new Promise((resolve) => requests.push({ m, resolve })), onMessage: event('message'), openOptionsPage: async () => {} },
+    runtime: { getURL: (p) => 'chrome-extension://test/' + p, sendMessage: (m) => new Promise((resolve) => requests.push({ m, resolve })), onMessage: event('message'), openOptionsPage: async () => {} },
     tabs: { query: async () => [current], onActivated: event('activated'), onUpdated: event('updated') },
     storage: { onChanged: event('storage') },
   };
@@ -35,14 +35,20 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
       const n = {
         tagName: tag, type: '', textContent: '', className: '', disabled: false, title: '', dataset: {}, children: [],
         append(...c) { this.children.push(...c); },
+        replaceChildren(...c) { this.children = [...c]; this.textContent = ''; },
         addEventListener(type, fn) { this['on'+type] = fn; },
         setAttribute() {},
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
       };
       return n;
     },
   };
+  // P0.5 side_panel loads data/zh-tags.json via fetch during renderCards; provide a stub.
   const ctx = vm.createContext({
     chrome, location: { search: '?tabId=1' }, URLSearchParams, document: fakeDoc, console,
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    setTimeout, clearTimeout, setImmediate,
   });
   const tick = () => new Promise((r) => setImmediate(r));
   vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);

@@ -185,4 +185,41 @@ await test('explicit true: daily_cap local align; 的/是/于 filtered', async (
   assert.ok(words.length >= 1, 'expected content link: ' + JSON.stringify(words));
 });
 
+
+await test('WORD_CLICK card label: linked word shows 本地对齐（参考）; 的 does not', async () => {
+  const h = makeEnv({ omitFallbackKey: true });
+  h.setAlignMode('daily_cap');
+  h.setTranslation("the people's army");
+  const sender = { tab: { id: 31 }, frameId: 0, url: 'https://fixture.test/x' };
+  const r = await h.send({
+    type: 'PARAGRAPH_REQUEST', priority: 'visible', docId: 'd', paragraphId: 'p', hash: 'h',
+    paragraph: '人民的军队。',
+  }, sender);
+  assert.equal(r.ok, true);
+  const para = await waitPara(h, 31, 'p', (p) => p.local || p.localAlignLabel);
+  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
+  assert.ok(Array.isArray(para?.tokens) && para.tokens.length >= 2, 'tokens: ' + JSON.stringify(para?.tokens));
+
+  const de = para.tokens.find((t) => t.w === '的');
+  assert.ok(de, 'expected 的 token in paragraph');
+  const linkedTok = para.tokens.find((t) => (para.links || []).some((l) => String(l.t) === String(t.i) && l.e));
+  assert.ok(linkedTok, 'expected a linked content token; links=' + JSON.stringify(para.links) + ' tokens=' + JSON.stringify(para.tokens));
+
+  // Linked word → card carries the label.
+  await h.send({ type: 'WORD_CLICK', docId: 'd', paragraphId: 'p', token: { w: linkedTok.w, i: linkedTok.i } }, sender);
+  const panelLinked = await h.send({ type: 'GET_PANEL_STATE', tabId: 31 }, { url: 'chrome-extension://test/side_panel.html' });
+  const itemLinked = panelLinked.doc?.lastWord;
+  assert.equal(itemLinked?.word, linkedTok.w);
+  assert.equal(itemLinked?.localAlignLabel, '本地对齐（参考）', JSON.stringify(itemLinked));
+
+  // 的 (stoplist / unlinked) → card must NOT carry the label (paragraph note stays on para).
+  await h.send({ type: 'WORD_CLICK', docId: 'd', paragraphId: 'p', token: { w: de.w, i: de.i } }, sender);
+  const panelDe = await h.send({ type: 'GET_PANEL_STATE', tabId: 31 }, { url: 'chrome-extension://test/side_panel.html' });
+  const itemDe = panelDe.doc?.lastWord;
+  assert.equal(itemDe?.word, '的');
+  assert.equal(itemDe?.localAlignLabel || '', '', '的 must not get card label: ' + JSON.stringify(itemDe));
+  // Paragraph-level label unchanged.
+  assert.equal(panelDe.doc?.paragraphs?.p?.localAlignLabel, '本地对齐（参考）');
+});
+
 process.exitCode = failed ? 1 : 0;
