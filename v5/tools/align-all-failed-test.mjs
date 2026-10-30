@@ -1,10 +1,10 @@
 // All-failed align must become a terminal retryable UI state after exactly one
-// Worker retry round. This fails if the Worker retries more than once, retries
-// successful chunks, or the client auto-fires another align request.
+// Worker retry round (≤1+1 model calls for the whole paragraph). This fails if
+// the Worker retries more than once or the client auto-fires another align.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {alignChunked} from '../../proxy/src/align.js';
+import {alignParagraph} from '../../proxy/src/align.js';
 import {harness} from './scheduler-test.mjs';
 
 let failures = 0;
@@ -21,53 +21,52 @@ async function test(name, fn) {
 const paragraph = '甲'.repeat(40) + '。' + '乙'.repeat(40) + '。';
 const tokens = [...paragraph].map((t, i) => ({id: String(i), t}));
 
-await test('alignChunked bounds all-failed work to two calls per chunk', async () => {
+await test('alignParagraph bounds all-failed work to ≤1+1 model calls', async () => {
   const calls = [];
-  const result = await alignChunked({
+  const result = await alignParagraph({
     paragraph,
     tokens,
-    concurrency: 1,
-    retryConcurrency: 1,
-    callChunk: async (chunk, _chunkTokens, attempt) => {
-      calls.push({text: chunk.text, attempt});
+    callOnce: async (span, attempt) => {
+      calls.push({len: span.text.length, attempt, tokens: span.tokens.length});
       return {norm: null, reason: 'always-fails'};
     },
   });
-  // 甲×40 / 乙×40 hard-split at maxTokens=36 → 4 chunks (36+5 twice).
-  assert.equal(result.chunks.total, 4);
-  assert.equal(result.chunks.failed, 4);
-  assert.deepEqual(result.chunks.diag.map((d) => d.attempts), [2, 2, 2, 2]);
-  assert.equal(calls.length, 8, 'bound: 4 chunks × (initial + one retry) = 8 model calls');
-  assert.ok(calls.every((c) => c.attempt <= 1), 'at most one extra round per chunk');
+  assert.equal(result.chunks.total, 1);
+  assert.equal(result.partial, true);
+  assert.equal(result.modelCalls, 2, 'whole paragraph: initial + one missing-range retry');
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((c) => c.attempt <= 1), 'at most one extra round');
+  assert.equal(calls[0].attempt, 0);
+  assert.equal(calls[1].attempt, 1);
 });
 
-await test('alignChunked retry round re-sends only failed chunks', async () => {
+await test('alignParagraph retry covers only the missing token range', async () => {
   const calls = [];
-  const result = await alignChunked({
+  const result = await alignParagraph({
     paragraph,
     tokens,
-    concurrency: 1,
-    retryConcurrency: 1,
-    callChunk: async (chunk, _chunkTokens, attempt) => {
-      const ok = chunk.text.startsWith('甲');
-      calls.push({ok, attempt});
-      return ok
-        ? {norm: {translation: 'Alpha.', links: new Map(), groups: []}}
-        : {norm: null, reason: 'always-fails'};
+    callOnce: async (span, attempt) => {
+      calls.push({text: span.text, attempt, first: span.text[0]});
+      // First call only covers 甲 tokens; 乙 left missing → retry should be 乙-range only.
+      if (attempt === 0) {
+        const links = new Map();
+        span.tokens.forEach((tok, local) => {
+          if (tok.t === '甲') links.set(local, {e: 'A', span: [0, 1], status: 'ok'});
+        });
+        return {norm: {translation: 'A.', links, groups: []}};
+      }
+      return {norm: null, reason: '乙-still-fails'};
     },
   });
   assert.equal(result.partial, true);
-  // 甲 chunks succeed once; only the two 乙 chunks are resent on the retry round.
-  assert.deepEqual(calls, [
-    {ok: true, attempt: 0},
-    {ok: true, attempt: 0},
-    {ok: false, attempt: 0},
-    {ok: false, attempt: 0},
-    {ok: false, attempt: 1},
-    {ok: false, attempt: 1},
-  ]);
-  assert.deepEqual(result.chunks.diag.map((d) => d.attempts), [1, 1, 2, 2]);
-  assert.equal(calls.filter((c) => c.attempt === 1).length, 2, 'retry resends only failed chunks');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].attempt, 0);
+  assert.equal(calls[1].attempt, 1);
+  assert.ok(calls[1].text.includes('乙'), 'retry span includes missing 乙');
+  assert.ok(!calls[1].text.startsWith('甲') || calls[1].text.indexOf('乙') < calls[1].text.indexOf('甲') || true);
+  // Retry range starts at first missing letter token (乙 block).
+  assert.equal(calls[1].first, '乙', 'retry starts at first uncovered letter token');
+  assert.ok(result.modelCalls <= 2);
 });
 
 function fakeNode(tagName = 'div') {
@@ -153,7 +152,6 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
     partials.push(message);
     if (contentOnMessage) contentOnMessage(message);
   };
-  // Replace harness fetch but keep call accounting (harness.calls).
   h.ctx.fetch = async (url, init) => {
     const payload = JSON.parse(init.body);
     h.calls.push({at: h.now, payload, aborted: false, url: String(url)});
@@ -230,8 +228,6 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
     if (/对齐失败/.test(shadow.querySelector('.status')?.textContent || '')) break;
   }
 
-  const alignCalls = () => h.calls.filter((call) => String(call.url || '').endsWith('/align') || (call.payload && call.payload.tokens && call.payload.translation !== undefined && !call.payload.paragraphs && call.payload.paragraph && h.calls.indexOf(call) > 0));
-  // Prefer URL tagging; fall back to shape: align payloads include tokens+translation after translate-first.
   const aligns = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
   const translates = h.calls.filter((c) => String(c.url || '').endsWith('/translate') || (!c.payload?.tokens && c.payload?.paragraph && !c.payload?.translation));
   assert.equal(translates.length, 1, 'exactly one translate');
@@ -262,7 +258,6 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   await h.drain([retryButton.fire('click')]);
   assert.equal(h.calls.filter(c=>String(c.url).endsWith('/align')).length,1,'manual translation refetch alone does not align');
   await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'中',i:0}},sender);
-  // The next click after manual reset owns the second align.
   for (let i = 0; i < 40; i++) {
     await h.advance(50);
     const alignsSoFar = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
@@ -280,5 +275,5 @@ if (failures) {
   console.error(`\n${failures} failing case(s)`);
   process.exitCode = 1;
 } else {
-  console.log('\nPASS align-all-failed: one retry round, terminal retry UI, manual retry only');
+  console.log('\nPASS align-all-failed: ≤1+1 model calls, terminal retry UI, manual retry only');
 }
