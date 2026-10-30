@@ -2,3 +2,5 @@
 .standalone-panel>.overview{position:relative;inset:auto;overflow:auto;min-height:0;flex:1;padding:16px;z-index:auto}.standalone-panel>.cards-layer[hidden]{display:none}.standalone-panel>.cards-layer:not([hidden]){position:absolute;inset:54px 0 0;z-index:2}.standalone-panel{display:flex;flex-direction:column}.standalone-panel .panel-header{flex:0 0 auto}
 
 .sentence-en{font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif;color:#3d5c4c;margin:.5em 0}.sentence-en-hit{background:rgba(98,153,124,.38);border-radius:3px;padding:0 .12em}
+
+.align-note{font:12px system-ui;color:#9a5b2e;margin:.25em 0}
