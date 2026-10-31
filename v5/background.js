@@ -376,17 +376,66 @@ async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?
  if(!clicked?.alignRequested){const pending={msg,sender,result:paragraphs[msg.paragraphId],tokens:tokenPayload,settings:s,timing,translatedAt:paragraphs[msg.paragraphId]?.translatedAt||null};deferredParagraphs.set(deferredKey(msg,sender),pending);}
  }
  return result;}
+const BALL_MENU = 'zhext-ball', BALL_SHOW_MENU = 'zhext-show-ball';
+let ballWrites = Promise.resolve(), ballMenuVersion = 0;
+function ballContext(sender) {
+ const tabId=sender.tab?.id;
+ if(!Number.isInteger(tabId)||sender.frameId!==0||!/^https?:\/\//.test(sender.url||''))throw new Error('invalid_ball_sender');
+ return {tabId,host:new URL(sender.url).hostname};
+}
+async function ballState(tabId,host){
+ const local=await chrome.storage.local.get({'v5.bilingualOn':true,'v5.ballPosition':.5,'v5.ballDisabled':false,'v5.ballHiddenSites':[]});
+ const key=`ballHidden:${tabId}`,session=await chrome.storage.session.get(key);
+ return {ok:true,bilingualOn:local['v5.bilingualOn']!==false,position:local['v5.ballPosition'],hidden:Boolean(session[key]||local['v5.ballDisabled']||local['v5.ballHiddenSites'].includes(host))};
+}
+function writeBallVisibility(tabId,host,scope,hidden){
+ const task=ballWrites.catch(()=>{}).then(async()=>{
+  if(scope==='session')await chrome.storage.session.set({[`ballHidden:${tabId}`]:hidden});
+  if(scope==='site'){const local=await chrome.storage.local.get({'v5.ballHiddenSites':[]});const sites=local['v5.ballHiddenSites'].filter(site=>site!==host);if(hidden)sites.push(host);await chrome.storage.local.set({'v5.ballHiddenSites':sites});}
+  if(scope==='global')await chrome.storage.local.set({'v5.ballDisabled':hidden});
+  if(scope==='all'){const local=await chrome.storage.local.get({'v5.ballHiddenSites':[]});await chrome.storage.local.set({'v5.ballDisabled':false,'v5.ballHiddenSites':local['v5.ballHiddenSites'].filter(site=>site!==host)});await chrome.storage.session.remove(`ballHidden:${tabId}`);}
+  void refreshBallMenu();return await ballState(tabId,host);
+ });
+ ballWrites=task;return task;
+}
+async function refreshBallMenu(){
+ if(!chrome.contextMenus)return;
+ const version=++ballMenuVersion;
+ try{const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});const visible=Boolean(tab?.id&&/^https?:\/\//.test(tab.url||'')&&(await ballState(tab.id,new URL(tab.url).hostname)).hidden);if(version===ballMenuVersion)await chrome.contextMenus.update(BALL_MENU,{visible});}catch{}
+}
+async function restoreBall(tab){
+ if(!tab?.id||!/^https?:\/\//.test(tab.url||''))return;
+ await writeBallVisibility(tab.id,new URL(tab.url).hostname,'all',false);
+ try{await chrome.tabs.sendMessage(tab.id,{type:'SHOW_BALL'},{frameId:0});}
+ catch{await chrome.scripting.executeScript({target:{tabId:tab.id},files:['content/ball.js']});await chrome.tabs.sendMessage(tab.id,{type:'SHOW_BALL'},{frameId:0}).catch(()=>{});}
+}
+chrome.contextMenus?.onClicked.addListener((info,tab)=>{if(info.menuItemId===BALL_SHOW_MENU)void restoreBall(tab).catch(()=>{});});
 chrome.action.onClicked.addListener(tab=>{if(!tab?.id)return;const tabId=tab.id;chrome.sidePanel.setOptions({tabId,path:`side_panel.html?tabId=${tabId}`,enabled:true}).catch(()=>{});chrome.sidePanel.open({tabId}).catch(()=>{});void (async()=>{try{await chrome.scripting.executeScript({target:{tabId},func:()=>{window.__zhextManual=true;}});await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{}})();});
 // Startup markers survive worker suspension; navigation resets them for the next document.
 const startupUrl=url=>{const u=new URL(url);return u.origin+u.pathname+u.search;};
 async function markStarted(sender,skipped=false){if(!sender.tab?.id)return;await chrome.storage.session.set({[`started:${sender.tab.id}`]:{url:startupUrl(sender.url),documentId:sender.documentId||'',skipped}});}
-chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{if(m.type==='WORD_CLICK'&&sender.tab?.id){const t=sender.tab.id;chrome.sidePanel.setOptions({tabId:t,path:`side_panel.html?tabId=${t}`,enabled:true}).catch(()=>{});chrome.sidePanel.open({tabId:t}).catch(()=>{});}(async()=>{try{if(m.type==='BOOTSTRAP_STATE'){const s=await settings(),url=sender.url||'',gate=unsafe(url,Boolean(m.password));const origin=new URL(url).origin;if(excluded(url,s)){await markStarted(sender,true);return {ok:true,state:'excluded'};}if(gate){await markStarted(sender,true);return {ok:true,state:'blocked',message:gate};}return {ok:true,state:'allowed',origin};}
+chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{
+ if(m.type==='OPEN_SIDE_PANEL'){
+  if(sender.frameId!==0||!Number.isInteger(sender.tab?.id)||!/^https?:\/\//.test(sender.url||'')||!['wordbook','ai','settings'].includes(m.view)){sendResponse({ok:false,error:{code:'invalid_panel_request'}});return;}
+  const tabId=sender.tab.id;
+  chrome.sidePanel.setOptions({tabId,path:`side_panel.html?tabId=${tabId}&view=${m.view}`,enabled:true}).catch(()=>{});
+  chrome.sidePanel.open({tabId}).then(()=>sendResponse({ok:true}),()=>sendResponse({ok:false,error:{code:'panel_open_failed'}}));
+  return true;
+ }
+ (async()=>{try{
+ if(m.type==='BALL_STATE'){const {tabId,host}=ballContext(sender);return await ballState(tabId,host);}
+ if(m.type==='BALL_VISIBILITY'){const {tabId,host}=ballContext(sender);if(!['session','site','global'].includes(m.scope)||typeof m.hidden!=='boolean')return {ok:false};return await writeBallVisibility(tabId,host,m.scope,m.hidden);}
+ if(m.type==='RESTORE_BALL'){
+  if(!sender.url?.startsWith(chrome.runtime.getURL('side_panel.html'))||!Number.isInteger(m.tabId))return {ok:false};
+  const tab=await chrome.tabs.get(m.tabId);await restoreBall(tab);return {ok:true};
+ }
+if(m.type==='BOOTSTRAP_STATE'){const s=await settings(),url=sender.url||'',gate=unsafe(url,Boolean(m.password));const origin=new URL(url).origin;if(excluded(url,s)){await markStarted(sender,true);return {ok:true,state:'excluded'};}if(gate){await markStarted(sender,true);return {ok:true,state:'blocked',message:gate};}return {ok:true,state:'allowed',origin};}
 
  if(m.type==='PREFETCH_CANCEL'){cancelPrefetch(sender,m);return {ok:true};}
  if(m.type==='PRIORITY_PROMOTE'){promoteParagraph(m,sender);return {ok:true};}
  if(m.type==='PARAGRAPH_REQUEST'){const tabId=sender.tab?.id;let pending=pendingParagraphs.get(tabId);if(!pending)pendingParagraphs.set(tabId,pending=new Set());pending.add(m);const keepAlive=setInterval(()=>{void chrome.runtime.getPlatformInfo().catch(()=>{});},20000);try{const timing=debugTiming?{tabId:sender.tab?.id,acquireMs:0}:null,queuedAt=timing?Date.now():0,release=await acquire(sender.tab?.id);if(timing)timing.acquireMs=Date.now()-queuedAt;try{return {ok:true,data:await processParagraph(m,sender,timing)};}finally{release();}}finally{clearInterval(keepAlive);pending.delete(m);if(!pending.size&&pendingParagraphs.get(tabId)===pending)pendingParagraphs.delete(tabId);}}
  if(m.type==='PAGE_UPDATED'&&sender.tab?.id){if(sender.frameId!==0||typeof m.noParagraphs!=='boolean')return {ok:false};const tabId=sender.tab.id,s=await settings(),url=sender.url||'';if(unsafe(url,false)||excluded(url,s))return {ok:false};const prior=await docFor(tabId),doc=prior?.docId===m.docId?prior:{docId:m.docId,origin:new URL(url).origin,paragraphs:{}};doc.noParagraphs=m.noParagraphs;doc.updatedAt=Date.now();docs.set(tabId,doc);await persistDoc(tabId,doc);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});return {ok:true};}
- if(m.type==='START_CONTENT'){if(!sender.tab?.id)return {ok:false};await chrome.sidePanel.setOptions({tabId:sender.tab.id,path:`side_panel.html?tabId=${sender.tab.id}`,enabled:true}).catch(()=>{});try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})},files:['content.js']});await markStarted(sender);return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}};}}
+ if(m.type==='START_CONTENT'){if(!sender.tab?.id)return {ok:false};await chrome.sidePanel.setOptions({tabId:sender.tab.id,path:`side_panel.html?tabId=${sender.tab.id}`,enabled:true}).catch(()=>{});try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})},files:['content/ball.js']});await chrome.scripting.executeScript({target:{tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})},files:['content.js']});await markStarted(sender);return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}};}}
   if(m.type==='START_BOOTSTRAP'){if(!sender.tab?.id)return {ok:false};try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id},files:['bootstrap.js']});return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}}};}
 if(m.type==='OPEN_OPTIONS'){await chrome.runtime.openOptionsPage();return {ok:true};}
  if(m.type==='STOP'){const tabId=sender.tab?.id;clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);await chrome.storage.session.remove(`doc:${tabId}`);return {ok:true};}
@@ -431,11 +480,12 @@ function retryInstallTab(tabId){if(installInjections.has(tabId))return installIn
 // Coalesce only the short grace period in memory; the durable decision is in session storage.
 const startupChecks=new Set();
 function checkTabStartup(tabId){if(startupChecks.has(tabId))return;startupChecks.add(tabId);setTimeout(async()=>{try{const tab=await chrome.tabs.get(tabId);if(tab.discarded||tab.frozen||tab.status!=='complete'||!/^https?:\/\//.test(tab.url||''))return;const key=`started:${tabId}`,started=(await chrome.storage.session.get(key))[key];if(started?.url===startupUrl(tab.url))return;await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{}finally{startupChecks.delete(tabId);}},2000);}
-chrome.tabs.onActivated?.addListener(({tabId})=>{void retryInstallTab(tabId);checkTabStartup(tabId);});
-chrome.tabs.onRemoved.addListener(tabId=>{clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`installTab:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);});
-chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);}if(change.status==='complete'||change.frozen===false){void retryInstallTab(tabId);checkTabStartup(tabId);}});
+chrome.tabs.onActivated?.addListener(({tabId})=>{void retryInstallTab(tabId);checkTabStartup(tabId);void refreshBallMenu();});
+chrome.tabs.onRemoved.addListener(tabId=>{clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`ballHidden:${tabId}`);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`installTab:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);});
+chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);}if(change.status==='complete'||change.frozen===false){void retryInstallTab(tabId);checkTabStartup(tabId);void refreshBallMenu();}});
 
 chrome.runtime.onInstalled.addListener(async({reason})=>{if(reason!=='install'&&reason!=='update')return;
+ if(chrome.contextMenus){await chrome.contextMenus.removeAll();chrome.contextMenus.create({id:BALL_MENU,title:'语境通',contexts:['page','selection','link','image'],visible:false});chrome.contextMenus.create({id:BALL_SHOW_MENU,parentId:BALL_MENU,title:'显示悬浮球',contexts:['page','selection','link','image']});void refreshBallMenu();}
  if(reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('welcome.html')}).catch(()=>{});
  const tabs=await chrome.tabs.query({url:['http://*/*','https://*/*']}).catch(()=>[]);
  await chrome.storage.session.set(Object.fromEntries(tabs.filter(t=>t.id).map(t=>[`installTab:${t.id}`,true])));
