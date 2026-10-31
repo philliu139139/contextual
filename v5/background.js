@@ -36,7 +36,7 @@ function unsafe(url, password) {
   let u; try { u = new URL(url); } catch { return '此页暂不可用'; }
   const h=normHost(u.hostname), labels=h.split('.');
   if (!['http:','https:'].includes(u.protocol) || u.username || u.password) return '此页暂不可用';
-  if (u.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(h)) return '此页暂不可用';
+  if (u.protocol !== 'https:') return '此页暂不可用';
   if (h==='localhost'||h.endsWith('.local')||h.endsWith('.internal')||labels.length<2||/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(':')) return '此页暂不可用';
   if (SENSITIVE.some(x=>h===x||h.endsWith('.'+x))||labels.some(x=>['bank','banking','pay','payment','mail','health','medical'].includes(x))||h.endsWith('.gov')||h.endsWith('.gov.cn')||/(^|\/)(login|signin|auth|oauth|password|checkout)(\/|$)/i.test(u.pathname)||password) return '敏感页面已拦截';
   return '';
@@ -376,7 +376,7 @@ async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?
  if(!clicked?.alignRequested){const pending={msg,sender,result:paragraphs[msg.paragraphId],tokens:tokenPayload,settings:s,timing,translatedAt:paragraphs[msg.paragraphId]?.translatedAt||null};deferredParagraphs.set(deferredKey(msg,sender),pending);}
  }
  return result;}
-chrome.action.onClicked.addListener(tab=>{if(!tab?.id)return;const tabId=tab.id;chrome.sidePanel.setOptions({tabId,path:`side_panel.html?tabId=${tabId}`,enabled:true}).catch(()=>{});chrome.sidePanel.open({tabId}).catch(()=>{});void (async()=>{try{await chrome.scripting.executeScript({target:{tabId},func:()=>{window.__zhextManual=true;}});await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{chrome.runtime.sendMessage({type:'PAGE_ERROR',tabId,message:'此页暂不可用'}).catch(()=>{});}})();});
+chrome.action.onClicked.addListener(tab=>{if(!tab?.id)return;const tabId=tab.id;chrome.sidePanel.setOptions({tabId,path:`side_panel.html?tabId=${tabId}`,enabled:true}).catch(()=>{});chrome.sidePanel.open({tabId}).catch(()=>{});void (async()=>{try{await chrome.scripting.executeScript({target:{tabId},func:()=>{window.__zhextManual=true;}});await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{}})();});
 // Startup markers survive worker suspension; navigation resets them for the next document.
 const startupUrl=url=>{const u=new URL(url);return u.origin+u.pathname+u.search;};
 async function markStarted(sender,skipped=false){if(!sender.tab?.id)return;await chrome.storage.session.set({[`started:${sender.tab.id}`]:{url:startupUrl(sender.url),documentId:sender.documentId||'',skipped}});}
@@ -387,7 +387,8 @@ chrome.runtime.onMessage.addListener((m,sender,sendResponse)=>{if(m.type==='WORD
  if(m.type==='PARAGRAPH_REQUEST'){const tabId=sender.tab?.id;let pending=pendingParagraphs.get(tabId);if(!pending)pendingParagraphs.set(tabId,pending=new Set());pending.add(m);const keepAlive=setInterval(()=>{void chrome.runtime.getPlatformInfo().catch(()=>{});},20000);try{const timing=debugTiming?{tabId:sender.tab?.id,acquireMs:0}:null,queuedAt=timing?Date.now():0,release=await acquire(sender.tab?.id);if(timing)timing.acquireMs=Date.now()-queuedAt;try{return {ok:true,data:await processParagraph(m,sender,timing)};}finally{release();}}finally{clearInterval(keepAlive);pending.delete(m);if(!pending.size&&pendingParagraphs.get(tabId)===pending)pendingParagraphs.delete(tabId);}}
  if(m.type==='PAGE_UPDATED'&&sender.tab?.id){if(sender.frameId!==0||typeof m.noParagraphs!=='boolean')return {ok:false};const tabId=sender.tab.id,s=await settings(),url=sender.url||'';if(unsafe(url,false)||excluded(url,s))return {ok:false};const prior=await docFor(tabId),doc=prior?.docId===m.docId?prior:{docId:m.docId,origin:new URL(url).origin,paragraphs:{}};doc.noParagraphs=m.noParagraphs;doc.updatedAt=Date.now();docs.set(tabId,doc);await persistDoc(tabId,doc);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});return {ok:true};}
  if(m.type==='START_CONTENT'){if(!sender.tab?.id)return {ok:false};await chrome.sidePanel.setOptions({tabId:sender.tab.id,path:`side_panel.html?tabId=${sender.tab.id}`,enabled:true}).catch(()=>{});try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})},files:['content.js']});await markStarted(sender);return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}};}}
- if(m.type==='OPEN_OPTIONS'){await chrome.runtime.openOptionsPage();return {ok:true};}
+  if(m.type==='START_BOOTSTRAP'){if(!sender.tab?.id)return {ok:false};try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id},files:['bootstrap.js']});return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}}};}
+if(m.type==='OPEN_OPTIONS'){await chrome.runtime.openOptionsPage();return {ok:true};}
  if(m.type==='STOP'){const tabId=sender.tab?.id;clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);await chrome.storage.session.remove(`doc:${tabId}`);return {ok:true};}
 
  if(m.type==='WORD_CLICK'){const d=await docFor(sender.tab?.id);if(!d||d.docId!==m.docId)return {ok:false,error:{code:'stale'}};d.paragraphs=d.paragraphs||{};let p=d.paragraphs[m.paragraphId];
@@ -434,7 +435,6 @@ chrome.tabs.onActivated?.addListener(({tabId})=>{void retryInstallTab(tabId);che
 chrome.tabs.onRemoved.addListener(tabId=>{clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`installTab:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);});
 chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);}if(change.status==='complete'||change.frozen===false){void retryInstallTab(tabId);checkTabStartup(tabId);}});
 
-// First run: welcome tab (pin the icon), and bring tabs that were already open into the same state as fresh ones.
 chrome.runtime.onInstalled.addListener(async({reason})=>{if(reason!=='install'&&reason!=='update')return;
  if(reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('welcome.html')}).catch(()=>{});
  const tabs=await chrome.tabs.query({url:['http://*/*','https://*/*']}).catch(()=>[]);

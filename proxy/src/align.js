@@ -214,7 +214,10 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
   const danglingEnd = /[,，:：;；\-–—][”’」』）)\]"']*$/u;
   if (authoritativeTranslation === undefined && sentenceEnd.test(chunkText.trim()) && danglingEnd.test(translation)) return null;
   const ranges = tokenRanges(chunkText, chunkTokens);
-  const covered = (span) => ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
+  const covered = (span) => {
+    const hit = ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
+    return hit.length && span[0] === ranges[hit[0]][0] && span[1] === ranges[hit.at(-1)][1] ? hit : [];
+  };
   const links = new Map();
   // Compact a-form: word indexes (i-j=p-q) or legacy char spans (i-j:s-e).
   const wordSpans = englishWordSpans(translation);
@@ -416,7 +419,7 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
       if (err && ["daily_cap", "rate_limit", "upstream_error"].includes(err.code)) throw err;
       return { norm: null, reason: String(err?.message || err).slice(0, 80), neurons: 0, ms: 0 };
     });
-    if (r?.neurons) { neurons += Number(r.neurons) || 0; anyNeurons = true; }
+    if (typeof r?.neurons === "number" && Number.isFinite(r.neurons)) { neurons += r.neurons; anyNeurons = true; }
     const ok = Boolean(r?.norm);
     diag.push({ ok, attempts: attempt + 1, reason: ok ? null : (r?.reason ?? "error"), ms: r?.ms ?? null, cached: Boolean(r?.cached) });
     if (ok) apply(r.norm, spanIdx, attempt > 0);

@@ -18,7 +18,7 @@ Cloudflare Workers 代理原型，提供健康检查、段落翻译对齐和按�
 PATH=/home/box/node22/bin:$PATH npx --no-install wrangler dev --local --ip 127.0.0.1 --port 8787 --var PROVIDER:mock
 ```
 
-仅允许配置好的 Chrome 扩展来源和 localhost 来源。非浏览器调用需传 localhost `Origin`。POST 还需合法 UUID 格式的 `X-Install-Id` 与 `X-Request-Id`。
+仅允许配置好的 Chrome 扩展来源和 localhost 来源。非浏览器调用需传 localhost `Origin`。POST 还需合法 UUID 格式的 `X-Install-Id`。
 
 ## Provider 配置
 

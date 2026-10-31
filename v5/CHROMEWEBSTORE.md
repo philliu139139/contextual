@@ -14,7 +14,6 @@ Primary language: 简体中文。
 ## Graphics and assets
 
 Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
-A24 evidence: /workspace/zh-ext-design/design-v5/shots/a24-user/ (1440×900 full desktop captures; review evidence, not store-sized submissions).
 Refresh reading screenshots for paragraph-contained queue/translation labels, translate-only paragraph status, and the clicked word card waiting for alignment before submission.
 Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
@@ -61,8 +60,8 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 | 5.0.0 / C2–C3 侧栏修复 | 2026-10-27 | 侧栏跟随当前活动标签，切页清空旧词卡；显示限流自动重试秒数和日额度重置时间；更新自动开始阅读提示。 | 本地 mock 验证，未发布 |
 | 5.0.0 / B1–B2 启动修复 | 2026-10-27 | 修复新标签页偶尔不自动翻译；慢加载中文页面可在等待正文后自动开始；保持敏感页拦截和站点排除。 | 本地验证，未发布 |
 | 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点确认步骤；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页；设置页可管理「不翻译的网站」列表。 | 本地 mock 验证，未发布 |
-| 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
+| 5.0.0 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview |
 
 ## Readiness and limitations
 
-Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately one viewport below the visible area may be prefetched; each paragraph first uses an individual translate request; background prefetch and viewport promotion never start alignment. Pending alignment is kept with the document as status `translated`, with empty links/groups; only a word click starts it, and subsequent clicks reuse the pending or ready result. Clicked alignment delayed by the window resumes through the same scheduler. The client keeps the first displayed translation verbatim when merging alignment. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
+Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately one viewport below the visible area may be prefetched; each paragraph first uses an individual translate request; background prefetch and viewport promotion never start alignment. Pending alignment is kept with the document as status `translated`, with empty links/groups; only a word click starts it, and subsequent clicks reuse the pending or ready result. Clicked alignment delayed by the window resumes through the same scheduler. The client keeps the first displayed translation verbatim when merging alignment.

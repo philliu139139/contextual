@@ -31,11 +31,11 @@ const baseEnv = {
   }
 };
 
-function request(path, { method = "POST", body, headers = {} } = {}) {
+function request(path, { method = "POST", body, headers = {}, install = installId } = {}) {
   const allHeaders = new Headers({ Origin: origin, ...headers });
   if (method === "POST") {
     allHeaders.set("Content-Type", "application/json");
-    allHeaders.set("X-Install-Id", installId);
+    allHeaders.set("X-Install-Id", install);
     allHeaders.set("X-Request-Id", crypto.randomUUID());
   }
   return new Request(`http://localhost:8787${path}`, {
@@ -375,6 +375,112 @@ const alignInput = {
   assert.ok(calls <= 2);
   console.log('ok unfinished sentence translations are retried, source headings remain valid');
 }
+
+{
+  const { normalizePairs } = await import('../src/align.js');
+  const chunkText = "朋友很友善。";
+  const tokens = [{ id: "p0", t: "朋友" }, { id: "p1", t: "很" }, { id: "p2", t: "友善" }, { id: "p3", t: "。" }];
+  const raw = JSON.stringify({ translation: "Friendly friends are very kind.", pairs: [["友", "Friendly"]], groups: [["友很", "Friendly friends"]] });
+  const result = normalizePairs(raw, chunkText, tokens);
+  assert.deepEqual(
+    { links: [...result.links.keys()], groups: result.groups.map((g) => g.idx) },
+    { links: [], groups: [] },
+    "Chinese spans must start and end on token boundaries"
+  );
+  console.log("ok partial Chinese spans are rejected");
+}
+
+
+{
+  // quota exhausted before the model; invalid live answers still charge the shared budget
+  resetBudgetTripForTests();
+  const aiInput = { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" };
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174111";
+  let calls = 0;
+  const blocked = new MemoryKV();
+  blocked.values.set(`quota:${day}:${install}`, "10");
+  const blockedEnv = { ...baseEnv, CACHE: blocked, AI: { async run() { calls++; return { response: "朋友在本句中指友善的人。", usage: { neurons: 4 } }; } } };
+  const denied = await call(blockedEnv, "/v1/ai", { body: aiInput, install });
+  assert.equal(denied.response.status, 429);
+  assert.equal(denied.body.code, "quota_exhausted");
+  assert.equal(denied.body.quota.remaining, 0);
+  assert.equal(calls, 0);
+  assert.equal(blocked.values.has(`global:${day}`), false);
+
+  calls = 0;
+  const invalidKv = new MemoryKV();
+  const invalidEnv = { ...baseEnv, CACHE: invalidKv, AI: { async run() { calls++; return { response: "{\"error\":\"no\"}", usage: { neurons: 6.5 } }; } } };
+  const invalid = await call(invalidEnv, "/v1/ai", { body: aiInput, install });
+  assert.equal(invalid.response.status, 502);
+  assert.equal(calls, 1);
+  assert.deepEqual(JSON.parse(invalidKv.values.get(`global:${day}`)), { neurons: 6.5, requests: 1 });
+  assert.equal(invalidKv.values.get(`quota:${day}:${install}`), undefined);
+
+  calls = 0;
+  const retryKv = new MemoryKV();
+  const retryEnv = { ...baseEnv, CACHE: retryKv, AI: { async run() {
+    calls++;
+    if (calls === 1) return { response: "abcdabcdabcdabcd", usage: { neurons: 2 } };
+    return { response: "{\"error\":\"no\"}", usage: { neurons: 1.5 } };
+  } } };
+  const retried = await call(retryEnv, "/v1/ai", { body: aiInput, install });
+  assert.equal(retried.response.status, 502);
+  assert.equal(calls, 2);
+  assert.deepEqual(JSON.parse(retryKv.values.get(`global:${day}`)), { neurons: 3.5, requests: 1 });
+  assert.equal(retryKv.values.get(`quota:${day}:${install}`), undefined);
+  console.log("ok exhausted quota skips the model; invalid answers still charge the shared budget");
+}
+
+{
+  // explain/grammar refusals mirror examples: 502, user quota untouched, shared budget charged for neurons spent
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174222";
+  const ai = (preset) => ({ preset, word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" });
+  const explainKv = new MemoryKV();
+  const explain = await call({ ...baseEnv, CACHE: explainKv, AI: { async run() { return { response: "待确认：无法定位这个词在本句中的用法。", usage: { neurons: 3.25 } }; } } }, "/v1/ai", { body: ai("explain"), install });
+  assert.equal(explain.response.status, 502);
+  assert.equal(explain.body.error.code, "network");
+  assert.equal(explain.body.error.message, "回答暂不可用");
+  assert.equal(explainKv.values.get(`quota:${day}:${install}`), undefined);
+  assert.deepEqual(JSON.parse(explainKv.values.get(`global:${day}`)), { neurons: 3.25, requests: 1 });
+  const grammarKv = new MemoryKV();
+  const grammar = await call({ ...baseEnv, CACHE: grammarKv, AI: { async run() { return { response: "待确认：本句材料不足，无法可靠说明这个词的语法作用。", usage: { neurons: 2 } }; } } }, "/v1/ai", { body: ai("grammar"), install });
+  assert.equal(grammar.response.status, 502);
+  assert.equal(grammarKv.values.get(`quota:${day}:${install}`), undefined);
+  assert.deepEqual(JSON.parse(grammarKv.values.get(`global:${day}`)), { neurons: 2, requests: 1 });
+  const partialKv = new MemoryKV();
+  const partial = await call({ ...baseEnv, CACHE: partialKv, AI: { async run() { return { response: "朋友在本句中指人，词性待确认。", usage: { neurons: 1.5 } }; } } }, "/v1/ai", { body: ai("explain"), install });
+  assert.equal(partial.response.status, 200);
+  assert.equal(partial.body.text, "朋友在本句中指人，词性待确认。");
+  assert.equal(partialKv.values.get(`quota:${day}:${install}`), "1");
+  assert.deepEqual(JSON.parse(partialKv.values.get(`global:${day}`)), { neurons: 1.5, requests: 1 });
+  console.log("ok explain/grammar refusal is 502 and does not spend user quota");
+}
+
+{
+  // align: explicit 0 is 0; omitted usage estimates 40 (chunk-cache path retired on master — skipped)
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174333";
+  const aligned = { translation: "Friends are kind.", pairs: [["朋友", "Friends"]], groups: [] };
+  const zeroKv = new MemoryKV();
+  const zero = await call({ ...baseEnv, CACHE: zeroKv, AI: { async run() { return { response: JSON.stringify(aligned), usage: { neurons: 0 } }; } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(zero.response.status, 200);
+  assert.equal(zero.body.usage.neurons, 0);
+  assert.deepEqual(JSON.parse(zeroKv.values.get(`global:${day}`)), { neurons: 0, requests: 1 });
+  const noneKv = new MemoryKV();
+  const none = await call({ ...baseEnv, CACHE: noneKv, AI: { async run() { return { response: JSON.stringify(aligned) }; } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(none.body.usage.neurons, null);
+  assert.deepEqual(JSON.parse(noneKv.values.get(`global:${day}`)), { neurons: 40, requests: 1 });
+  const exactKv = new MemoryKV();
+  const exact = await call({ ...baseEnv, CACHE: exactKv, AI: { async run() { return { response: JSON.stringify(aligned), usage: { neurons: 2.5 } }; } } }, "/v1/align", { body: alignInput, install });
+  assert.equal(exact.body.usage.neurons, 2.5);
+  assert.deepEqual(JSON.parse(exactKv.values.get(`global:${day}`)), { neurons: 2.5, requests: 1 });
+  console.log("ok align bills 0 as 0 and estimates only when the model reported nothing");
+}
+
 
 // Translate-first contracts: these fail if the route, independent bucket, hedge,
 // authoritative translation or model output limits regress.
@@ -727,4 +833,88 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal(all.length,4);const summary=summarizeUsage(all.map(JSON.stringify).join('\n'));assert.equal(summary.translate.requests,3);assert.equal(summary.translate.hedge,1);assert.equal(summary.translate.prompt_tokens,30);assert.equal(summary.translate.completion_tokens,16);assert.equal(count,2);
   console.log('ok LOCAL_DEV usage JSONL, align null usage, hedge/aborted replica accounting and filtered summary; production does not write');
  }finally{globalThis.fetch=originalFetch;await rm(dir,{recursive:true,force:true});}
+}
+
+{
+  // traditional characters that appear only inside a leading <think> block are not a leak
+  resetBudgetTripForTests();
+  let n = 0;
+  const env = { ...baseEnv, CACHE: new MemoryKV(), AI: { async run() {
+    n++;
+    return { response: n === 1 ? "<think>這裡是繁體</think>\n朋友在本句中指友善的人。" : "第二次不該出現。", usage: { neurons: 1 } };
+  } } };
+  const r = await call(env, "/v1/ai", { body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", pageTitle: "t", lang: "en", group: null } });
+  assert.equal(r.response.status, 200);
+  assert.equal(n, 1);
+  assert.equal(r.body.text, "朋友在本句中指友善的人。");
+  console.log("ok think-block traditional chars do not force a second model call");
+}
+
+{
+  // degenerate answer, then the retry throws: bill the neurons the first call actually spent
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const install = "123e4567-e89b-42d3-a456-426614174444";
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = { ...baseEnv, CACHE: kv, AI: { async run() {
+    calls++;
+    if (calls === 1) return { response: "abcdabcdabcdabcd", usage: { neurons: 5 } };
+    throw new Error("upstream down");
+  } } };
+  const r = await call(env, "/v1/ai", { body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" }, install });
+  assert.equal(calls, 2);
+  assert.equal(r.response.status, 502);
+  assert.equal(r.body.code, "upstream_error");
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 5, requests: 1 });
+  assert.equal(kv.values.get(`quota:${day}:${install}`), undefined);
+  console.log("ok failed retry still bills the first call's neurons");
+}
+
+{
+  // a Workers AI attempt that ends in "AI timeout" is mode mock, but it still spent the align estimate
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = { ...baseEnv, CACHE: kv, ALIGN_FIRST_TIMEOUT_MS: "20", ALIGN_RETRY_TIMEOUT_MS: "20", AI: { async run() { calls++; return new Promise(() => {}); } } };
+  const r = await call(env, "/v1/align", { body: alignInput });
+  assert.equal(r.response.status, 200);
+  assert.ok(calls >= 1 && calls <= 2, `expected 1–2 attempts on whole-paragraph align, got ${calls}`);
+  assert.match(String(r.body.chunks.diag[0].reason || ""), /AI timeout/i);
+  assert.equal(r.body.usage.neurons, 40 * calls);
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 40 * calls, requests: 1 });
+  console.log("ok timed-out align attempts bill the align neuron estimate");
+}
+
+{
+  // DeepSeek json_object is only valid for align; explain/grammar are prose and examples is an array
+  const seen = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const payload = JSON.parse(init.body);
+    seen.push(payload.response_format?.type ?? null);
+    const input = JSON.parse(payload.messages[1].content);
+    let content;
+    if (input.text) content = JSON.stringify({ translation: "Friends are kind.", pairs: [["朋友", "Friends"]], groups: [] });
+    else if (input.preset === "examples") content = JSON.stringify([{ zh: "他是我的朋友。", en: "He is my friend." }, { zh: "朋友来了。", en: "A friend arrived." }]);
+    else content = "朋友在本句中指友善的人。";
+    return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const env = { ...baseEnv, PROVIDER: "deepseek", DEEPSEEK_API_KEY: "test-key", CACHE: new MemoryKV() };
+    const ai = (preset) => ({ preset, word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", group: null, pageTitle: "", lang: "en" });
+    const align = await call(env, "/v1/align", { body: alignInput });
+    const explain = await call(env, "/v1/ai", { body: ai("explain") });
+    const grammar = await call(env, "/v1/ai", { body: ai("grammar") });
+    const examples = await call(env, "/v1/ai", { body: ai("examples") });
+    assert.equal(align.response.status, 200);
+    assert.equal(explain.response.status, 200);
+    assert.equal(grammar.response.status, 200);
+    assert.equal(examples.response.status, 200);
+    assert.deepEqual(seen, ["json_object", null, null, null]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  console.log("ok DeepSeek json_object is sent only for align");
 }

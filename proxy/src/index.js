@@ -144,7 +144,7 @@ async function callModelImpl(env, provider, system, input, usage, opts) {
       },
       body: JSON.stringify({
         model,
-        ...(opts.plainText ? {} : { response_format: { type: "json_object" } }),
+        ...(opts.endpoint === "align" ? { response_format: { type: "json_object" } } : {}),
         max_tokens: opts.maxTokens ?? DEFAULTS.alignMaxTokens,
         chat_template_kwargs: { enable_thinking: false },
         messages: [
@@ -289,100 +289,6 @@ function validAlignInput(data) {
   });
 }
 
-function fallbackLinks(tokens) {
-  return tokens.map(({ id }) => ({ t: id, e: "", span: null, status: "待确认" }));
-}
-
-function normalizeAlign(raw, input) {
-  const fallback = { translation: "待确认", links: fallbackLinks(input.tokens), groups: [] };
-  let result;
-  try {
-    result = parseModelJson(raw);
-  } catch (err) {
-    if (input.__debug) console.log("align parse failed", String(err), String(raw).length, String(raw).slice(0, 300), "…", String(raw).slice(-300));
-    return fallback;
-  }
-  if (!result || typeof result.translation !== "string" || !result.translation.trim() || result.translation === "待确认" || result.translation.length > 12000 || !Array.isArray(result.links) || !Array.isArray(result.groups)) return fallback;
-
-  const translatedTokens = input.tokens.map((token, tokenIdx) => ({ tokenIdx, text: token.t, id: token.id }));
-  const validIds = new Set(input.tokens.map((token) => token.id));
-  const translation = result.translation;
-  const isWordChar = (ch) => !!ch && /[\p{L}\p{N}'’]/u.test(ch);
-  // Locate an English phrase in the translation on word boundaries, preferring the first match at or after `from`.
-  const locate = (phrase, from) => {
-    if (typeof phrase !== "string") return null;
-    const needle = phrase.trim();
-    if (!needle || needle.length > 400) return null;
-    const find = (start) => {
-      let i = translation.indexOf(needle, start);
-      while (i !== -1) {
-        if (!isWordChar(translation[i - 1]) && !isWordChar(translation[i + needle.length])) return i;
-        i = translation.indexOf(needle, i + 1);
-      }
-      return -1;
-    };
-    let at = find(Math.max(0, from));
-    if (at === -1) at = find(0);
-    return at === -1 ? null : [at, at + needle.length];
-  };
-  // Re-anchor model indexes by the echoed Chinese text: models often drift by one token.
-  const tokText = input.tokens.map((tok) => tok.t);
-  const reanchor = (idx, zh) => {
-    if (typeof zh !== "string" || !zh) return idx;
-    const sorted = [...idx].sort((x, y) => x - y);
-    const joined = (start, len) => tokText.slice(start, start + len).join("");
-    if (joined(sorted[0], sorted.length) === zh) return sorted;
-    for (let d = 1; d <= 3; d++) for (const start of [sorted[0] - d, sorted[0] + d]) {
-      if (start < 0 || start + sorted.length > tokText.length) continue;
-      if (joined(start, sorted.length) === zh) return sorted.map((_, k) => start + k);
-    }
-    return null;
-  };
-  const linkByToken = new Map();
-  let cursor = 0;
-  for (const link of result.links) {
-    if (!link || !Array.isArray(link.t) || !link.t.length) continue;
-    if (link.t.some((n) => !Number.isInteger(n) || n < 0 || n >= translatedTokens.length)) continue;
-    const anchored = reanchor(link.t, link.zh);
-    if (!anchored) continue;
-    link.t = anchored;
-    let entry;
-    if (link.e === "" || (Array.isArray(link.e) && !link.e.length)) entry = { e: "", span: null, status: "implicit" };
-    else {
-      const span = locate(link.e, cursor);
-      if (!span) continue;
-      cursor = span[1];
-      entry = { e: translation.slice(span[0], span[1]), span, status: "ok" };
-    }
-    for (const index of link.t) {
-      const id = translatedTokens[index].id;
-      if (validIds.has(id) && !linkByToken.has(id)) linkByToken.set(id, entry);
-    }
-  }
-  const links = input.tokens.map(({ id }) => linkByToken.has(id)
-    ? { t: id, ...linkByToken.get(id) }
-    : { t: id, e: "", span: null, status: "待确认" });
-
-  const groups = [];
-  const usedTok = new Set();
-  const usedSpans = [];
-  for (const group of result.groups.slice(0, 200)) {
-    if (!group || !Array.isArray(group.t) || group.t.length < 2) continue;
-    if (group.t.some((n) => !Number.isInteger(n))) continue;
-    const idx = reanchor(group.t, group.zh);
-    if (!idx) continue;
-    if (idx.some((n, k) => !Number.isInteger(n) || n < 0 || n >= translatedTokens.length || (k && n !== idx[k - 1] + 1))) continue;
-    const ids = idx.map((n) => translatedTokens[n].id);
-    if (ids.some((id) => usedTok.has(id))) continue;
-    const anchor = links.find((l) => l.t === ids[0] && l.span);
-    const span = locate(group.e, anchor ? Math.max(0, anchor.span[0] - 40) : 0);
-    if (!span || usedSpans.some(([s0, e0]) => span[0] < e0 && s0 < span[1])) continue;
-    ids.forEach((id) => usedTok.add(id));
-    usedSpans.push(span);
-    groups.push({ t: ids, e: translation.slice(span[0], span[1]), span });
-  }
-  return { translation: result.translation, links, groups };
-}
 
 async function readJson(request) {
   const length = Number(request.headers.get("Content-Length") || 0);
@@ -756,14 +662,16 @@ async function handleAlign(request, env, installId) {
         modes.add(generated.mode);
         providers.add(generated.provider);
         if (generated.provider === "mock" || generated.mode === "mock") {
-          return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
+          const reason = generated.error || "mock";
+          const timedOut = /AI timeout/i.test(reason);
+          return { norm: null, reason, ms: Date.now() - t0, neurons: timedOut ? ESTIMATE_NEURONS.align : undefined };
         }
         if (env.DEBUG_ALIGN === "1") {
           console.log(JSON.stringify({ evt: "align_call", attempt, len: span.text.length, tokens: span.tokens.length, maxTokens, finish: generated.usage?.finish_reason ?? null, prompt_tokens: generated.usage?.prompt_tokens ?? null, completion_tokens: generated.usage?.completion_tokens ?? null, rawLen: String(generated.raw || "").length, rawHead: String(generated.raw || "").slice(0, 220) }));
           try { await import("node:fs/promises").then((fs) => fs.writeFile(`/tmp/align-raw-a${attempt}.txt`, String(generated.raw || ""))); } catch { /* ignore */ }
         }
         const norm = normalizePairs(safeJsonText(generated.raw), span.text, span.tokens, authority);
-        if (!norm) console.log(JSON.stringify({ evt: "align_call_fail", attempt, len: span.text.length, tokens: span.tokens.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable", raw: String(generated.raw || "").slice(0, 160) }));
+        if (!norm) console.log(JSON.stringify({ evt: "align_call_fail", attempt, len: span.text.length, tokens: span.tokens.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable" }));
         if (!norm && env.DEBUG_ALIGN === "1") console.log("align unusable", String(generated.raw).slice(0, 300));
         return { norm, neurons: generated.neurons, reason: norm ? null : "unusable", ms: Date.now() - t0 };
       }
@@ -811,7 +719,7 @@ async function handleAlign(request, env, installId) {
     cached: false
   };
   const usage = { neurons: merged.neurons, modelCalls: merged.modelCalls };
-  if (live && merged.neurons !== 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
+  if ((merged.modelCalls || 0) > 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
   if (complete) {
     // One KV write per complete paragraph; no per-chunk cache.
     await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: 86400 });
@@ -834,7 +742,7 @@ async function quotaFor(env, installId, now, charge) {
   const date = new Date(now).toISOString().slice(0, 10);
   const key = `quota:${date}:${installId}`;
   const used = Number(await env.CACHE?.get(key) || 0);
-  if (charge && used >= AI_DAILY_LIMIT) return { denied: true, quota: { limit: AI_DAILY_LIMIT, remaining: 0, resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
+  if (used >= AI_DAILY_LIMIT) return { denied: true, quota: { limit: AI_DAILY_LIMIT, remaining: 0, resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
   const newUsed = charge ? used + 1 : used;
   if (charge) await kvPut(env, key, String(newUsed), { expirationTtl: 172800 });
   return { denied: false, quota: { limit: AI_DAILY_LIMIT, remaining: Math.max(0, AI_DAILY_LIMIT - newUsed), resetAt: new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1)).toISOString() } };
@@ -851,15 +759,22 @@ async function handleAi(request, env, installId, now) {
   const aiOpts = { maxTokens: 400, temperature: 0.3, frequencyPenalty: 0.5 };
   let generated = await modelResult(env, aiSystem(input.preset), input, aiOpts);
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;
-  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(generated.raw, sourceZh).length)) {
-    const first = generated.neurons || 0;
+  let owed;
+  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(safeJsonText(generated.raw), sourceZh).length)) {
+    owed = generated.neurons;
+    const first = owed || 0;
     generated = await modelResult(env, aiSystem(input.preset), input, { ...aiOpts, temperature: 0.1 });
     if (generated.neurons != null) generated.neurons += first;
   }
-  if (generated.mode === "error") return upstreamErrorResponse(generated, now);
+  if (generated.mode === "error") {
+    if (owed !== undefined) await chargeBudget(env, now, owed ?? ESTIMATE_NEURONS.ai);
+    return upstreamErrorResponse(generated, now);
+  }
   if (generated.provider === "mock" && generated.mode === "mock") {
+    if (owed !== undefined) await chargeBudget(env, now, owed ?? ESTIMATE_NEURONS.ai);
     return json({ text: "待确认：本地演示不提供 AI 讲解", quota: quota.quota, provider: "mock", mode: "mock" });
   }
+  await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.ai);
   let text;
   try {
     const raw = safeJsonText(generated.raw);
@@ -869,12 +784,12 @@ async function handleAi(request, env, installId, now) {
       text = examples.map((item) => `${item.zh}\n${item.en}`).join("\n\n");
     } else {
       text = raw;
-      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text)) throw new Error("invalid text");
+      const refusal = text === "待确认：无法定位这个词在本句中的用法。" || text === "待确认：本句材料不足，无法可靠说明这个词的语法作用。";
+      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text) || refusal) throw new Error("invalid text");
     }
   } catch {
     return error("network", 502, "回答暂不可用");
   }
-  await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.ai);
   if (traditionalLeaks(text, sourceZh).length) text = toSimplified(text, sourceZh);
   const committed = await quotaFor(env, installId, now, true);
   if (committed.denied) return json({ code: "quota_exhausted", quota: committed.quota }, 429, { "Retry-After": "60" });
@@ -904,8 +819,7 @@ export async function fetchHandler(request, env = {}, ctx = {}) {
   }
   if (!["/v1/align", "/v1/translate", "/v1/ai"].includes(url.pathname) || request.method !== "POST") return error("not_found", 404, "未找到接口");
   const installId = request.headers.get("X-Install-Id") || "";
-  const requestId = request.headers.get("X-Request-Id") || "";
-  if (!UUID.test(installId) || !UUID.test(requestId)) return error("invalid_client", 400, "客户端标识无效");
+  if (!UUID.test(installId)) return error("invalid_client", 400, "客户端标识无效");
   const now = Date.now();
   if (!(await rateLimit(env, installId, now, url.pathname.slice(4)))) return json({ code: "rate_limit" }, 429, { "Retry-After": "60", ...cors });
   const response = url.pathname === "/v1/align"
