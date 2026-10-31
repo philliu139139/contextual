@@ -214,7 +214,10 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
   const danglingEnd = /[,，:：;；\-–—][”’」』）)\]"']*$/u;
   if (authoritativeTranslation === undefined && sentenceEnd.test(chunkText.trim()) && danglingEnd.test(translation)) return null;
   const ranges = tokenRanges(chunkText, chunkTokens);
-  const covered = (span) => ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
+  const covered = (span) => {
+    const hit = ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
+    return hit.length && span[0] === ranges[hit[0]][0] && span[1] === ranges[hit.at(-1)][1] ? hit : [];
+  };
   const links = new Map();
   // Compact a-form: word indexes (i-j=p-q) or legacy char spans (i-j:s-e).
   const wordSpans = englishWordSpans(translation);
