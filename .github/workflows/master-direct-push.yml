@@ -54,7 +54,7 @@ jobs:
               PR_COUNT=$(echo "$RESPONSE" | jq length 2>/dev/null || echo "0")
               IS_MERGED=0
               if [ "$PR_COUNT" -gt 0 ]; then
-                  MERGED_COUNT=$(echo "$RESPONSE" | jq '[.[] | select(.merged_at != null or .state == "closed")] | length' 2>/dev/null || echo "0")
+                  MERGED_COUNT=$(echo "$RESPONSE" | jq '[.[] | select(.merged_at != null)] | length' 2>/dev/null || echo "0")
                   if [ "$MERGED_COUNT" -gt 0 ]; then
                       IS_MERGED=1
                   fi
