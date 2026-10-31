@@ -150,6 +150,8 @@ await test('content: later ALIGNED align_failed must not overwrite daily_cap', a
     };
   };
   const contentContext = vm.createContext({
+    wordStates: {},
+    applyWordStates() {},
     docId: 'doc',
     stopped: false,
     partialRequests,

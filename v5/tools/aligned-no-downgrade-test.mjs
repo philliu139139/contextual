@@ -9,7 +9,7 @@ import * as m from '/home/box/.npm/_npx/15c61037b1978c83/node_modules/chrome-dev
 
 const contentPath = process.argv[2] || new URL('../content.js', import.meta.url).pathname;
 const contentSrc = fs.readFileSync(contentPath, 'utf8');
-const hasGuard = contentSrc.includes("if(!(data.status==='ok'&&data.alignmentReady))");
+const hasGuard = contentSrc.includes("(data.status==='ok'&&data.alignmentReady)");
 const label = hasGuard ? 'NEW' : 'OLD';
 
 const browser = await m.puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
@@ -104,6 +104,7 @@ await page.evaluate(() => {
     paragraphId: msg.paragraphId,
     hash: msg.hash,
     ...base,
+    links: [{t:'0', e:'Tea', span:[0,3]}],
     status: 'ok',
     partial: false,
     alignmentReady: true,
@@ -118,10 +119,12 @@ const mid = await page.evaluate(() => {
     status: sr?.querySelector('.status')?.textContent || '',
     hasPartial: !!sr?.querySelector('.partial'),
     translation: sr?.querySelector('.translation')?.textContent || '',
+    alignedTokens: [...(sr?.querySelectorAll('.translation-token') || [])].map(token => token.dataset.tokenId),
   };
 });
 assert.equal(mid.translation, 'Tea is a traditional drink.');
 assert.equal(mid.hasPartial, false, 'ALIGNED mid-request should clear partial before sync returns');
+assert.deepEqual(mid.alignedTokens, ['0'], 'ALIGNED mid-request should render the aligned word');
 assert.ok(!/还没好/.test(mid.status), 'mid state must not show 还没好');
 
 // Release sync return as translate-first shape (status=translated) — the downgrade vector.
@@ -138,6 +141,7 @@ const final = await page.evaluate(() => {
     status: sr?.querySelector('.status')?.textContent || '',
     hasPartial: !!sr?.querySelector('.partial'),
     translation: sr?.querySelector('.translation')?.textContent || '',
+    alignedTokens: [...(sr?.querySelectorAll('.translation-token') || [])].map(token => token.dataset.tokenId),
   };
 });
 
@@ -147,5 +151,7 @@ const downgraded = /还没好/.test(final.status);
 console.log(JSON.stringify({label, contentPath, hasGuard, mid, final, downgraded}, null, 2));
 assert.equal(final.translation, 'Tea is a traditional drink.');
 assert.equal(downgraded, false, 'ALIGNED mid-request must not be overwritten by sync status=translated');
-assert.notEqual(final.status, '', 'ALIGNED state must keep its rendered status after the sync return');
+assert.equal(final.status, mid.status, 'ALIGNED state must keep its rendered status after the sync return');
+assert.deepEqual(final.alignedTokens, ['0'], 'sync translated return must not discard ALIGNED highlights');
+assert.equal(final.hasPartial, false, 'sync translated return must not restore partial state');
 console.log('PASS aligned-no-downgrade: mid-request ALIGNED kept after sync translated return ('+label+')');

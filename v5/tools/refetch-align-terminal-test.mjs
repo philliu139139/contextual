@@ -74,6 +74,8 @@ const listenerCode = source.slice(
 
 function baseContentContext({ el, host, requestParagraph, partialRequests }) {
   return {
+    wordStates: {},
+    applyWordStates() {},
     docId: 'doc',
     stopped: false,
     partialRequests,
@@ -260,7 +262,8 @@ await test('(b) 重试 on partial → all-chunks-failed shows 对齐失败; (d) 
     missing: [[4, 8]],
     segMode: 'fallback',
   });
-  assert.match(statusText(shadow), /分词待确认/);
+  assert.equal(contentContext.paragraphs.get('p').data.status, 'ok');
+  assert.equal(contentContext.paragraphs.get('p').data.alignmentReady, true);
   assert.match(statusText(shadow), /部分未译/);
   assert.equal(partialRequests.size, 0, 'terminal ok clears listener');
 
