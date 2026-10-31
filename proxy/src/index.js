@@ -144,7 +144,7 @@ async function callModelImpl(env, provider, system, input, usage, opts) {
       },
       body: JSON.stringify({
         model,
-        ...(opts.plainText ? {} : { response_format: { type: "json_object" } }),
+        ...(opts.endpoint === "align" ? { response_format: { type: "json_object" } } : {}),
         max_tokens: opts.maxTokens ?? DEFAULTS.alignMaxTokens,
         chat_template_kwargs: { enable_thinking: false },
         messages: [
@@ -662,7 +662,9 @@ async function handleAlign(request, env, installId) {
         modes.add(generated.mode);
         providers.add(generated.provider);
         if (generated.provider === "mock" || generated.mode === "mock") {
-          return { norm: null, reason: generated.error || "mock", ms: Date.now() - t0 };
+          const reason = generated.error || "mock";
+          const timedOut = /AI timeout/i.test(reason);
+          return { norm: null, reason, ms: Date.now() - t0, neurons: timedOut ? ESTIMATE_NEURONS.align : undefined };
         }
         if (env.DEBUG_ALIGN === "1") {
           console.log(JSON.stringify({ evt: "align_call", attempt, len: span.text.length, tokens: span.tokens.length, maxTokens, finish: generated.usage?.finish_reason ?? null, prompt_tokens: generated.usage?.prompt_tokens ?? null, completion_tokens: generated.usage?.completion_tokens ?? null, rawLen: String(generated.raw || "").length, rawHead: String(generated.raw || "").slice(0, 220) }));
@@ -717,7 +719,7 @@ async function handleAlign(request, env, installId) {
     cached: false
   };
   const usage = { neurons: merged.neurons, modelCalls: merged.modelCalls };
-  if (live && (merged.modelCalls || 0) > 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
+  if ((merged.modelCalls || 0) > 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
   if (complete) {
     // One KV write per complete paragraph; no per-chunk cache.
     await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: 86400 });
@@ -757,13 +759,19 @@ async function handleAi(request, env, installId, now) {
   const aiOpts = { maxTokens: 400, temperature: 0.3, frequencyPenalty: 0.5 };
   let generated = await modelResult(env, aiSystem(input.preset), input, aiOpts);
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;
-  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(generated.raw, sourceZh).length)) {
-    const first = generated.neurons || 0;
+  let owed;
+  if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(safeJsonText(generated.raw), sourceZh).length)) {
+    owed = generated.neurons;
+    const first = owed || 0;
     generated = await modelResult(env, aiSystem(input.preset), input, { ...aiOpts, temperature: 0.1 });
     if (generated.neurons != null) generated.neurons += first;
   }
-  if (generated.mode === "error") return upstreamErrorResponse(generated, now);
+  if (generated.mode === "error") {
+    if (owed !== undefined) await chargeBudget(env, now, owed ?? ESTIMATE_NEURONS.ai);
+    return upstreamErrorResponse(generated, now);
+  }
   if (generated.provider === "mock" && generated.mode === "mock") {
+    if (owed !== undefined) await chargeBudget(env, now, owed ?? ESTIMATE_NEURONS.ai);
     return json({ text: "待确认：本地演示不提供 AI 讲解", quota: quota.quota, provider: "mock", mode: "mock" });
   }
   await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.ai);
