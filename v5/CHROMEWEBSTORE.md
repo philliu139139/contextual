@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-24. Version 5.0.0, A24 preview. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-30. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 阅读中文网页时，按站点同意后，在可见中文段落下查看英文对照。以后访问已同意的网站会自动开启。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务不可用时会显示提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、清除本地状态；站点提示提供不再提示选项。
+Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -15,6 +15,7 @@ Primary language: 简体中文。
 
 Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
 A24 evidence: /workspace/zh-ext-design/design-v5/shots/a24-user/ (1440×900 full desktop captures; review evidence, not store-sized submissions).
+Refresh reading screenshots for paragraph-contained queue/translation labels, translate-only paragraph status, and the clicked word card waiting for alignment before submission.
 Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
 ## Permissions justification
@@ -22,25 +23,25 @@ Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 | Permission / match | Purpose |
 | --- | --- |
 | sidePanel | Show the current page's word cards and translation status beside the article. |
-| storage | Save origin consent, selected proxy, excluded hosts, learning states and an installation identifier locally; keep recent page data in session storage. |
+| storage | Save selected proxy, excluded hosts, learning states and an installation identifier locally; keep recent page data in session storage. |
 | activeTab | Support explicit toolbar activation on the current page. |
-| scripting | Start reading after consent and bring already-open pages into onboarding. |
-| http://*/* and https://*/* host permissions | Allow automatic startup on a previously consented origin and onboarding in already-open tabs, without a new toolbar gesture. Reading works on arbitrary public Chinese pages. |
-| bootstrap.js content script, http://*/* and https://*/*, top frame, document_idle | Locally detect substantial Chinese text and show consent; start reading automatically only when origin consent matches the selected proxy and disclosure version. |
+| scripting | Start reading automatically and inject reading scripts into already-open pages. |
+| http://*/* and https://*/* host permissions | Allow automatic startup on public Chinese pages, including already-open tabs, without a new toolbar gesture. Reading works on arbitrary public Chinese pages. |
+| bootstrap.js content script, http://*/* and https://*/*, top frame, document_idle | Locally detect substantial Chinese text (at least 80 Han characters in a bounded sample) and start reading automatically, respecting sensitive-page blocks and saved site exclusions. |
 
 Network destinations are restricted by code and extension CSP to https://contextual-proxy.adark7.workers.dev, http://127.0.0.1:8787 and http://localhost:8787. Broad page access is for reading, not arbitrary network destinations. No tabs permission is requested; host access provides the page access needed here.
 
 ## Privacy and data use
 
-Before consent, bootstrap reads a bounded sample of rendered page text locally to decide whether to show a Chinese reading prompt. It does not send that text to the proxy. After consent, visible eligible paragraphs and token positions are sent to the selected proxy for English translation and alignment. Default cloud processing uses Cloudflare Workers AI; the proxy may cache translation and alignment in KV. This is not offline-only. A random installation identifier is sent for limits; full page URLs, titles, browsing history, passwords and form fields are not part of paragraph requests.
+**网页文字会发到我们的代理做翻译。** 打开有较多中文的页面后会自动开始翻译。安装时 Chrome 会一次性提示访问所有 http/https 网站的权限。bootstrap 在本地读取有界的页面文本样本以判断中文数量；符合条件的可见中文段落，以及视口下方约一屏内预取的中文段落和词元位置会发送到 Contextual 云端代理或你在设置中填写的翻译服务，由 Cloudflare Workers AI 生成英文对照。仅在点击尚未对齐的段落中的中文词语时，该段原文、词元和已显示的译文才发送以生成对齐信息；滚动和视口提升不会请求对齐。同段复用等待中或已完成的对齐。敏感站点和密码页不会发送，已排除的站点不会自动翻译。代理可能在 KV 中缓存翻译和对齐结果。请求包含用于限额的随机安装标识，不包含完整页面 URL、标题、浏览历史、密码或表单字段。
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
-Local persistent data: consent and origin, proxy settings, exclusions, learning state and random installation ID. Session data: compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
+Local persistent data: proxy settings, exclusions, learning state and random installation ID. Session data: per-tab startup/skip markers (page origin/path/query and document identifier, cleared on navigation or tab closure), compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
-The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can dismiss/exclude a site and clear local state. Clearing cannot retract transmitted content.
+The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can add or delete site exclusions in the settings page’s “不翻译的网站” list; excluded hosts and their subdomains will not translate automatically. Users can clear local state in settings. Clearing cannot retract transmitted content.
 
-Website content and selected word/context are transmitted for reading. Origin consent and learning activity are stored locally. No advertising or analytics is implemented. Data is not sold, used for unrelated purposes, or used for credit/lending decisions. Dictionary attribution is in credits.html and bundled license files; redistribution provenance must be confirmed before publication.
+Website content and selected word/context are transmitted for reading. Site exclusions and learning activity are stored locally. No advertising or analytics is implemented. Data is not sold, used for unrelated purposes, or used for credit/lending decisions. Dictionary attribution is in credits.html and bundled license files; redistribution provenance must be confirmed before publication.
 
 ## Privacy policy, distribution and developer
 
@@ -50,8 +51,18 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P0 Option A | 2026-10-30 | 滚动和阅读只翻译，首次点词才对齐整段；同段并发点击、等待及已完成结果复用，跳转清除后点击可重建待对齐任务。未点词段落不显示「还没好」，词卡保留本地释义和等待文案。「本句 AI」不发送等待占位文字。对齐 HTTP 最多初次加一次重试，限流和网络恢复共享预算；Worker 内仅补失败分块的一轮保持不变。保留 daily_cap 提示和粘性行为；权限、网络目标、Worker 上限不变。 | 本地测试，未发布 |
+| 5.0.0 / P0 translate-first | 2026-10-28 | 默认逐段先 translate 并立即展示权威译文，再仅为可见段落 align；后台只翻译，提升后补对齐。translate 与 align 各自最多 28 次／60 秒，预取仍独立限制 10 次／60 秒，保留 8／6 分槽、150ms 间隔、跳转取消和超时重试；额度紧或 align 429 时保存 translated 待对齐状态，稍后重排。点词未就绪显示「还没好」。权限、网络目标不变。 | 本地测试，未发布 |
+| 5.0.0 / P0 跳转与状态位置 | 2026-10-28 | 快速跳转取消远处未完成的预取，保留可见及附近正文；只预取下一屏，预取每 60 秒至多启动 10 次、所有请求合计至多 28 次（取消请求仍计数），给可见段落留出额度。排队／翻译标签及译文附在对应段落内，避免被误认为下一标题的状态。 | 本地回归验证，未发布 |
+| 5.0.0 / P0 超时恢复 | 2026-10-28 | 对齐请求超时缩短为 35 秒；暂时失败在后台最多重试两次（1／4 秒），页面最多自动恢复三次（15／45／45 秒），仍遵守可见优先和启动限速。手动重试重置页面计数，停止处理清除计时器；恢复后清除提示并覆盖旧错误记录。 | 纯 Node 回归验证；Chrome 受沙箱限制，未发布 |
+| 5.0.0 / P0-prio2 | 2026-10-27 | 滚动进入视口的待译正文（含底边露出和高段落）优先单段处理，减少预取排队造成的等待。 | 纯 Node 回归验证；未发布 |
+| 5.0.0 / P0 调度与正文筛选 | 2026-10-27 | 可见段落优先、单段请求，align 全局并发 8，后台在并发低于 6 时派发并最多合并 3 段／700 字符；启动间隔 150ms、每滑动 60 秒至多 28 次（含重试）。预取视口下方约 1000px；排除维基表格、图注、侧框、正文根及文末资料。计时日志增加 batchSize；权限和网络目标不变。 | 纯 Node 回归验证；Chrome 测试待运行，未发布 |
+| 5.0.0 / D3 吞吐修复 | 2026-10-27 | 提高段落并发至每页／每标签 44、全局 48，以覆盖多块慢请求；所有对齐请求（含重试）统一间隔 2400ms，并受 28 次／60 秒滑动窗口保护。可通过本地 debugTiming 开启不含正文的计时日志，默认关闭。 | 本地 mock 验证，未发布 |
+| 5.0.0 / C2–C3 侧栏修复 | 2026-10-27 | 侧栏跟随当前活动标签，切页清空旧词卡；显示限流自动重试秒数和日额度重置时间；更新自动开始阅读提示。 | 本地 mock 验证，未发布 |
+| 5.0.0 / B1–B2 启动修复 | 2026-10-27 | 修复新标签页偶尔不自动翻译；慢加载中文页面可在等待正文后自动开始；保持敏感页拦截和站点排除。 | 本地验证，未发布 |
+| 5.0.0 / P0 本地修复 | 2026-10-26 | 中文页自动开始翻译，移除逐站点确认步骤；保留敏感页拦截、已有站点排除和安装前标签补注入；隐私说明移至欢迎页；设置页可管理「不翻译的网站」列表。 | 本地 mock 验证，未发布 |
 | 5.0.0 / A24 | 2026-10-24 | Automatic consent/onboarding, Baike div/span paragraphs, query-string tolerance, bound panel with recoverable first selection, visible proxy errors, bounded automatic partial recovery, interrupted request recovery, compact session snapshots that cannot discard successful translations, and manual retry. | Local preview; validation in A24 report |
 
 ## Readiness and limitations
 
-Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; offscreen paragraphs are processed when scrolled into view. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
+Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately one viewport below the visible area may be prefetched; each paragraph first uses an individual translate request; background prefetch and viewport promotion never start alignment. Pending alignment is kept with the document as status `translated`, with empty links/groups; only a word click starts it, and subsequent clicks reuse the pending or ready result. Clicked alignment delayed by the window resumes through the same scheduler. The client keeps the first displayed translation verbatim when merging alignment. Live-site failures and exact tested scope are recorded in logs/codex-a24/REPORT.md.
