@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-30. Version 5.0.0, P0 local fixes. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-31. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。点击中文词语，在侧栏查看拼音和词典释义，标记认识、在学或忽略。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
+Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。右缘悬浮球可单击切换双语对照，悬停展开单词本、AI 解释、整页翻译及设置菜单。侧栏默认关闭；从扇形菜单或工具栏图标打开后，点击中文词语可查看拼音和词典释义，标记认识、在学或忽略。悬浮球支持键盘、触屏长按及本次、网站、永久三级隐藏，隐藏后可撤销或通过网页右键菜单恢复。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -15,13 +15,15 @@ Primary language: 简体中文。
 
 Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
 Refresh reading screenshots for paragraph-contained queue/translation labels, translate-only paragraph status, and the clicked word card waiting for alignment before submission.
+P1 screenshots remain pending: default closed side panel, on/off ball, all three explicit panel entries, hide/restore, keyboard and dark mode.
 Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
 ## Permissions justification
 
 | Permission / match | Purpose |
 | --- | --- |
-| sidePanel | Show the current page's word cards and translation status beside the article. |
+| sidePanel | Open the wordbook, AI explanations or settings only after an explicit floating-menu or toolbar action; word selection updates an already open panel. |
+| contextMenus | Show “语境通 → 显示悬浮球” on the active page only while its floating ball is hidden, so the user can restore it. |
 | storage | Save selected proxy, excluded hosts, learning states and an installation identifier locally; keep recent page data in session storage. |
 | activeTab | Support explicit toolbar activation on the current page. |
 | scripting | Start reading automatically and inject reading scripts into already-open pages. |
@@ -36,7 +38,7 @@ Network destinations are restricted by code and extension CSP to https://context
 
 The optional “本句 AI” buttons send the chosen word, pinyin and sentence context to that proxy. Answers are marked as generated and awaiting review. Page titles are not supplied by the current real-page word-card flow.
 
-Local persistent data: proxy settings, exclusions, learning state and random installation ID. Session data: per-tab startup/skip markers (page origin/path/query and document identifier, cleared on navigation or tab closure), compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
+Local persistent data: proxy settings, translation exclusions, learning state, random installation ID, bilingual on/off preference, floating-ball vertical position ratio, ball-only hidden hostnames and permanent-hide preference. Ball hiding does not exclude a site from translation. Per-tab temporary hiding stays in extension session storage until that tab closes (including across page reloads); content scripts access it through the service worker. Session data: per-tab startup/skip markers (page origin/path/query and document identifier, cleared on navigation or tab closure), compact recent paragraph snapshots (text, translations, word labels and HSK levels) and latest selected word per tab. Full paragraph alignment and dictionary details remain in the active worker and page; snapshots may be unavailable if Chrome session storage is full. Proxy cache retention and provider retention require confirmation before finalizing a public policy.
 
 The packaged dictionary supports lookup when translation is unavailable. Password fields, private/intranet pages and configured sensitive hosts/categories are blocked; detection is incomplete. Users can add or delete site exclusions in the settings page’s “不翻译的网站” list; excluded hosts and their subdomains will not translate automatically. Users can clear local state in settings. Clearing cannot retract transmitted content.
 
@@ -50,6 +52,8 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / 回归测试维护 | 2026-10-31 | 补齐内容脚本测试环境的词语状态依赖；不更改产品行为、权限或隐私披露。 | 本地回归验证，未发布 |
+| 5.0.0 / P1-A/B | 2026-10-31 | 悬浮球 v1.2.1：单击双语开关、300ms 扇形、键盘/500ms 长按、拖动、深色及 reduced-motion、三级隐藏和右键恢复。侧栏仅由扇形项或工具栏打开，点词及自动启动不弹。新增 contextMenus 权限。 | 定向 Node 自测；真机验收待 Phil，未发布 |
 | 5.0.0 / P0 Option A | 2026-10-30 | 滚动和阅读只翻译，首次点词才对齐整段；同段并发点击、等待及已完成结果复用，跳转清除后点击可重建待对齐任务。未点词段落不显示「还没好」，词卡保留本地释义和等待文案。「本句 AI」不发送等待占位文字。对齐 HTTP 最多初次加一次重试，限流和网络恢复共享预算；Worker 内仅补失败分块的一轮保持不变。保留 daily_cap 提示和粘性行为；权限、网络目标、Worker 上限不变。 | 本地测试，未发布 |
 | 5.0.0 / P0 translate-first | 2026-10-28 | 默认逐段先 translate 并立即展示权威译文，再仅为可见段落 align；后台只翻译，提升后补对齐。translate 与 align 各自最多 28 次／60 秒，预取仍独立限制 10 次／60 秒，保留 8／6 分槽、150ms 间隔、跳转取消和超时重试；额度紧或 align 429 时保存 translated 待对齐状态，稍后重排。点词未就绪显示「还没好」。权限、网络目标不变。 | 本地测试，未发布 |
 | 5.0.0 / P0 跳转与状态位置 | 2026-10-28 | 快速跳转取消远处未完成的预取，保留可见及附近正文；只预取下一屏，预取每 60 秒至多启动 10 次、所有请求合计至多 28 次（取消请求仍计数），给可见段落留出额度。排队／翻译标签及译文附在对应段落内，避免被误认为下一标题的状态。 | 本地回归验证，未发布 |

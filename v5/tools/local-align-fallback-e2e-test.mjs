@@ -152,6 +152,8 @@ await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no
   const el = { isConnected: true, append() {} };
   let contentListeners = [];
   const contentCtx = vm.createContext({
+    wordStates: {},
+    applyWordStates() {},
     docId: 'doc', stopped: false,
     partialRequests: new Map(), pendingPromotions: new Map(), pendingAligns: new Map(),
     paragraphs: new Map(), pendingHosts: new Map([[el, host]]),
@@ -334,6 +336,8 @@ await test('default OFF (missing key): daily_cap card shows only 部分未译+�
   let contentListeners = [];
   const sender2 = { tab: { id: 8 }, frameId: 0, url: 'https://zh.wikipedia.org/wiki/军队' };
   const contentCtx = vm.createContext({
+    wordStates: {},
+    applyWordStates() {},
     docId: 'doc2', stopped: false,
     partialRequests: new Map(), pendingPromotions: new Map(), pendingAligns: new Map(),
     paragraphs: new Map(), pendingHosts: new Map([[el, host]]),

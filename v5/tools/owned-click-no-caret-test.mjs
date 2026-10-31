@@ -65,6 +65,8 @@ let click;
 
 const paragraphs = new Map();
 const context = vm.createContext({
+  wordStates: {},
+  applyWordStates() {},
   docId: 'doc',
   stopped: false,
   partialRequests: new Map(),

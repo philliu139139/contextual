@@ -66,6 +66,8 @@ function statusText(shadow) {
 
 function baseCtx({ el, host, requestParagraph, partialRequests }) {
   return {
+    wordStates: {},
+    applyWordStates() {},
     docId: 'doc', stopped: false, partialRequests,
     pendingPromotions: new Map(), pendingAligns: new Map(), paragraphs: new Map(),
     pendingHosts: new Map([[el, host]]), queued: new Set(), processed: new Set(),
