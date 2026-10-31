@@ -289,100 +289,6 @@ function validAlignInput(data) {
   });
 }
 
-function fallbackLinks(tokens) {
-  return tokens.map(({ id }) => ({ t: id, e: "", span: null, status: "待确认" }));
-}
-
-function normalizeAlign(raw, input) {
-  const fallback = { translation: "待确认", links: fallbackLinks(input.tokens), groups: [] };
-  let result;
-  try {
-    result = parseModelJson(raw);
-  } catch (err) {
-    if (input.__debug) console.log("align parse failed", String(err), String(raw).length, String(raw).slice(0, 300), "…", String(raw).slice(-300));
-    return fallback;
-  }
-  if (!result || typeof result.translation !== "string" || !result.translation.trim() || result.translation === "待确认" || result.translation.length > 12000 || !Array.isArray(result.links) || !Array.isArray(result.groups)) return fallback;
-
-  const translatedTokens = input.tokens.map((token, tokenIdx) => ({ tokenIdx, text: token.t, id: token.id }));
-  const validIds = new Set(input.tokens.map((token) => token.id));
-  const translation = result.translation;
-  const isWordChar = (ch) => !!ch && /[\p{L}\p{N}'’]/u.test(ch);
-  // Locate an English phrase in the translation on word boundaries, preferring the first match at or after `from`.
-  const locate = (phrase, from) => {
-    if (typeof phrase !== "string") return null;
-    const needle = phrase.trim();
-    if (!needle || needle.length > 400) return null;
-    const find = (start) => {
-      let i = translation.indexOf(needle, start);
-      while (i !== -1) {
-        if (!isWordChar(translation[i - 1]) && !isWordChar(translation[i + needle.length])) return i;
-        i = translation.indexOf(needle, i + 1);
-      }
-      return -1;
-    };
-    let at = find(Math.max(0, from));
-    if (at === -1) at = find(0);
-    return at === -1 ? null : [at, at + needle.length];
-  };
-  // Re-anchor model indexes by the echoed Chinese text: models often drift by one token.
-  const tokText = input.tokens.map((tok) => tok.t);
-  const reanchor = (idx, zh) => {
-    if (typeof zh !== "string" || !zh) return idx;
-    const sorted = [...idx].sort((x, y) => x - y);
-    const joined = (start, len) => tokText.slice(start, start + len).join("");
-    if (joined(sorted[0], sorted.length) === zh) return sorted;
-    for (let d = 1; d <= 3; d++) for (const start of [sorted[0] - d, sorted[0] + d]) {
-      if (start < 0 || start + sorted.length > tokText.length) continue;
-      if (joined(start, sorted.length) === zh) return sorted.map((_, k) => start + k);
-    }
-    return null;
-  };
-  const linkByToken = new Map();
-  let cursor = 0;
-  for (const link of result.links) {
-    if (!link || !Array.isArray(link.t) || !link.t.length) continue;
-    if (link.t.some((n) => !Number.isInteger(n) || n < 0 || n >= translatedTokens.length)) continue;
-    const anchored = reanchor(link.t, link.zh);
-    if (!anchored) continue;
-    link.t = anchored;
-    let entry;
-    if (link.e === "" || (Array.isArray(link.e) && !link.e.length)) entry = { e: "", span: null, status: "implicit" };
-    else {
-      const span = locate(link.e, cursor);
-      if (!span) continue;
-      cursor = span[1];
-      entry = { e: translation.slice(span[0], span[1]), span, status: "ok" };
-    }
-    for (const index of link.t) {
-      const id = translatedTokens[index].id;
-      if (validIds.has(id) && !linkByToken.has(id)) linkByToken.set(id, entry);
-    }
-  }
-  const links = input.tokens.map(({ id }) => linkByToken.has(id)
-    ? { t: id, ...linkByToken.get(id) }
-    : { t: id, e: "", span: null, status: "待确认" });
-
-  const groups = [];
-  const usedTok = new Set();
-  const usedSpans = [];
-  for (const group of result.groups.slice(0, 200)) {
-    if (!group || !Array.isArray(group.t) || group.t.length < 2) continue;
-    if (group.t.some((n) => !Number.isInteger(n))) continue;
-    const idx = reanchor(group.t, group.zh);
-    if (!idx) continue;
-    if (idx.some((n, k) => !Number.isInteger(n) || n < 0 || n >= translatedTokens.length || (k && n !== idx[k - 1] + 1))) continue;
-    const ids = idx.map((n) => translatedTokens[n].id);
-    if (ids.some((id) => usedTok.has(id))) continue;
-    const anchor = links.find((l) => l.t === ids[0] && l.span);
-    const span = locate(group.e, anchor ? Math.max(0, anchor.span[0] - 40) : 0);
-    if (!span || usedSpans.some(([s0, e0]) => span[0] < e0 && s0 < span[1])) continue;
-    ids.forEach((id) => usedTok.add(id));
-    usedSpans.push(span);
-    groups.push({ t: ids, e: translation.slice(span[0], span[1]), span });
-  }
-  return { translation: result.translation, links, groups };
-}
 
 async function readJson(request) {
   const length = Number(request.headers.get("Content-Length") || 0);
@@ -763,7 +669,7 @@ async function handleAlign(request, env, installId) {
           try { await import("node:fs/promises").then((fs) => fs.writeFile(`/tmp/align-raw-a${attempt}.txt`, String(generated.raw || ""))); } catch { /* ignore */ }
         }
         const norm = normalizePairs(safeJsonText(generated.raw), span.text, span.tokens, authority);
-        if (!norm) console.log(JSON.stringify({ evt: "align_call_fail", attempt, len: span.text.length, tokens: span.tokens.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable", raw: String(generated.raw || "").slice(0, 160) }));
+        if (!norm) console.log(JSON.stringify({ evt: "align_call_fail", attempt, len: span.text.length, tokens: span.tokens.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable" }));
         if (!norm && env.DEBUG_ALIGN === "1") console.log("align unusable", String(generated.raw).slice(0, 300));
         return { norm, neurons: generated.neurons, reason: norm ? null : "unusable", ms: Date.now() - t0 };
       }
@@ -905,8 +811,7 @@ export async function fetchHandler(request, env = {}, ctx = {}) {
   }
   if (!["/v1/align", "/v1/translate", "/v1/ai"].includes(url.pathname) || request.method !== "POST") return error("not_found", 404, "未找到接口");
   const installId = request.headers.get("X-Install-Id") || "";
-  const requestId = request.headers.get("X-Request-Id") || "";
-  if (!UUID.test(installId) || !UUID.test(requestId)) return error("invalid_client", 400, "客户端标识无效");
+  if (!UUID.test(installId)) return error("invalid_client", 400, "客户端标识无效");
   const now = Date.now();
   if (!(await rateLimit(env, installId, now, url.pathname.slice(4)))) return json({ code: "rate_limit" }, 429, { "Retry-After": "60", ...cors });
   const response = url.pathname === "/v1/align"
