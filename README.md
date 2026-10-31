@@ -42,3 +42,10 @@ To rename `zh-ext`, update `PRODUCT_CODENAME` in `src/config/flags.ts`, manifest
 
 ## E2E Testing
 - Run end-to-end smoke tests: `npm run e2e` (requires `npm run build` first).
+
+## Git Hooks
+To set up commit message validation hooks (requiring executor tags like `codex-magpie`), run:
+```bash
+bash scripts/install-git-hooks.sh
+```
+See [docs/git-hooks.md](docs/git-hooks.md) for details.

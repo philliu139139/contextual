@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+COMMIT_MSG_FILE="$1"
+if [ -z "$COMMIT_MSG_FILE" ] || [ ! -f "$COMMIT_MSG_FILE" ]; then
+    echo "Error: Commit message file not found." >&2
+    exit 1
+fi
+
+FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE")
+FULL_MSG=$(cat "$COMMIT_MSG_FILE")
+
+if echo "$FIRST_LINE" | grep -qE '^Merge '; then
+    exit 0
+fi
+
+if echo "$FULL_MSG" | grep -qE 'codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok'; then
+    exit 0
+else
+    echo "Error: Commit message missing required executor tag (codex-magpie, codex-dahl, codex-ifm, cursor-composer, cursor-grok)." >&2
+    exit 1
+fi
