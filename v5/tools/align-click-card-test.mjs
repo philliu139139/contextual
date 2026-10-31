@@ -152,9 +152,11 @@ function sentenceInfo(card){
   const bg=fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   assert.match(bg, /function wordHighlight\(p,tokenId/);
   assert.match(bg, /function wordAlignNote\(p,tokenId\)/);
-  assert.match(bg, /wordHighlight\(p,m\.token\.i,entry,m\.token\.w\)/);
+
+  assert.match(bg, /wordHighlight\(p,clickTok\.i,entry,clickTok\.w\)/);
   const start=bg.indexOf('function wordHighlight(p,tokenId');
-  let i=start+('function wordHighlight(p,tokenId').length, depth=0, end=-1;
+  let i=bg.indexOf('{', start), depth=0, end=-1;
+
   for(; i<bg.length; i++){ if(bg[i]==='{') depth++; else if(bg[i]==='}'){ depth--; if(depth===0){ end=i+1; break; } } }
   // wordHighlight now depends on helpers; without entry it returns the raw link (gate skipped).
   const wordHighlight=vm.runInNewContext('('+bg.slice(start,end)+')');

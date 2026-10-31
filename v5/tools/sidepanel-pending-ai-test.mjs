@@ -11,7 +11,8 @@ const elements=new Map(),requests=[];
 const ctx=vm.createContext({
   location:{search:'?tabId=1'},URLSearchParams,
   document:{querySelector(selector){if(!elements.has(selector))elements.set(selector,node());return elements.get(selector)},createElement:node},
-  chrome:{runtime:{sendMessage:async message=>{requests.push(message);return {ok:true,data:{text:'Answer'}}}}},
+  chrome:{runtime:{getURL:(path)=>'chrome-extension://test/'+path,sendMessage:async message=>{requests.push(message);return {ok:true,data:{text:'Answer'}}}}},
+  fetch:async()=>({ok:true,json:async()=>({})}),
 });
 const source=fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8');
 vm.runInContext(source.slice(0,source.indexOf('function resetPage(')),ctx);

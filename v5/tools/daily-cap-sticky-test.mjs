@@ -313,30 +313,28 @@ await test('background: translate daily_cap then align_failed notify must not re
   await h2.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: { w: '陸', i: 0 } }, sender);
   await h2.advance(2000);
   const p2 = vm.runInContext('docs.get(1).paragraphs.p', h2.ctx);
-  assert.equal(p2.error?.code, 'daily_cap', 'align daily_cap sticks');
-  assert.equal(p2.error?.message, QUOTA);
-  assert.equal(p2.status, 'error');
-  assert.ok(partials2.some((m) => m.type === 'PARAGRAPH_ALIGNED' && m.error?.code === 'daily_cap'));
-  // Force another completeAlignment attempt by promoting / re-sending would be heavy; instead mutate result to daily_cap
-  // and invoke alignAllFailed path via a second PARAGRAPH_REQUEST with saved translation — saved skips translate,
-  // starts completeAlignment; if result already daily_cap mid-flight we need sticky.
-  // Seed: set paragraph to daily_cap with translation present, put deferred and call completeAlignment indirectly
-  // by WORD_CLICK wake only wakes translated — so simulate by assigning daily_cap then running align via scheduler
-  // after manually setting deferred result to daily_cap before second align resolves.
-  // Simpler: call completeAlignment's sticky by setting docs paragraph to daily_cap, creating deferred, pumping align.
+  // default-OFF localAlignFallback: align daily_cap → partial/ok, error cleared; doc.dailyCap sticks.
+  assert.equal(p2.error, null, 'OFF: align daily_cap clears para error (partial, not sticky error)');
+  assert.equal(p2.status, 'ok');
+  assert.equal(p2.partial, true);
+  assert.equal(vm.runInContext('docs.get(1).dailyCap', h2.ctx), true, 'doc.dailyCap sticks under OFF');
+  assert.ok(partials2.some((m) => m.type === 'PARAGRAPH_ALIGNED' && m.partial === true && m.error == null));
+  // Re-seed daily_cap error on para then re-request: sticky path must not become align_failed;
+  // OFF re-entry still applyPartialCapNoLocal (error null, ok/partial) while doc.dailyCap remains.
   vm.runInContext(
     `const p=docs.get(1).paragraphs.p;p.error={code:'daily_cap',message:'今天的 AI 额度用完了，明早 8 点恢复'};p.status='error';`,
     h2.ctx
   );
-  // Trigger another align via new request with same id — processParagraph with saved translation
   await h2.drain([
     h2.send({ type: 'PARAGRAPH_REQUEST', docId: 'doc', paragraphId: 'p', hash: 'h', paragraph: '陸羽《茶經》', priority: 'visible' }, sender),
   ]);
   await h2.advance(3000);
   const p3 = vm.runInContext('docs.get(1).paragraphs.p', h2.ctx);
-  assert.equal(p3.error?.code, 'daily_cap', 'later align must not overwrite daily_cap');
+  assert.equal(p3.error, null, 'OFF sticky re-entry: still partial, not sticky error');
   assert.notEqual(p3.status, 'align_failed');
-  assert.equal(p3.error?.message, QUOTA);
+  assert.equal(p3.status, 'ok');
+  assert.equal(vm.runInContext('docs.get(1).dailyCap', h2.ctx), true);
+  // WORD_CLICK still surfaces quota copy via doc.dailyCap (itemQuota), not para.error.
   await h2.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: { w: '陸', i: 0 } }, sender);
   assert.equal(vm.runInContext('docs.get(1).lastWord.sentenceEn', h2.ctx), QUOTA);
 });

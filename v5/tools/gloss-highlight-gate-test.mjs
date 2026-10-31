@@ -31,7 +31,7 @@ const names = [
   'enSentenceBounds', 'highlightUseful', 'lightStem', 'glossContentSenses', 'glossAnchors',
   'locateGlossSpan', 'collectGlossHits', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
   'hasLongerCompoundNeighbor', 'locateUniqueShortGloss',
-  'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote',
+  'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote', 'repairLinksWithGloss',
 ];
 const ctx = {};
 vm.runInNewContext(
@@ -182,6 +182,20 @@ test('incomplete align + wrong focus link cleared → 部分未译 when locate a
 });
 
 
+test('repairLinksWithGloss focus-only clears unrepairable bad link', () => {
+  const en = 'Nothing matching here at all.';
+  const aligned = { links: [{ t: '1', e: 'the', span: [0, 3], status: 'ok' }] };
+  const fixed = ctx.repairLinksWithGloss(
+    aligned,
+    [{ id: '1', t: '英國' }],
+    { '英國': { gloss: 'United Kingdom (UK); Britain' } },
+    en,
+    '1'
+  );
+  assert.equal(fixed.links.find((l) => l.t === '1').e, '');
+});
+
+
 
 test('tea appears twice in sentence → gloss re-locate yields no highlight', () => {
   // AI pointed at wrong span; gloss "tea" occurs twice → must not guess.
@@ -231,7 +245,6 @@ test('partial + 英國 unconfirmed + United Kingdom once → no highlight + 部�
   assert.equal(p.links.find((l) => l.t === '2').e, '');
   assert.equal(ctx.wordAlignNote(p, '2'), '部分未译');
 });
-
 
 test('在→to rejected even when align linked to', () => {
   const gloss = 'to exist; to be alive; (of sb or sth) to be (located) at; (used before a verb to indicate an action in progress)';
