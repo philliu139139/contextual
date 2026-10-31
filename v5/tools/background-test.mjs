@@ -18,6 +18,20 @@ await test('first click is recoverable when panel starts after the word message'
  const r=await send({type:'GET_PANEL_STATE',tabId:7});assert.equal(r.doc.lastWord?.word,'茶');assert.equal(session['doc:7'].lastWord?.word,'茶');
 });
 await test('public gov.cn news article starts without consent',async()=>{const r=await send({type:'BOOTSTRAP_STATE'},{tab:{id:8},frameId:0,url:'https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm'});assert.equal(r.state,'allowed')});
+await test('whole-word click broadcasts PANEL_WORD and persists lastWord without opening the panel',async()=>{
+ const broadcasts=[];let opened=0;
+ const originalSend=chrome.runtime.sendMessage,originalOpen=chrome.sidePanel.open;
+ chrome.runtime.sendMessage=async message=>{broadcasts.push(message)};
+ chrome.sidePanel.open=async()=>{opened++};
+ try{
+  const token={w:'躺平主義',i:0,s:0,e:4},entry={pinyin:'tang3 ping2 zhu3 yi4',gloss:'lying-flat philosophy'};
+  session['doc:17']={docId:'bold-doc',paragraphs:{p:{paragraph:'躺平主義是这段中文正文中的完整词组。',translation:'Lying-flat philosophy is the phrase in this paragraph.',status:'ok',alignmentReady:true,tokens:[token],lexicon:{躺平主義:entry},links:[],groups:[]}}};
+  const result=await send({type:'WORD_CLICK',docId:'bold-doc',paragraphId:'p',token,lexicon:entry},{tab:{id:17},frameId:0,url:'https://zh.wikipedia.org/wiki/躺平主義'});
+  assert.equal(result.ok,true);
+  const messages=broadcasts.filter(message=>message.type==='PANEL_WORD');assert.equal(messages.length,1);assert.equal(messages[0].tabId,17);assert.equal(messages[0].item.word,'躺平主義');assert.equal(messages[0].item.tokenId,'0');assert.equal(messages[0].item.lexicon.pinyin,entry.pinyin);
+  assert.equal(session['doc:17'].lastWord.word,'躺平主義');assert.equal((await send({type:'GET_PANEL_STATE',tabId:17})).doc.lastWord.word,'躺平主義');assert.equal(opened,0);
+ }finally{chrome.runtime.sendMessage=originalSend;chrome.sidePanel.open=originalOpen}
+});
 await test('government login and password pages remain blocked',async()=>{for(const [url,password] of [['https://www.gov.cn/login',false],['https://www.gov.cn/yaowen/liebiao/202610/content_7084060.htm',true],['https://other.gov.cn/private',false]]){const r=await send({type:'BOOTSTRAP_STATE',password},{tab:{id:9},frameId:0,url});assert.equal(r.state,'blocked')}});
 await test('legacy consent decisions do not block public pages; exclusions still block subdomains',async()=>{
  const get=chrome.storage.local.get;
