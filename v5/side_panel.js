@@ -1,4 +1,4 @@
-const q=new URLSearchParams(location.search),tabId0=Number(q.get('tabId')),knownStates=['known','learning','ignored'];let tabId=tabId0,tabUrl='',loading=false,generation=0,followVersion=0,latest=null,queue=[],active=null,states={};const aiStates=new Map();const aiKey=item=>JSON.stringify([latest?.docId,item.paragraphId,item.word,item.lexicon?.pinyin,item.sentenceZh,item.sentenceEn]);
+const q=new URLSearchParams(location.search),tabId0=Number(q.get('tabId'));let tabId=tabId0,tabUrl='',loading=false,generation=0,followVersion=0,latest=null,queue=[],active=null,states={};const aiStates=new Map();const aiKey=item=>JSON.stringify([latest?.docId,item.paragraphId,item.word,item.lexicon?.pinyin,item.sentenceZh,item.sentenceEn]);
 let offlineExamplesCache=null,zhTagsCache=null;
 async function loadOfflineExamples(){if(!offlineExamplesCache)offlineExamplesCache=await fetch(chrome.runtime.getURL('data/offline-examples.json')).then(r=>r.json()).catch(()=>({}));return offlineExamplesCache;}
 async function loadZhTags(){if(!zhTagsCache)zhTagsCache=await fetch(chrome.runtime.getURL('data/zh-tags.json')).then(r=>r.json()).catch(()=>({}));return zhTagsCache;}
