@@ -1,0 +1,83 @@
+name: Master Direct Push Detection
+
+on:
+  push:
+    branches: [ master ]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  check-direct-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Inspect pushes for direct commits to master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+          
+          echo "Push: before=$BEFORE, after=$AFTER"
+          
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+              COMMITS="$AFTER"
+          else
+              COMMITS=$(git rev-list "$BEFORE..$AFTER")
+          fi
+          
+          VIOLATION=0
+          for commit in $COMMITS; do
+              SUBJECT=$(git log --format="%s" -n 1 "$commit")
+              
+              if echo "$SUBJECT" | grep -qE '^Merge '; then
+                  echo "Commit $commit is a merge commit. Allowed."
+                  continue
+              fi
+              
+              PARENTS=$(git rev-parse --verify "$commit^2" 2>/dev/null && echo "2" || echo "1")
+              if [ "$PARENTS" = "2" ]; then
+                  echo "Commit $commit is a merge commit. Allowed."
+                  continue
+              fi
+              
+              echo "Checking PR association for commit $commit ($SUBJECT)..."
+              RESPONSE=$(gh api -H "Accept: application/vnd.github+json" /repos/$REPO/commits/$commit/pulls 2>/dev/null || echo "[]")
+              
+              PR_COUNT=$(echo "$RESPONSE" | jq length 2>/dev/null || echo "0")
+              IS_MERGED=0
+              if [ "$PR_COUNT" -gt 0 ]; then
+                  MERGED_COUNT=$(echo "$RESPONSE" | jq '[.[] | select(.merged_at != null)] | length' 2>/dev/null || echo "0")
+                  if [ "$MERGED_COUNT" -gt 0 ]; then
+                      IS_MERGED=1
+                  fi
+              fi
+              
+              if [ "$IS_MERGED" -eq 1 ]; then
+                  echo "Commit $commit is linked to a merged PR. OK."
+              else
+                  echo "ALERT: Direct push detected on commit $commit ($SUBJECT) without a merged PR!"
+                  VIOLATION=1
+                  
+                  COMMENT_BODY="⚠️ [Direct Push Alert]: Commit $commit ($SUBJECT) was pushed directly to master without an associated merged PR. Please use pull requests for all updates."
+                  gh api \
+                    --method POST \
+                    -H "Accept: application/vnd.github+json" \
+                    /repos/$REPO/commits/$commit/comments \
+                    -f body="$COMMENT_BODY" || echo "Failed to post commit comment."
+              fi
+          done
+          
+          if [ "$VIOLATION" -eq 1 ]; then
+              echo "Error: Unapproved direct push(es) to master detected." >&2
+              exit 1
+          else
+              echo "Master push verified successfully."
+          fi
