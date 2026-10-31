@@ -9,8 +9,8 @@ try{
  await page.evaluate(()=>{if(!crypto.subtle)Object.defineProperty(crypto,'subtle',{value:{digest:async()=>new Uint8Array(32).buffer}})});
  await page.addScriptTag({content:fs.readFileSync(new URL('../content.js',import.meta.url),'utf8')});
  await new Promise(r=>setTimeout(r,1500));
- const result=await page.evaluate(()=>({sent,hosts:[...document.querySelectorAll('[data-zhext-owned]')].filter(h=>h.shadowRoot?.querySelector('.translation')).map(h=>h.previousElementSibling.id),nested:document.querySelectorAll('.zhext-v5-token .zhext-v5-token').length}));
+ const result=await page.evaluate(()=>({sent,hosts:[...document.querySelectorAll('[data-zhext-owned]')].filter(h=>h.shadowRoot?.querySelector('.translation')).map(h=>h.parentElement.id),nested:document.querySelectorAll('.zhext-v5-token .zhext-v5-token').length}));
  console.log(JSON.stringify(result));assert.equal(result.sent.length,2,'only the two article paragraphs, no Baike sidebar');assert.deepEqual(result.hosts.sort(),['first','second']);assert.equal(result.nested,0);
  await page.evaluate(()=>document.querySelector('#first').append(document.createTextNode('')));await new Promise(r=>setTimeout(r,1000));assert.equal(await page.evaluate(()=>sent.length),2,'rescan does not duplicate paragraphs');
- console.log('PASS Baike div/span paragraphs; excludes sidebar; sibling translations; no nested/repeated processing');
+ console.log('PASS Baike div/span paragraphs; excludes sidebar; paragraph-contained translations; no nested/repeated processing');
 }finally{await browser.close()}
