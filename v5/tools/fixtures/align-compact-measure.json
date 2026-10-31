@@ -1,0 +1,97 @@
+[
+  {
+    "i": 30,
+    "preview": "宋代茶文化在唐代基礎上進一步發展",
+    "before": {
+      "completion": 2043,
+      "prompt": 2299,
+      "covered": 378
+    },
+    "after": {
+      "contentPct": 1,
+      "covered": 339,
+      "completion_a0": 757,
+      "completion_a1": 202,
+      "completion_sum": 959,
+      "prompt_sum": 5428,
+      "modelCalls": 2,
+      "partial": false
+    }
+  },
+  {
+    "i": 31,
+    "preview": "宋代貢茶製作蓬勃發展，尤其以福建",
+    "before": {
+      "completion": 1672,
+      "prompt": 1463,
+      "covered": 232
+    },
+    "after": {
+      "contentPct": 1,
+      "covered": 222,
+      "completion_a0": 351,
+      "completion_a1": 96,
+      "completion_sum": 447,
+      "prompt_sum": 3664,
+      "modelCalls": 2,
+      "partial": false
+    }
+  },
+  {
+    "i": 26,
+    "preview": "唐代是中國茶文化發展的重要時期，",
+    "before": {
+      "completion": 918,
+      "prompt": 1041,
+      "covered": 160
+    },
+    "after": {
+      "contentPct": 1,
+      "covered": 143,
+      "completion_a0": 218,
+      "completion_a1": 123,
+      "completion_sum": 341,
+      "prompt_sum": 2558,
+      "modelCalls": 2,
+      "partial": false
+    }
+  },
+  {
+    "i": 39,
+    "preview": "19世紀中葉，茶已成為全球重要的",
+    "before": {
+      "completion": null,
+      "prompt": null,
+      "covered": 171
+    },
+    "after": {
+      "contentPct": 0.608,
+      "covered": 164,
+      "completion_a0": 738,
+      "completion_a1": 365,
+      "completion_sum": 1103,
+      "prompt_sum": 3803,
+      "modelCalls": 2,
+      "partial": true
+    }
+  },
+  {
+    "i": 34,
+    "preview": "16世紀以前，茶主要流行於中國及",
+    "before": {
+      "completion": null,
+      "prompt": null,
+      "covered": 220
+    },
+    "after": {
+      "contentPct": 0.864,
+      "covered": 203,
+      "completion_a0": 739,
+      "completion_a1": 365,
+      "completion_sum": 1104,
+      "prompt_sum": 3476,
+      "modelCalls": 2,
+      "partial": true
+    }
+  }
+]
