@@ -1,0 +1,313 @@
+{
+  "paragraph": "唐代是中國茶文化發展的重要時期。",
+  "translation": "The Tang Dynasty was an important period for the development of Chinese tea culture.",
+  "tokens": [
+    {
+      "id": "0",
+      "t": "唐代"
+    },
+    {
+      "id": "1",
+      "t": "是"
+    },
+    {
+      "id": "2",
+      "t": "中國"
+    },
+    {
+      "id": "3",
+      "t": "茶"
+    },
+    {
+      "id": "4",
+      "t": "文化"
+    },
+    {
+      "id": "5",
+      "t": "發展"
+    },
+    {
+      "id": "6",
+      "t": "的"
+    },
+    {
+      "id": "7",
+      "t": "重要"
+    },
+    {
+      "id": "8",
+      "t": "時期"
+    },
+    {
+      "id": "9",
+      "t": "。"
+    }
+  ],
+  "alignPartialUseful": {
+    "translation": "The Tang Dynasty was an important period for the development of Chinese tea culture.",
+    "links": [
+      {
+        "t": "0",
+        "e": "Tang Dynasty",
+        "span": [
+          4,
+          16
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "1",
+        "e": "was",
+        "span": [
+          17,
+          20
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "2",
+        "e": "Chinese",
+        "span": [
+          48,
+          55
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "3",
+        "e": "tea",
+        "span": [
+          56,
+          59
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "4",
+        "e": "culture",
+        "span": [
+          60,
+          67
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "5",
+        "e": "development",
+        "span": [
+          32,
+          43
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "6",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "7",
+        "e": "important",
+        "span": [
+          21,
+          30
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "8",
+        "e": "period",
+        "span": [
+          31,
+          37
+        ],
+        "status": "ok"
+      },
+      {
+        "t": "9",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      }
+    ],
+    "groups": [],
+    "partial": true,
+    "missing": [
+      [
+        10,
+        11
+      ]
+    ],
+    "chunks": {
+      "total": 1,
+      "failed": 1,
+      "diag": [
+        {
+          "ok": false,
+          "attempts": 2,
+          "reason": "incomplete",
+          "ms": 100,
+          "cached": false,
+          "calls": 2
+        }
+      ]
+    },
+    "mode": "live",
+    "provider": "openai",
+    "cached": false,
+    "usage": {
+      "modelCalls": 2
+    }
+  },
+  "alignAllEmpty": {
+    "translation": "The Tang Dynasty was an important period for the development of Chinese tea culture.",
+    "links": [
+      {
+        "t": "0",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "1",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "2",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "3",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "4",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "5",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "6",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "7",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "8",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      },
+      {
+        "t": "9",
+        "e": "",
+        "span": null,
+        "status": "待确认"
+      }
+    ],
+    "groups": [],
+    "partial": true,
+    "missing": [
+      [
+        0,
+        20
+      ]
+    ],
+    "chunks": {
+      "total": 1,
+      "failed": 1,
+      "diag": [
+        {
+          "ok": false,
+          "attempts": 2,
+          "reason": "unusable",
+          "ms": 100,
+          "cached": false,
+          "calls": 2
+        }
+      ]
+    },
+    "mode": "live",
+    "provider": "openai",
+    "cached": false,
+    "usage": {
+      "modelCalls": 2
+    }
+  },
+  "liveCapture": [
+    {
+      "i": 30,
+      "len": 532,
+      "tokenCount": 395,
+      "letter": 336,
+      "partial": false,
+      "modelCalls": 2,
+      "covered": 393,
+      "pending": 2,
+      "translationLen": 2648
+    },
+    {
+      "i": 31,
+      "len": 339,
+      "tokenCount": 253,
+      "letter": 218,
+      "partial": false,
+      "modelCalls": 2,
+      "covered": 252,
+      "pending": 1,
+      "translationLen": 1650
+    },
+    {
+      "i": 26,
+      "len": 228,
+      "tokenCount": 160,
+      "letter": 140,
+      "partial": true,
+      "modelCalls": 2,
+      "covered": 155,
+      "pending": 5,
+      "translationLen": 1081
+    },
+    {
+      "i": 99,
+      "len": 346,
+      "tokenCount": 235,
+      "letter": 174,
+      "partial": true,
+      "modelCalls": 2,
+      "covered": 229,
+      "pending": 6,
+      "translationLen": 1372
+    },
+    {
+      "i": 125,
+      "len": 342,
+      "tokenCount": 234,
+      "letter": 197,
+      "partial": true,
+      "modelCalls": 2,
+      "covered": 220,
+      "pending": 14,
+      "translationLen": 1198
+    }
+  ]
+}

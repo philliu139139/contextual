@@ -7,8 +7,8 @@ try{
  await page.evaluate(()=>{window.sent=[];window.chrome={storage:{onChanged:{addListener(){},removeListener(){}}},runtime:{onMessage:{addListener(){},removeListener(){}},sendMessage:async m=>{if(m.type!=='PARAGRAPH_REQUEST')return {ok:true};sent.push(m.paragraph);return {ok:true,data:{tokens:[{i:0,w:'中国',s:0,e:2}],lexicon:{中国:{pinyin:'zhong1 guo2',gloss:'China'}},translation:'A complete English translation.',status:'ok',links:[],groups:[]}}}}}});
  await page.addScriptTag({content:fs.readFileSync(new URL('../content.js',import.meta.url),'utf8')});
  await new Promise(r=>setTimeout(r,1500));
- const result=await page.evaluate(()=>({sent,hosts:[...document.querySelectorAll('[data-zhext-owned]')].filter(h=>h.shadowRoot?.querySelector('.translation')).map(h=>h.previousElementSibling.id),nested:document.querySelectorAll('.zhext-v5-token .zhext-v5-token').length}));
+ const result=await page.evaluate(()=>({sent,hosts:[...document.querySelectorAll('[data-zhext-owned]')].filter(h=>h.shadowRoot?.querySelector('.translation')).map(h=>h.parentElement.id),nested:document.querySelectorAll('.zhext-v5-token .zhext-v5-token').length}));
  console.log(JSON.stringify(result));assert.equal(result.sent.length,2,'only the two article paragraphs, no Baike sidebar');assert.deepEqual(result.hosts.sort(),['first','second']);assert.equal(result.nested,0);
  await page.evaluate(()=>document.querySelector('#first').append(document.createTextNode('')));await new Promise(r=>setTimeout(r,1000));assert.equal(await page.evaluate(()=>sent.length),2,'rescan does not duplicate paragraphs');
- console.log('PASS Baike div/span paragraphs; excludes sidebar; sibling translations; no nested/repeated processing');
+ console.log('PASS Baike div/span paragraphs; excludes sidebar; paragraph-contained translations; no nested/repeated processing');
 }finally{await browser.close()}

@@ -1,0 +1,11 @@
+{
+  "source": "https://github.com/fbngrm/zh-dictionary",
+  "scope": "HSK1-3 Tatoeba example sentences with English (max 3 per word)",
+  "licenses": {
+    "code": "MIT",
+    "data/zh tags": "CC0 1.0",
+    "tatoeba": "CC BY 2.0 FR",
+    "aishell": "Apache-2.0 (not bundled)"
+  },
+  "attribution": "Example sentences from Tatoeba (https://tatoeba.org). Each sentence shows 「Tatoeba #<id> · @<author>」 with a link to https://tatoeba.org/sentences/show/<id>."
+}
