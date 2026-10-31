@@ -811,7 +811,7 @@ async function handleAlign(request, env, installId) {
     cached: false
   };
   const usage = { neurons: merged.neurons, modelCalls: merged.modelCalls };
-  if (live && merged.neurons !== 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
+  if (live && (merged.modelCalls || 0) > 0) await chargeBudget(env, now, merged.neurons ?? ESTIMATE_NEURONS.align);
   if (complete) {
     // One KV write per complete paragraph; no per-chunk cache.
     await kvPut(env, cacheKey, JSON.stringify(response), { expirationTtl: 86400 });
@@ -870,7 +870,8 @@ async function handleAi(request, env, installId, now) {
       text = examples.map((item) => `${item.zh}\n${item.en}`).join("\n\n");
     } else {
       text = raw;
-      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text)) throw new Error("invalid text");
+      const refusal = text === "待确认：无法定位这个词在本句中的用法。" || text === "待确认：本句材料不足，无法可靠说明这个词的语法作用。";
+      if (!text || [...text].length > 400 || text.startsWith("{") || text.startsWith("[") || degenerateAiText(text) || refusal) throw new Error("invalid text");
     }
   } catch {
     return error("network", 502, "回答暂不可用");

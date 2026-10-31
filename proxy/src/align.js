@@ -416,7 +416,7 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
       if (err && ["daily_cap", "rate_limit", "upstream_error"].includes(err.code)) throw err;
       return { norm: null, reason: String(err?.message || err).slice(0, 80), neurons: 0, ms: 0 };
     });
-    if (r?.neurons) { neurons += Number(r.neurons) || 0; anyNeurons = true; }
+    if (typeof r?.neurons === "number" && Number.isFinite(r.neurons)) { neurons += r.neurons; anyNeurons = true; }
     const ok = Boolean(r?.norm);
     diag.push({ ok, attempts: attempt + 1, reason: ok ? null : (r?.reason ?? "error"), ms: r?.ms ?? null, cached: Boolean(r?.cached) });
     if (ok) apply(r.norm, spanIdx, attempt > 0);
