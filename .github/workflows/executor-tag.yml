@@ -1,0 +1,60 @@
+name: Executor Tag PR Check
+
+on:
+  pull_request:
+    branches: [ master, main, swe/*, '*' ]
+
+jobs:
+  check-executor-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify PR commit messages for executor tags
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          
+          echo "Base SHA: $BASE_SHA"
+          echo "Head SHA: $HEAD_SHA"
+          
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+              COMMITS=$(git rev-list HEAD~20..HEAD)
+          else
+              COMMITS=$(git rev-list "$BASE_SHA..$HEAD_SHA")
+          fi
+          
+          FAILED=0
+          for commit in $COMMITS; do
+              SUBJECT=$(git log --format="%s" -n 1 "$commit")
+              BODY=$(git log --format="%b" -n 1 "$commit")
+              FULL_MSG="$SUBJECT"$'\n'$BODY
+              
+              if echo "$SUBJECT" | grep -qE '^Merge '; then
+                  echo "Commit $commit is a merge commit. Skipping."
+                  continue
+              fi
+              
+              PARENTS=$(git rev-parse --verify "$commit^2" 2>/dev/null && echo "2" || echo "1")
+              if [ "$PARENTS" = "2" ]; then
+                  echo "Commit $commit has multiple parents. Skipping."
+                  continue
+              fi
+              
+              if echo "$FULL_MSG" | grep -qE 'codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok'; then
+                  echo "PASS: Commit $commit has valid executor tag."
+              else
+                  echo "FAIL: Commit $commit ($SUBJECT) lacks required executor tag." >&2
+                  FAILED=1
+              fi
+          done
+          
+          if [ "$FAILED" -eq 1 ]; then
+              echo "Error: One or more commits are missing required executor tags." >&2
+              exit 1
+          else
+              echo "All commits verified successfully."
+          fi
