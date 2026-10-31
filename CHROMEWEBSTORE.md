@@ -1,6 +1,7 @@
 # Chrome Web Store Listing - zh-ext (working title)
 
-> Last Updated: 2026-10-21
+> Last Updated: 2026-10-30
+> The MV3 v5 local preview listing and P0 click-only alignment and scheduler/prefetch privacy disclosure are maintained in [v5/CHROMEWEBSTORE.md](v5/CHROMEWEBSTORE.md).
 
 ## Store Listing
 
