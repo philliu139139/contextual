@@ -26,3 +26,4 @@
 .standalone-panel .sentence-en{position:relative;z-index:0;clear:both;margin:.6em 0 .4em}
 .standalone-panel .align-note{margin:.25em 0 .6em;color:#9a5b2e;font:12px system-ui}
 .standalone-panel .ai-box{margin-top:12px;margin-bottom:16px}
+.standalone-panel .word-card.large-card{max-height:none;overflow:visible}
