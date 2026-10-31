@@ -36,7 +36,7 @@ function unsafe(url, password) {
   let u; try { u = new URL(url); } catch { return '此页暂不可用'; }
   const h=normHost(u.hostname), labels=h.split('.');
   if (!['http:','https:'].includes(u.protocol) || u.username || u.password) return '此页暂不可用';
-  if (u.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(h)) return '此页暂不可用';
+  if (u.protocol !== 'https:') return '此页暂不可用';
   if (h==='localhost'||h.endsWith('.local')||h.endsWith('.internal')||labels.length<2||/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||h.includes(':')) return '此页暂不可用';
   if (SENSITIVE.some(x=>h===x||h.endsWith('.'+x))||labels.some(x=>['bank','banking','pay','payment','mail','health','medical'].includes(x))||h.endsWith('.gov')||h.endsWith('.gov.cn')||/(^|\/)(login|signin|auth|oauth|password|checkout)(\/|$)/i.test(u.pathname)||password) return '敏感页面已拦截';
   return '';
@@ -376,7 +376,7 @@ async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?
  if(!clicked?.alignRequested){const pending={msg,sender,result:paragraphs[msg.paragraphId],tokens:tokenPayload,settings:s,timing,translatedAt:paragraphs[msg.paragraphId]?.translatedAt||null};deferredParagraphs.set(deferredKey(msg,sender),pending);}
  }
  return result;}
-chrome.action.onClicked.addListener(tab=>{if(!tab?.id)return;const tabId=tab.id;chrome.sidePanel.setOptions({tabId,path:`side_panel.html?tabId=${tabId}`,enabled:true}).catch(()=>{});chrome.sidePanel.open({tabId}).catch(()=>{});void (async()=>{try{await chrome.scripting.executeScript({target:{tabId},func:()=>{window.__zhextManual=true;}});await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{chrome.runtime.sendMessage({type:'PAGE_ERROR',tabId,message:'此页暂不可用'}).catch(()=>{});}})();});
+chrome.action.onClicked.addListener(tab=>{if(!tab?.id)return;const tabId=tab.id;chrome.sidePanel.setOptions({tabId,path:`side_panel.html?tabId=${tabId}`,enabled:true}).catch(()=>{});chrome.sidePanel.open({tabId}).catch(()=>{});void (async()=>{try{await chrome.scripting.executeScript({target:{tabId},func:()=>{window.__zhextManual=true;}});await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{}})();});
 // Startup markers survive worker suspension; navigation resets them for the next document.
 const startupUrl=url=>{const u=new URL(url);return u.origin+u.pathname+u.search;};
 async function markStarted(sender,skipped=false){if(!sender.tab?.id)return;await chrome.storage.session.set({[`started:${sender.tab.id}`]:{url:startupUrl(sender.url),documentId:sender.documentId||'',skipped}});}
@@ -435,7 +435,6 @@ chrome.tabs.onActivated?.addListener(({tabId})=>{void retryInstallTab(tabId);che
 chrome.tabs.onRemoved.addListener(tabId=>{clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`installTab:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);});
 chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);}if(change.status==='complete'||change.frozen===false){void retryInstallTab(tabId);checkTabStartup(tabId);}});
 
-// First run: welcome tab (pin the icon), and bring tabs that were already open into the same state as fresh ones.
 chrome.runtime.onInstalled.addListener(async({reason})=>{if(reason!=='install'&&reason!=='update')return;
  if(reason==='install')chrome.tabs.create({url:chrome.runtime.getURL('welcome.html')}).catch(()=>{});
  const tabs=await chrome.tabs.query({url:['http://*/*','https://*/*']}).catch(()=>[]);
