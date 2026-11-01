@@ -1002,6 +1002,7 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal(r.body.code, "upstream_error");
   assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 6.25, requests: 1 });
   console.log("ok align retry fatal error still bills attempt 0 neurons");
+}
 
 {
   // P1-C: compact a preserves 5-token phrase spans and intra-sentence inversions while rejecting mega-blocks;
