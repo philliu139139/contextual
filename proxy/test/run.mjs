@@ -574,12 +574,12 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal(calls, 2, "at most one replica");
   assert.ok(ms >= 3900 && ms < 6000, `hedge elapsed ${ms}ms`);
   const day = new Date().toISOString().slice(0, 10);
-  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "only adopted result is charged");
+  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "adopted result charged immediately");
   await new Promise((resolve) => setTimeout(resolve, 850));
-  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 2, requests: 1 }, "late loser must not charge");
+  assert.deepEqual(JSON.parse(env.CACHE.values.get(`global:${day}`)), { neurons: 101, requests: 1 }, "late loser neurons charged after settlement");
   assert.equal((await call(env, "/v1/translate", { body: translateInput })).body.translation, "Replica wins.", "late loser must not replace cache");
   assert.equal(calls, 2);
-  console.log(`ok translate hedge uses exactly one replica at 4s, winner-only charge (${Math.round(ms)}ms)`);
+  console.log(`ok translate hedge uses exactly one replica at 4s, calibrated loser charge (${Math.round(ms)}ms)`);
 }
 {
   for (const flag of [undefined, "0", "1", "true"]) {
@@ -917,4 +917,89 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
     globalThis.fetch = originalFetch;
   }
   console.log("ok DeepSeek json_object is sent only for align");
+}
+
+{
+  // Calibrated neuron accounting: translate truncation retry charges both attempts even if retry is not adopted
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = translateEnv({
+    CACHE: kv,
+    AI: {
+      async run() {
+        calls++;
+        if (calls === 1) {
+          // Truncated: source ends with "。" but English ends with no terminal punctuation
+          return { response: "Friends are", usage: { neurons: 3.5 } };
+        }
+        // Retry returns a shorter candidate that is not preferred, but still spent neurons
+        return { response: "Friends", usage: { neurons: 4.25 } };
+      }
+    }
+  });
+  const r = await call(env, "/v1/translate", { body: translateInput });
+  assert.equal(r.response.status, 200);
+  assert.equal(calls, 2);
+  // Source kept earlier longer candidate
+  assert.equal(r.body.translation, "Friends are");
+  // Both calls charged to budget: 3.5 + 4.25 = 7.75
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 7.75, requests: 1 });
+  console.log("ok truncation retry charges both calls even when retry is not adopted");
+}
+
+{
+  // Calibrated neuron accounting: translate truncation retry failure still bills first call neurons
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = translateEnv({
+    CACHE: kv,
+    AI: {
+      async run() {
+        calls++;
+        if (calls === 1) {
+          return { response: "Friends are", usage: { neurons: 3.5 } };
+        }
+        throw new Error("upstream exploded on retry");
+      }
+    }
+  });
+  const r = await call(env, "/v1/translate", { body: translateInput });
+  assert.equal(calls, 2);
+  assert.equal(r.response.status, 502);
+  assert.equal(r.body.code, "upstream_error");
+  // First call 3.5 neurons charged to budget
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 3.5, requests: 1 });
+  console.log("ok translate truncation retry failure still bills first call neurons");
+}
+
+{
+  // Calibrated neuron accounting: align failure on retry still charges attempt 0 neurons
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const env = {
+    ...baseEnv,
+    CACHE: kv,
+    AI: {
+      async run() {
+        calls++;
+        if (calls === 1) {
+          // Partial/unusable align response that spent neurons
+          return { response: "{\"error\":\"unusable\"}", usage: { neurons: 6.25 } };
+        }
+        throw new Error("upstream exploded on retry");
+      }
+    }
+  };
+  const r = await call(env, "/v1/align", { body: alignInput });
+  assert.equal(calls, 2);
+  assert.equal(r.response.status, 502);
+  assert.equal(r.body.code, "upstream_error");
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 6.25, requests: 1 });
+  console.log("ok align retry fatal error still bills attempt 0 neurons");
 }
