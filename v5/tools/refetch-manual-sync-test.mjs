@@ -131,7 +131,8 @@ await test('manual 重试 success: content para + sync result both ok (not stuck
     error: { code: 'align_failed', message: '对齐失败' },
     tokens: [], lexicon: {}, links: [], groups: [], missing: [[0, 8]], segMode: 'fallback',
   });
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /翻译失败/);
+  assert.doesNotMatch(statusText(shadow), /对齐失败/);
   assert.equal(ctx.paragraphs.get('p').data.status, 'align_failed');
 
   const click = shadow.querySelector('.retry').fire('click');
@@ -141,7 +142,7 @@ await test('manual 重试 success: content para + sync result both ok (not stuck
   assert.equal(calls, 2);
   assert.equal(bgStatus, 'ok', 'bg/request result ok');
   assert.equal(ctx.paragraphs.get('p').data.status, 'ok', 'content para agrees with bg');
-  assert.doesNotMatch(statusText(shadow), /对齐失败|还没好/);
+  assert.doesNotMatch(statusText(shadow), /翻译失败|对齐失败|还没好/);
   assert.equal(ctx.paragraphs.get('p').data.status, 'ok');
   assert.equal(ctx.paragraphs.get('p').data.error, null);
 });
@@ -176,7 +177,8 @@ await test('manual 重试 fails again: content + result both 对齐失败', asyn
     error: { code: 'align_failed', message: '对齐失败' },
     tokens: [], lexicon: {}, links: [], groups: [], missing: [[0, 8]], segMode: 'fallback',
   });
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /翻译失败/);
+  assert.doesNotMatch(statusText(shadow), /对齐失败/);
 
   const click = shadow.querySelector('.retry').fire('click');
   for (let i = 0; i < 15; i++) await Promise.resolve();
@@ -190,7 +192,8 @@ await test('manual 重试 fails again: content + result both 对齐失败', asyn
   await click;
 
   assert.equal(calls, 2);
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /翻译失败/);
+  assert.doesNotMatch(statusText(shadow), /对齐失败/);
   assert.equal(ctx.paragraphs.get('p').data.status, 'align_failed');
   assert.ok(ctx.paragraphs.get('p').data.alignmentReady === true);
 });

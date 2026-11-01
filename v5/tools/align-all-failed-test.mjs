@@ -225,7 +225,7 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'中',i:0}},sender);
   for (let i = 0; i < 40; i++) {
     await h.advance(50);
-    if (/对齐失败/.test(shadow.querySelector('.status')?.textContent || '')) break;
+    if (/翻译失败/.test(shadow.querySelector('.status')?.textContent || '')) break;
   }
 
   const aligns = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
@@ -237,17 +237,18 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   assert.equal(paragraphState.translation, 'Tea is a traditional drink.', 'shown translation is preserved');
   assert.equal(paragraphState.status, 'align_failed');
   assert.equal(paragraphState.error?.code, 'align_failed');
-  assert.equal(paragraphState.error?.message, '对齐失败');
+  assert.equal(paragraphState.error?.message, '翻译失败');
   assert.equal(paragraphState.alignmentReady, true);
   assert.equal(paragraphState.partial, true);
   assert.ok(partials.some((message) => message.type === 'PARAGRAPH_ALIGNED' && message.status === 'align_failed'));
 
   await h.send({type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: {w: '中', i: 0}}, sender);
   assert.equal(vm.runInContext('docs.get(1).lastWord.sentenceEn', h.ctx), 'Tea is a traditional drink.', 'true align_failed still keeps sentence EN on the card');
-  assert.equal(vm.runInContext('docs.get(1).lastWord.alignNote', h.ctx), '对齐失败');
+  assert.equal(vm.runInContext('docs.get(1).lastWord.alignNote', h.ctx), '翻译失败');
 
   assert.equal(shadow.querySelector('.translation').textContent, 'Tea is a traditional drink.');
-  assert.match(shadow.querySelector('.status').textContent, /对齐失败/);
+  assert.match(shadow.querySelector('.status').textContent, /翻译失败/);
+  assert.doesNotMatch(shadow.querySelector('.status').textContent, /对齐失败/);
   assert.doesNotMatch(shadow.querySelector('.status').textContent, /还没好|部分未译/);
   assert.equal(shadow.querySelector('.partial'), null);
   const retryButton = shadow.querySelector('.retry');
@@ -262,13 +263,14 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   for (let i = 0; i < 40; i++) {
     await h.advance(50);
     const alignsSoFar = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
-    if (alignsSoFar.length >= 2 && /对齐失败/.test(shadow.querySelector('.status')?.textContent || '')) break;
+    if (alignsSoFar.length >= 2 && /翻译失败/.test(shadow.querySelector('.status')?.textContent || '')) break;
   }
   const alignsAfter = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
   assert.equal(contentRequests, 2, 'one manual refetch request');
   assert.equal(alignsAfter.length, 2, 'manual retry adds exactly one fresh align');
   assert.ok(h.calls.length >= before + 1);
-  assert.match(shadow.querySelector('.status').textContent, /对齐失败/);
+  assert.match(shadow.querySelector('.status').textContent, /翻译失败/);
+  assert.doesNotMatch(shadow.querySelector('.status').textContent, /对齐失败/);
   assert.equal(shadow.querySelector('.retry')?.textContent, '重试');
 });
 

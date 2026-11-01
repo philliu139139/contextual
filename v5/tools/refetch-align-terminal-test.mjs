@@ -202,7 +202,8 @@ await test('(a) instant ALIGNED before present is not swallowed → 对齐失败
   resolveReq();
   await work;
 
-  assert.match(statusText(shadow), /对齐失败/, 'early ALIGNED must paint 对齐失败, not 还没好');
+  assert.match(statusText(shadow), /翻译失败/, 'early ALIGNED must paint 翻译失败, not 还没好');
+  assert.doesNotMatch(statusText(shadow), /对齐失败/);
   assert.doesNotMatch(statusText(shadow), /还没好|部分未译/);
   assert.equal(partialRequests.size, 0, '(d) partialRequests cleared after terminal ALIGNED');
 });
@@ -293,7 +294,8 @@ await test('(b) 重试 on partial → all-chunks-failed shows 对齐失败; (d) 
   });
   await click;
 
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /翻译失败/);
+  assert.doesNotMatch(statusText(shadow), /对齐失败/);
   assert.doesNotMatch(statusText(shadow), /部分未译|还没好/);
   assert.equal(shadow.querySelector('.retry')?.textContent, '重试');
   assert.equal(partialRequests.size, 0, '(d) cleared after align_failed');
@@ -373,7 +375,7 @@ await test('(c) 重试 on partial that succeeds shows aligned; (d) no leak', asy
   await click;
 
   assert.equal(shadow.querySelector('.partial'), null, 'successful retry clears 部分未译');
-  assert.doesNotMatch(statusText(shadow), /对齐失败|还没好|部分未译/);
+  assert.doesNotMatch(statusText(shadow), /翻译失败|对齐失败|还没好|部分未译/);
   assert.equal(paraCalls, 2);
   assert.equal(partialRequests.size, 0, '(d) cleared after successful ALIGNED');
 });

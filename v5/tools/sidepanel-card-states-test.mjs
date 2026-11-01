@@ -95,3 +95,14 @@ assert.equal(firstRoot.button.disabled,false,'split paragraphs with identical En
 bridge('two','Same sentence.',true);assert.equal(pageClicks,1,'page disabled state prevents duplicate requests');
 assert.equal(bridge('missing','Same sentence.',true),null);assert.equal(pageClicks,1,'unknown paragraph never retries another paragraph');
 console.log('PASS actual injected bridge: split paragraph selection, duplicate page click guard, missing target');
+
+// Pending click with waitingAlign:true (even with empty alignNote/sentenceEn) shows waiting, upgrades at 8s, and clears on ready update.
+run("clearCardWork();latest={docId:'doc',paragraphs:{}};receiveCard({word:'茶',tokenId:'0',paragraphId:'pend',sentenceEn:'',alignNote:'',waitingAlign:true,lexicon:{pinyin:'chá',gloss:'tea'}})");
+assert.match(text(),/语境翻译加载中…/);
+assert.equal(find('context-skeleton').attributes['aria-hidden'],'true');
+await advance(8000);
+assert.match(text(),/还没好，再等一下/);
+run("receiveCard({word:'茶',tokenId:'0',paragraphId:'pend',sentenceEn:'Tea is a drink.',alignNote:'',waitingAlign:false,highlightEn:'Tea',highlightSpan:[0,3],lexicon:{pinyin:'chá',gloss:'tea'}})");
+assert.equal(find('sentence-en-hit').textContent,'Tea');
+assert.doesNotMatch(text(),/语境翻译加载中|还没好/);
+console.log('PASS sidepanel waitingAlign:true pending -> 8s delayed -> ready clears waiting');

@@ -88,3 +88,112 @@ function setup(){
   assert.equal(done.highlightEn||'','');
   console.log('PASS click-snapshot-waiting-en: normal translated click → EN+还没好 then 部分未译');
 }
+
+{
+  // Early click while translate in-flight (paragraph pending / missing in docs) + content early token wrap:
+  // emits WORD_CLICK immediately -> PANEL_WORD has waitingAlign:true & alignNote:'还没好' -> translate+align completion clears waiting.
+  const fsMod = await import('node:fs');
+  const contentSrc = fsMod.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const processCode = contentSrc.slice(contentSrc.indexOf(' async function process('), contentSrc.indexOf(' async function digest('));
+  const emitCode = contentSrc.slice(contentSrc.indexOf(' const emitClick='), contentSrc.indexOf(" document.addEventListener('click'"));
+  const clickCode = contentSrc.slice(contentSrc.indexOf(" document.addEventListener('click'"), contentSrc.indexOf(' const mo='));
+
+  const h = setup();
+  vm.runInContext(`
+    fetch=async(url,init)=>{
+      const body=JSON.parse(init.body);events.push({url,body});
+      if(String(url).endsWith('/translate')){
+        await new Promise(r=>{globalThis.__relTrans=r;});
+        return {ok:true,status:200,json:async()=>({translation:${JSON.stringify(EN)}})};
+      }
+      return {ok:true,status:200,json:async()=>({
+        translation:${JSON.stringify(EN)},
+        links:[{t:String((body.tokens||[]).find(tok=>tok.t.includes('英'))?.id||'5'),e:'Britain',span:[44,51],status:'ok'}],
+        groups:[],
+        partial:false,
+        missing:[],
+      })};
+    };
+  `, h.ctx);
+
+  const wrappedSpans = [];
+  let clickListener;
+  const fakeEl = { isConnected: true, append() {} };
+  const fakeShadow = { children: [], append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; }, querySelector() { return { textContent: '' }; } };
+  const fakeHost = { shadowRoot: fakeShadow };
+  const contentSent = [];
+  const contentCtx = vm.createContext({
+    Intl,
+    wordStates: {},
+    applyWordStates() {},
+    window: {},
+    docId: 'doc',
+    stopped: false,
+    partialRequests: new Map(),
+    pendingPromotions: new Map(),
+    paragraphs: new Map(),
+    pendingHosts: new Map([[fakeEl, fakeHost]]),
+    queued: new Set(),
+    processed: new Set(),
+    initialRetry: new Map(),
+    pendingRetry: new Set(),
+    crypto: { randomUUID: () => 'uk-early' },
+    digest: async () => 'h-early',
+    inView: () => true,
+    eligible: () => true,
+    statusHost: () => fakeHost,
+    stampTiming() {},
+    clearRecovery() {},
+    scheduleRecovery() {},
+    proxyIssue() {},
+    partStatus() {},
+    queueRetry: async () => 'ok',
+    cleanText: () => ({ text: ZH, nodes: [] }),
+    owned: () => null,
+    document: {
+      querySelector: () => null,
+      createElement: () => ({ dataset: {}, style: {}, children: [], append() {}, replaceChildren() {}, addEventListener() {} }),
+      createTextNode: (t) => t,
+      addEventListener: (type, fn) => { if (type === 'click') clickListener = fn; },
+    },
+    eventController: { signal: undefined },
+    locate: () => ({ surroundContents(span) { wrappedSpans.push(span); } }),
+    requestParagraph: (req) => h.send(req, h.sender),
+    recovered() {},
+    active() {},
+    stop() {},
+    chrome: { runtime: { sendMessage: async (m) => { contentSent.push(m); return h.send(m, h.sender); } } },
+    el: fakeEl,
+  });
+
+  vm.runInContext(processCode + emitCode + clickCode, contentCtx);
+  const paraWork = vm.runInContext('process(el)', contentCtx);
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+
+  assert.ok(wrappedSpans.length > 0, 'early tokens wrapped before /v1/translate settles');
+  const ukSpan = wrappedSpans.find((s) => s.dataset.word?.includes('英國') || s.dataset.word?.includes('英'));
+  assert.ok(ukSpan, 'early token span for 英國 exists while translating');
+
+  // Click while /v1/translate is still in-flight
+  clickListener({ target: { closest: (sel) => (sel === '.zhext-v5-token' ? ukSpan : null) }, preventDefault() {} });
+  for (let i = 0; i < 15; i++) await Promise.resolve();
+
+  assert.equal(contentSent.filter((m) => m.type === 'WORD_CLICK').length, 1, 'early click emits WORD_CLICK immediately');
+  const firstPanel = h.panelsOf()[0];
+  assert.ok(firstPanel, 'PANEL_WORD emitted on pending paragraph click');
+  assert.equal(firstPanel.waitingAlign, true, 'pending click sets waitingAlign:true');
+  assert.equal(firstPanel.alignNote, '还没好', 'pending click sets alignNote 还没好');
+  assert.equal(firstPanel.sentenceEn, '还没好', 'pending click without EN sets sentenceEn 还没好');
+
+  // Now let /v1/translate finish, which should automatically trigger completeAlignment and clear waitingAlign
+  vm.runInContext('globalThis.__relTrans()', h.ctx);
+  await h.drain([paraWork]);
+  await h.advance(150);
+
+  const finalPanel = h.panelsOf().at(-1);
+  assert.equal(finalPanel.waitingAlign, false, 'alignment completion clears waitingAlign');
+  assert.equal(finalPanel.sentenceEn, EN, 'alignment completion fills English sentence');
+  assert.equal(finalPanel.highlightEn, 'Britain', 'alignment completion fills word highlight');
+  assert.equal(finalPanel.alignNote, '', 'alignment completion clears 还没好');
+  console.log('PASS click-snapshot-waiting-en: early click while translate in-flight → waitingAlign:true → ready clears waiting');
+}

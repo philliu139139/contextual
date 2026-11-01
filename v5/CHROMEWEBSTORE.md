@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-31. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry; P1-D linked bold-word lookup fix. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-11-01. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry; P1-D linked bold-word lookup fix; P1-H waiting card states and unified 翻译失败 copy. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。右缘悬浮球可单击切换双语对照，悬停展开单词本、AI 解释、整页翻译及设置菜单。侧栏默认关闭；从扇形菜单或工具栏图标打开后，点击中文词语可查看拼音和词典释义，标记认识、在学或忽略。悬浮球支持键盘、触屏长按及本次、网站、永久三级隐藏，隐藏后可撤销或通过网页右键菜单恢复。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
+Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待翻译或对齐时，词卡先显示本地拼音、释义和加载状态（语境翻译加载中… / 还没好，再等一下），完成后自动刷新例句与高亮，失败时统一提示「翻译失败」并提供重试；未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。右缘悬浮球可单击切换双语对照，悬停展开单词本、AI 解释、整页翻译及设置菜单。侧栏默认关闭；从扇形菜单或工具栏图标打开后，点击中文词语可查看拼音和词典释义，标记认识、在学或忽略。悬浮球支持键盘、触屏长按及本次、网站、永久三级隐藏，隐藏后可撤销或通过网页右键菜单恢复。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
