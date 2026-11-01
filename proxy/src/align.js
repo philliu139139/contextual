@@ -32,8 +32,8 @@ Rules:
 
 const SENT_END = /[。！？；!?;…]+[”’」』）)]*$/u;
 const HAS_LETTER = /[\p{L}\p{N}]/u;
-const FUNC_WORD = new Set("的了着过在是和与及或也都不就而被把从对向以于等其这那我你他她它们之乎哉矣吗呢吧啊么同并既已又还很更最太不没无非只才".split(""));
-function isContentToken(tok) {
+const FUNC_WORD = new Set("的了着过過在是和与與及或也都不就而被把从從对對向以于於等其这這那我你他她它们們之乎哉矣吗呢吧啊么同并並既已又还還很更最太不没无無非只才為为亦所自至起".split(""));
+export function isContentToken(tok) {
   const t = tok?.t ?? tok;
   return typeof t === "string" && HAS_LETTER.test(t) && !FUNC_WORD.has(t);
 }
@@ -240,14 +240,14 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
       const w1 = Math.min(off.w1, enN - 1);
       const zhLen = Math.min(tokN - 1, off.i1) - off.i0 + 1;
       const enLen = w1 - off.w0 + 1;
-      // Click-highlight needs fine pairs. Mega blocks (e.g. 0-49=0-50) "cover"
+      // Click-highlight needs phrase-level pairs. Mega blocks (e.g. 0-49=0-50) "cover"
       // every token with a wrong-clause span and starve the 1+1 retry.
-      if (zhLen > 4 || enLen > 12) continue;
+      if (zhLen > 12 || enLen > 20) continue;
       // Single ZH token must not swallow a whole clause (wrong-clause highlight).
       if (zhLen === 1 && enLen > 4) continue;
-      if (enLen > Math.max(4, zhLen * 3)) continue;
-      // Soft monotonicity only when ZH advanced but EN jumped far backwards.
-      if (lastWordEn >= 0 && off.i0 > 0 && off.w0 + 6 < lastWordEn) continue;
+      if (enLen > Math.max(6, zhLen * 3)) continue;
+      // Soft monotonicity only across multi-sentence paragraphs when EN jumped far backwards.
+      if (enN > 60 && lastWordEn >= 0 && off.i0 > 0 && off.w0 + 48 < lastWordEn) continue;
       s = wordSpans[off.w0][0];
       e = wordSpans[w1][1];
       lastWordEn = Math.max(lastWordEn, off.w0);
@@ -348,11 +348,11 @@ function spanTextAndTokens(paragraph, tokens, spanIdx) {
   };
 }
 
-function letterIndexes(tokens) {
+export function letterIndexes(tokens) {
   return tokens.map((_, i) => i).filter((i) => HAS_LETTER.test(tokens[i].t));
 }
 
-function contentIndexes(tokens) {
+export function contentIndexes(tokens) {
   return tokens.map((_, i) => i).filter((i) => isContentToken(tokens[i]));
 }
 
@@ -441,10 +441,10 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
   }
 
   let stillMissing = uncoveredLetterIndexes(tokens, links);
-  const letterTotal = letterIndexes(tokens).length;
-  const coveredLetters = letterTotal - stillMissing.length;
+  const baseTotal = contentIndexes(tokens).length || letterIndexes(tokens).length;
+  const coveredLetters = baseTotal - stillMissing.length;
   // Near-complete after ≤1+1: treat tiny residue (<5% or ≤2 tokens) as complete so cards don't stick on 部分未译.
-  if (stillMissing.length && letterTotal > 0 && coveredLetters > 0 && (stillMissing.length <= 2 || coveredLetters / letterTotal >= 0.95)) {
+  if (stillMissing.length && baseTotal > 0 && coveredLetters > 0 && (stillMissing.length <= 2 || coveredLetters / baseTotal >= 0.95)) {
     stillMissing = [];
   }
   const missingRanges = [];
