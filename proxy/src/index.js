@@ -40,7 +40,11 @@ function caps(env) {
   };
 }
 const tripped = new Set(); // isolate-local: set when the KV counter can't be written (e.g. free-plan write limit)
-export function resetBudgetTripForTests() { tripped.clear(); }
+let chargeQueue = Promise.resolve();
+export function resetBudgetTripForTests() {
+  tripped.clear();
+  chargeQueue = Promise.resolve();
+}
 export async function budgetState(env, now) {
   if (!env.CACHE) return { ok: true, neurons: 0, requests: 0 };
   const day = utcDay(now);
@@ -50,13 +54,21 @@ export async function budgetState(env, now) {
   const c = caps(env);
   return { ok: neurons < c.neurons && requests < c.requests, neurons, requests, cap: c, day };
 }
-export async function chargeBudget(env, now, neurons) {
+export async function chargeBudget(env, now, neurons, requests = 1) {
   if (!env.CACHE) return true;
-  const day = utcDay(now);
-  const raw = await env.CACHE.get(`global:${day}`, "json").catch(() => null);
-  const next = { neurons: Number(raw?.neurons || 0) + Math.max(0, Number(neurons) || 0), requests: Number(raw?.requests || 0) + 1 };
-  try { await env.CACHE.put(`global:${day}`, JSON.stringify(next), { expirationTtl: 172800 }); return true; }
-  catch { tripped.add(day); return false; }
+  const run = async () => {
+    const day = utcDay(now);
+    const raw = await env.CACHE.get(`global:${day}`, "json").catch(() => null);
+    const next = {
+      neurons: Number(raw?.neurons || 0) + Math.max(0, Number(neurons) || 0),
+      requests: Number(raw?.requests || 0) + Math.max(0, Number(requests) || 0)
+    };
+    try { await env.CACHE.put(`global:${day}`, JSON.stringify(next), { expirationTtl: 172800 }); return true; }
+    catch { tripped.add(day); return false; }
+  };
+  const chained = chargeQueue.then(run, run);
+  chargeQueue = chained.catch(() => {});
+  return chained;
 }
 function dailyCapResponse(now) {
   return json({ code: "daily_cap", message: "今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。", resetAt: nextUtcMidnight(now) }, 429, { "Retry-After": "3600" });
@@ -235,22 +247,28 @@ async function modelResult(env, system, input, opts = {}) {
   if (opts.signal?.aborted) abort();
   else opts.signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(() => controller.abort(new Error("AI timeout")), opts.timeoutMs || 30000);
+  const usage = opts.usage || {};
+  let callPromise;
+  let callSettled = false;
+  const isSettled = () => callSettled;
   try {
-    const usage = {};
     const raw = await abortable(async () => {
       if (opts.stallMs > 0) await delay(opts.stallMs, controller.signal);
       controller.signal.throwIfAborted();
-      return callModel(env, selected, system, input, usage, { ...opts, signal: controller.signal });
+      callPromise = callModel(env, selected, system, input, usage, { ...opts, signal: controller.signal });
+      usage.callPromise = callPromise;
+      callPromise.then(() => { callSettled = true; usage.callSettled = true; }, () => { callSettled = true; usage.callSettled = true; });
+      return await callPromise;
     }, controller.signal);
-    return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null, usage, finish_reason: usage.finish_reason ?? null };
+    return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null, usage, finish_reason: usage.finish_reason ?? null, callPromise, isSettled };
   } catch (err) {
     const msg = String(err?.message || err).slice(0, 160);
     // Soft timeouts return mock so alignParagraph can retry the missing range once.
     if (/AI timeout/i.test(msg) || err?.name === "TimeoutError" || err?.name === "AbortError") {
-      return { raw: "", provider: selected, mode: "mock", error: msg };
+      return { raw: "", provider: selected, mode: "mock", error: msg, usage, callPromise, isSettled };
     }
     const classified = classifyUpstreamError(err);
-    return { raw: "", provider: selected, mode: "error", error: msg, errorCode: classified.code, httpStatus: classified.http };
+    return { raw: "", provider: selected, mode: "error", error: msg, errorCode: classified.code, httpStatus: classified.http, usage, callPromise, isSettled };
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", abort);
@@ -350,7 +368,7 @@ async function translateCacheKey(env, lang, target, paragraph) {
   return `translate:${await digest(JSON.stringify([env.MODEL_VERSION || AI_MODEL, env.PROMPT_VERSION || "unknown", env.PROVIDER || "mock", target, lang, paragraph]))}`;
 }
 
-async function translateWithHedge(env, input, stallMs, opts = {}) {
+async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
   const first = new AbortController(), replica = new AbortController(), clock = new AbortController();
   const paragraphs = opts.paragraphs ?? 1;
   const maxTokens = opts.maxTokens ?? DEFAULTS.translateMaxTokens;
@@ -358,14 +376,16 @@ async function translateWithHedge(env, input, stallMs, opts = {}) {
   const modelInput = opts.modelInput ?? { text: input.paragraph };
   const plainText = opts.plainText !== false;
   const base = { endpoint: "translate", timeoutMs: DEFAULTS.translateTimeoutMs, maxTokens, plainText, paragraphs };
-  const run = (signal, stallMs = 0, hedge = false) => modelResult(env, system, modelInput, { ...base, signal, stallMs, hedge });
-  const initial = run(first.signal, stallMs);
+  const firstUsage = {}, secondUsage = {};
+  const run = (signal, stallMs = 0, hedge = false, usage = {}) => modelResult(env, system, modelInput, { ...base, signal, stallMs, hedge, usage });
+  const initial = run(first.signal, stallMs, false, firstUsage);
   try {
     const early = await Promise.race([
       initial.then((result) => ({ result })),
       delay(DEFAULTS.translateHedgeMs, clock.signal).then(() => null)
     ]);
     if (early) return early.result;
+    const second = run(replica.signal, 0, true, secondUsage);
     const success = async (pending) => {
       const result = await pending;
       if (opts.accept) {
@@ -373,8 +393,83 @@ async function translateWithHedge(env, input, stallMs, opts = {}) {
       } else if (!translationText(result)) throw result;
       return result;
     };
-    try { return await Promise.any([success(initial), success(run(replica.signal, 0, true))]); }
-    catch (failures) { return failures.errors.find((r) => r.mode === "live") || failures.errors[0]; }
+    let winner;
+    try {
+      winner = await Promise.any([
+        success(initial).then((res) => ({ res, loser: second, loserUsage: secondUsage })),
+        success(second).then((res) => ({ res, loser: initial, loserUsage: firstUsage }))
+      ]);
+    } catch (failures) {
+      const err = failures.errors.find((r) => r.mode === "live") || failures.errors[0];
+      let totalN = 0;
+      for (const f of failures.errors) {
+        if (typeof f?.neurons === "number") totalN += f.neurons;
+        else if (f?.usage?.called && env.PROVIDER === "workers-ai") totalN += (ESTIMATE_NEURONS.translate * paragraphs);
+      }
+      if (totalN > 0) err.neurons = totalN;
+      return err;
+    }
+    const result = { ...winner.res };
+    const loser = winner.loser;
+    const loserUsage = winner.loserUsage;
+
+    let loserRes;
+    try {
+      loserRes = await Promise.race([
+        loser,
+        Promise.resolve(null)
+      ]);
+    } catch (e) {
+      loserRes = e;
+    }
+
+    if (loserRes && (loserRes.isSettled?.() || loserUsage.callSettled)) {
+      const usage = loserRes?.usage || loserUsage;
+      let n = null;
+      if (typeof usage?.neurons === "number" && Number.isFinite(usage.neurons)) {
+        n = usage.neurons;
+      } else if (typeof loserRes?.neurons === "number" && Number.isFinite(loserRes.neurons)) {
+        n = loserRes.neurons;
+      } else if (usage?.called) {
+        n = env.PROVIDER === "workers-ai" ? (ESTIMATE_NEURONS.translate * paragraphs) : 0;
+      }
+      if (n && n > 0) {
+        result.neurons = (Number(result.neurons) || 0) + n;
+      }
+    } else {
+      const handleLoser = async () => {
+        let res = null;
+        try {
+          res = await loser;
+        } catch (err) {
+          res = err;
+        }
+        const cp = res?.callPromise || loserUsage?.callPromise;
+        if (cp) {
+          try { await cp; } catch {}
+        }
+        const usage = res?.usage || loserUsage;
+        let n = null;
+        if (typeof usage?.neurons === "number" && Number.isFinite(usage.neurons)) {
+          n = usage.neurons;
+        } else if (typeof res?.neurons === "number" && Number.isFinite(res.neurons)) {
+          n = res.neurons;
+        } else if (usage?.called) {
+          n = env.PROVIDER === "workers-ai" ? (ESTIMATE_NEURONS.translate * paragraphs) : 0;
+        }
+        if (n && n > 0) {
+          try {
+            await chargeBudget(env, Date.now(), n, 0);
+          } catch {}
+        }
+      };
+      const loserTask = handleLoser();
+      if (ctx && typeof ctx.waitUntil === "function") {
+        try { ctx.waitUntil(loserTask); } catch {}
+      }
+    }
+
+    return result;
   } finally {
     clock.abort();
     first.abort();
@@ -398,8 +493,8 @@ function validTranslateBatch(input) {
 }
 
 const envStalled = new Set();
-async function translateOneLive(env, lang, target, paragraph, stall) {
-  const generated = await translateWithHedge(env, { paragraph }, stall, { paragraphs: 1 });
+async function translateOneLive(env, lang, target, paragraph, stall, ctx) {
+  const generated = await translateWithHedge(env, { paragraph }, stall, { paragraphs: 1 }, ctx);
   if (generated?.mode === "error") return { translation: null, generated, truncated: false };
   let translation = translationText(generated) || "待确认";
   let used = generated;
@@ -413,8 +508,14 @@ async function translateOneLive(env, lang, target, paragraph, stall) {
         const text = translationText(result);
         return !!text && !translationLooksTruncated(paragraph, text, result?.usage || { finish_reason: result?.finish_reason });
       }
-    });
-    if (retry?.mode === "error") return { translation: null, generated: retry, truncated: true };
+    }, ctx);
+    const genNeurons = generated.mode === "live" ? (generated.neurons ?? ESTIMATE_NEURONS.translate) : (generated.neurons || 0);
+    const retryNeurons = retry?.mode === "live" ? (retry.neurons ?? ESTIMATE_NEURONS.translate) : (retry?.neurons || 0);
+    const totalNeurons = genNeurons + retryNeurons;
+
+    if (retry?.mode === "error") {
+      return { translation: null, generated: { ...retry, neurons: totalNeurons }, truncated: true };
+    }
     const retryText = translationText(retry);
     if (retryText) {
       const still = translationLooksTruncated(paragraph, retryText, retry?.usage || { finish_reason: retry?.finish_reason });
@@ -422,17 +523,15 @@ async function translateOneLive(env, lang, target, paragraph, stall) {
       if (!still || retryText.length > translation.length) {
         translation = retryText;
         used = retry;
-        if (generated?.neurons != null || retry?.neurons != null) {
-          used = { ...retry, neurons: (Number(generated?.neurons) || 0) + (Number(retry?.neurons) || 0) };
-        }
         truncated = still;
       }
     }
+    used = { ...used, neurons: totalNeurons };
   }
   return { translation, generated: used, truncated };
 }
 
-async function handleTranslate(request, env) {
+async function handleTranslate(request, env, ctx = {}) {
   const parsed = await readJson(request);
   if (parsed.error) return error(parsed.error, parsed.error === "payload_too_large" ? 413 : 400, "请求格式无效");
   const input = parsed.data;
@@ -459,8 +558,13 @@ async function handleTranslate(request, env) {
       envStalled.add(input.paragraph);
       stall = Math.max(stall, Math.min(60000, envStall));
     }
-    const { translation, generated, truncated } = await translateOneLive(env, input.lang, input.target, input.paragraph, stall);
-    if (generated?.mode === "error") return upstreamErrorResponse(generated, now);
+    const { translation, generated, truncated } = await translateOneLive(env, input.lang, input.target, input.paragraph, stall, ctx);
+    if (generated?.mode === "error") {
+      if (generated.neurons && generated.neurons > 0) {
+        await chargeBudget(env, now, generated.neurons);
+      }
+      return upstreamErrorResponse(generated, now);
+    }
     const response = { translation, mode: generated.mode, provider: generated.provider, cached: false };
     if (generated.mode === "live") await chargeBudget(env, now, generated.neurons ?? ESTIMATE_NEURONS.translate);
     // Never cache upstream failures, 待确认 placeholders, or truncated drafts.
@@ -510,12 +614,15 @@ async function handleTranslate(request, env) {
     modelInput: { texts: missTexts },
     plainText: false,
     accept: acceptBatch
-  });
-  if (generated?.mode === "error") return upstreamErrorResponse(generated, now);
+  }, ctx);
+  if (generated?.mode === "error") {
+    if (generated.neurons && generated.neurons > 0) await chargeBudget(env, now, generated.neurons);
+    return upstreamErrorResponse(generated, now);
+  }
   let batchOut = generated.mode === "live" ? parseBatchTranslations(generated.raw, missTexts.length) : null;
   if (generated.mode === "live") {
     live = true; mode = "live"; provider = generated.provider;
-    if (generated.neurons != null) neurons += generated.neurons;
+    neurons += generated.neurons ?? (ESTIMATE_NEURONS.translate * missTexts.length);
   }
   const truncatedFlags = new Array(paragraphs.length).fill(false);
   if (batchOut) {
@@ -533,28 +640,32 @@ async function handleTranslate(request, env) {
     if (anyTrunc) {
       for (const i of misses) {
         if (translations[i]) continue;
-        const one = await translateOneLive(env, input.lang, input.target, paragraphs[i], 0);
-        if (one.generated?.mode === "error") return upstreamErrorResponse(one.generated, now);
+        const one = await translateOneLive(env, input.lang, input.target, paragraphs[i], 0, ctx);
+        if (one.generated?.mode === "error") {
+          if (neurons > 0) await chargeBudget(env, now, neurons);
+          return upstreamErrorResponse(one.generated, now);
+        }
         translations[i] = one.translation;
         truncatedFlags[i] = Boolean(one.truncated);
         if (one.generated.mode === "live") {
           live = true; mode = "live"; provider = one.generated.provider;
-          if (one.generated.neurons != null) neurons += one.generated.neurons;
-          else neurons += ESTIMATE_NEURONS.translate;
+          neurons += one.generated.neurons ?? ESTIMATE_NEURONS.translate;
         }
       }
     }
   } else {
     // Robust fallback: per-paragraph requests so nothing is lost.
     for (const i of misses) {
-      const one = await translateOneLive(env, input.lang, input.target, paragraphs[i], 0);
-      if (one.generated?.mode === "error") return upstreamErrorResponse(one.generated, now);
+      const one = await translateOneLive(env, input.lang, input.target, paragraphs[i], 0, ctx);
+      if (one.generated?.mode === "error") {
+        if (neurons > 0) await chargeBudget(env, now, neurons);
+        return upstreamErrorResponse(one.generated, now);
+      }
       translations[i] = one.translation;
       truncatedFlags[i] = Boolean(one.truncated);
       if (one.generated.mode === "live") {
         live = true; mode = "live"; provider = one.generated.provider;
-        if (one.generated.neurons != null) neurons += one.generated.neurons;
-        else neurons += ESTIMATE_NEURONS.translate;
+        neurons += one.generated.neurons ?? ESTIMATE_NEURONS.translate;
       }
     }
   }
@@ -562,7 +673,7 @@ async function handleTranslate(request, env) {
     if (!translations[i]) translations[i] = "待确认";
   }
   // One chargeBudget per HTTP request (sum neurons from adopted live work).
-  if (live) await chargeBudget(env, now, neurons || ESTIMATE_NEURONS.translate * misses.length);
+  if (live) await chargeBudget(env, now, neurons || (ESTIMATE_NEURONS.translate * misses.length));
   for (let i = 0; i < paragraphs.length; i++) {
     if (translations[i] !== "待确认" && !cachedFlags[i] && !truncatedFlags[i]) {
       await kvPut(env, keys[i], JSON.stringify({ translation: translations[i], mode, provider, cached: false }), { expirationTtl: 86400 });
@@ -617,6 +728,7 @@ async function handleAlign(request, env, installId) {
   const modes = new Set();
   const providers = new Set();
   let fatal = null;
+  let alignSpentNeurons = 0;
   let merged;
   try {
     merged = await alignParagraph({
@@ -665,7 +777,9 @@ async function handleAlign(request, env, installId) {
         if (generated.provider === "mock" || generated.mode === "mock") {
           const reason = generated.error || "mock";
           const timedOut = /AI timeout/i.test(reason);
-          return { norm: null, reason, ms: Date.now() - t0, neurons: timedOut ? ESTIMATE_NEURONS.align : undefined };
+          const tNeurons = timedOut ? ESTIMATE_NEURONS.align : undefined;
+          if (tNeurons) alignSpentNeurons += tNeurons;
+          return { norm: null, reason, ms: Date.now() - t0, neurons: tNeurons };
         }
         if (env.DEBUG_ALIGN === "1") {
           console.log(JSON.stringify({ evt: "align_call", attempt, len: span.text.length, tokens: span.tokens.length, maxTokens, finish: generated.usage?.finish_reason ?? null, prompt_tokens: generated.usage?.prompt_tokens ?? null, completion_tokens: generated.usage?.completion_tokens ?? null, rawLen: String(generated.raw || "").length, rawHead: String(generated.raw || "").slice(0, 220) }));
@@ -674,16 +788,22 @@ async function handleAlign(request, env, installId) {
         const norm = normalizePairs(safeJsonText(generated.raw), span.text, span.tokens, authority);
         if (!norm) console.log(JSON.stringify({ evt: "align_call_fail", attempt, len: span.text.length, tokens: span.tokens.length, reason: generated.error ? String(generated.error).slice(0, 80) : "unusable" }));
         if (!norm && env.DEBUG_ALIGN === "1") console.log("align unusable", String(generated.raw).slice(0, 300));
-        return { norm, neurons: generated.neurons, reason: norm ? null : "unusable", ms: Date.now() - t0 };
+        const attemptNeurons = generated.neurons;
+        alignSpentNeurons += (attemptNeurons ?? (generated.mode === "live" ? ESTIMATE_NEURONS.align : 0));
+        return { norm, neurons: attemptNeurons, reason: norm ? null : "unusable", ms: Date.now() - t0 };
       }
     });
   } catch (err) {
     if (fatal || ["daily_cap", "rate_limit", "upstream_error"].includes(err?.code)) {
+      if (alignSpentNeurons > 0) await chargeBudget(env, now, alignSpentNeurons);
       return upstreamErrorResponse(fatal || { errorCode: err.code }, now);
     }
     throw err;
   }
-  if (fatal) return upstreamErrorResponse(fatal, now);
+  if (fatal) {
+    if (alignSpentNeurons > 0) await chargeBudget(env, now, alignSpentNeurons);
+    return upstreamErrorResponse(fatal, now);
+  }
   const live = modes.has("live");
   const base = { translation: authority ?? merged.translation, links: merged.links, groups: merged.groups };
   const aligned = authority === undefined
@@ -765,10 +885,14 @@ async function handleAi(request, env, installId, now) {
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;
   let owed;
   if (generated.provider !== "mock" && (degenerateAiText(safeJsonText(generated.raw)) && input.preset !== "examples" || traditionalLeaks(safeJsonText(generated.raw), sourceZh).length)) {
-    owed = generated.neurons;
-    const first = owed || 0;
+    owed = generated.mode === "live" ? (generated.neurons ?? ESTIMATE_NEURONS.ai) : (generated.neurons || 0);
+    const first = owed;
     generated = await modelResult(env, aiSystem(input.preset), input, { ...aiOpts, temperature: 0.1 });
-    if (generated.neurons != null) generated.neurons += first;
+    if (generated.mode === "live") {
+      generated.neurons = (generated.neurons ?? ESTIMATE_NEURONS.ai) + first;
+    } else if (generated.neurons != null) {
+      generated.neurons += first;
+    }
   }
   if (generated.mode === "error") {
     if (owed !== undefined) await chargeBudget(env, now, owed ?? ESTIMATE_NEURONS.ai);
@@ -828,7 +952,7 @@ export async function fetchHandler(request, env = {}, ctx = {}) {
   if (!(await rateLimit(env, installId, now, url.pathname.slice(4)))) return json({ code: "rate_limit" }, 429, { "Retry-After": "60", ...cors });
   const response = url.pathname === "/v1/align"
     ? await handleAlign(request, env, installId)
-    : url.pathname === "/v1/translate" ? await handleTranslate(request, env) : await handleAi(request, env, installId, now);
+    : url.pathname === "/v1/translate" ? await handleTranslate(request, env, ctx) : await handleAi(request, env, installId, now);
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(cors)) headers.set(name, value);
   return new Response(response.body, { status: response.status, headers });
