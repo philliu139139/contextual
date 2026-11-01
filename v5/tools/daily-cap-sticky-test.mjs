@@ -50,7 +50,7 @@ function findAllNodes(root, selector) {
 
 const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
 
-await test('header prefers daily_cap over later align_failed; align_failed alone → 对齐失败', async () => {
+await test('header prefers daily_cap over later align_failed; align_failed alone → 翻译失败', async () => {
   const listeners = {}, nodes = new Map(), requests = [];
   const element = () => ({ textContent: '', hidden: false, dataset: {}, replaceChildren() {}, addEventListener() {} });
   const $ = (s) => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
@@ -92,11 +92,11 @@ await test('header prefers daily_cap over later align_failed; align_failed alone
   await tick();
   assert.match($('#page-status').textContent, new RegExp(QUOTA));
   assert.match($('#page-status').textContent, /查词可用/);
-  assert.doesNotMatch($('#page-status').textContent, /翻译暂不可用|对齐失败/);
+  assert.doesNotMatch($('#page-status').textContent, /翻译暂不可用|对齐失败|翻译失败/);
   assert.match($('#overview-hint').textContent, new RegExp(QUOTA));
   assert.match($('#overview-hint').textContent, /查词可用/);
 
-  // align_failed alone → header 对齐失败 · 查词可用 (not 翻译暂不可用)
+  // align_failed alone → header 翻译失败 · 查词可用 (not 翻译暂不可用)
   listeners.message({ type: 'PAGE_UPDATED', tabId: 1 });
   requests.shift().resolve({
     ok: true,
@@ -109,9 +109,9 @@ await test('header prefers daily_cap over later align_failed; align_failed alone
     states: {},
   });
   await tick();
-  assert.match($('#page-status').textContent, /对齐失败 · 查词可用/);
+  assert.match($('#page-status').textContent, /翻译失败 · 查词可用/);
   assert.doesNotMatch($('#page-status').textContent, /翻译暂不可用/);
-  assert.match($('#overview-hint').textContent, /对齐失败/);
+  assert.match($('#overview-hint').textContent, /翻译失败/);
 });
 
 await test('content: later ALIGNED align_failed must not overwrite daily_cap', async () => {

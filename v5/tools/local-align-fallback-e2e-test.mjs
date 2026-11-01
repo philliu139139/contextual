@@ -216,7 +216,7 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
   // Guard: AI + local cards both render .sentence-en (showLocal no longer gates AI-ok).
   assert.match(source, /localAlignLabel/, 'side_panel must special-case local align cards');
   assert.match(source, /sentence-en/, 'side_panel must render EN sentence for local cards');
-  assert.match(source, /pendingSpecial/, 'pending 还没好/失败/quota must not block real EN');
+  assert.match(source, /pendingSpecial|placeholders/, 'pending 还没好/失败/quota must not block real EN');
 
   const nodes = new Map();
   const element = () => {
