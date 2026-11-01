@@ -245,6 +245,28 @@ await runCase('retry-success-clears-stale-en', async () => {
   assert.doesNotMatch(text(), /翻译失败|重试|语境翻译加载中|还没好/, 'retry-success-clears-stale-en: must clear failed/waiting chrome');
 });
 
+// 5. retry-after-fail-restarts-waiting-then-done
+await runCase('retry-after-fail-restarts-waiting-then-done', async () => {
+  const FRESH = 'Tea is one of the most widely consumed drinks in the world.';
+  run("clearCardWork();tabUrl='https://zh.wikipedia.org/zh-tw/%E8%8C%B6';loading=false;onOverview=false;panelView='cards';latest={docId:'doc-rf',paragraphs:{p2:{status:'align_failed',error:{code:'align_failed'},translation:'STALE OLD ENGLISH LINE'}}};active=null;queue=[];");
+  run("receiveCard({docId:'doc-rf',word:'世界',tokenId:'2',start:2,paragraphId:'p2',sentenceEn:'STALE OLD ENGLISH LINE',alignNote:'翻译失败',waitingAlign:false,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  assert.match(text(), /翻译失败/, 'precondition: card is in failed state');
+  run("(()=>{const s=cardWaits.get(cardKey(active))||{};s.since=Date.now()-30000;cardWaits.set(cardKey(active),s);})()");
+  // User clicked 重试: background re-enters waiting (paragraph translated, align pending) and pushes 还没好.
+  run("latest.paragraphs.p2={status:'translated',translation:'STALE OLD ENGLISH LINE',alignmentReady:false}");
+  run("receiveCard({docId:'doc-rf',word:'世界',tokenId:'2',start:2,paragraphId:'p2',sentenceEn:'STALE OLD ENGLISH LINE',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  assert.equal(run('contextState(active)'), 'waiting', 'retry-after-fail-restarts-waiting-then-done: retry enters waiting');
+  assert.doesNotMatch(text(), /还没好，再等一下/, 'retry-after-fail-restarts-waiting-then-done: stale cardWaits.since must not jump straight to delayed copy');
+  assert.match(text(), /语境翻译加载中…/, 'retry-after-fail-restarts-waiting-then-done: 8s timer restarts at 0 → loading copy first');
+  assert.ok(find('context-skeleton'), 'retry-after-fail-restarts-waiting-then-done: skeleton shown first');
+  assert.doesNotMatch(text(), /翻译失败/, 'retry-after-fail-restarts-waiting-then-done: failed chrome cleared while waiting');
+  run("latest.paragraphs.p2={status:'ok',alignmentReady:true,translation:" + JSON.stringify(FRESH) + "}");
+  run("receiveCard({docId:'doc-rf',word:'世界',tokenId:'2',start:2,paragraphId:'p2',sentenceEn:" + JSON.stringify(FRESH) + ",alignNote:'',waitingAlign:false,partial:false,highlightEn:'world',lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  assert.equal(run('contextState(active)'), 'ready', 'retry-after-fail-restarts-waiting-then-done: done → ready');
+  assert.doesNotMatch(text(), /翻译失败|还没好|语境翻译加载中|STALE OLD ENGLISH LINE/, 'retry-after-fail-restarts-waiting-then-done: no failed/waiting/stale copy');
+  assert.match(text(), /Tea is one of the most widely consumed drinks in the/, 'retry-after-fail-restarts-waiting-then-done: fresh English shown');
+});
+
 if (failures.length) {
   throw new assert.AssertionError({
     message: `${failures.length} open-card case(s) failed: ${failures.map((f) => f.name).join(', ')}`,

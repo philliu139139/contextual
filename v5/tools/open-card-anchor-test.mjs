@@ -328,6 +328,65 @@ await runCase('retry-success-clears-stale-en', async () => {
   assert.equal(last.highlightEn, 'world', 'retry-success-clears-stale-en: highlightEn set on fresh English');
 });
 
+// 5. retry-after-fail-restarts-waiting-then-done (user retry after terminal align failure must re-run /v1/align)
+await runCase('retry-after-fail-restarts-waiting-then-done', async () => {
+  const h = setup();
+  const FRESH = 'Tea is one of the most widely consumed drinks in the world.';
+  vm.runInContext(`
+    globalThis.__mode = 'fail';
+    fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      events.push({ url: String(url), mode: __mode });
+      if (String(url).endsWith('/translate')) {
+        return { ok: true, status: 200, json: async () => ({ translation: 'STALE OLD ENGLISH LINE' }) };
+      }
+      if (__mode === 'fail') return { ok: false, status: 500, json: async () => ({ error: { code: 'align_failed' } }) };
+      const worldTok = (body.tokens || []).find((tok) => tok.t === '世界');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          translation: ${JSON.stringify(FRESH)},
+          links: [{ t: String(worldTok?.id ?? '2'), e: 'world', status: 'ok' }],
+          groups: [],
+          partial: false,
+          missing: [],
+        }),
+      };
+    };
+  `, h.ctx);
+  const msg = { type: 'PARAGRAPH_REQUEST', docId: 'doc-rf', paragraphId: 'p2', hash: 'h-p2', paragraph: ZH, priority: 'visible' };
+  await h.drain([h.send({ ...msg }, h.sender)]);
+  await h.send(
+    { type: 'WORD_CLICK', docId: 'doc-rf', paragraphId: 'p2', token: { w: '世界', i: 2, s: 2, e: 4 }, paragraph: ZH, hash: 'h-p2' },
+    h.sender
+  );
+  await h.advance(20000);
+  const failed = vm.runInContext('docs.get(1)?.lastWord', h.ctx);
+  assert.equal(failed?.alignNote, '翻译失败', 'precondition: card reached 翻译失败');
+  assert.equal(failed?.waitingAlign, false, 'precondition: terminal fail cleared waitingAlign');
+
+  vm.runInContext("__mode = 'ok'", h.ctx);
+  h.events.length = 0;
+  h.panels.length = 0;
+  await h.drain([h.send({ ...msg }, h.sender)]);
+  await h.advance(20000);
+
+  assert.ok(
+    h.events.some((e) => e.url.endsWith('/v1/align')),
+    'retry-after-fail-restarts-waiting-then-done: user retry must re-request /v1/align'
+  );
+  const lw = vm.runInContext('docs.get(1)?.lastWord', h.ctx);
+  assert.equal(lw.waitingAlign, false, 'retry-after-fail-restarts-waiting-then-done: lastWord.waitingAlign false when done');
+  assert.equal(lw.alignNote, '', 'retry-after-fail-restarts-waiting-then-done: lastWord.alignNote must not stay 还没好/翻译失败');
+  assert.equal(lw.sentenceEn, FRESH, 'retry-after-fail-restarts-waiting-then-done: lastWord carries fresh English');
+  const last = h.panelsOf().at(-1);
+  assert.ok(last, 'retry-after-fail-restarts-waiting-then-done: PANEL_WORD emitted after retry');
+  assert.equal(last.waitingAlign, false, 'retry-after-fail-restarts-waiting-then-done: PANEL_WORD waitingAlign false');
+  assert.equal(last.alignNote, '', 'retry-after-fail-restarts-waiting-then-done: PANEL_WORD alignNote cleared');
+  assert.equal(last.sentenceEn, FRESH, 'retry-after-fail-restarts-waiting-then-done: PANEL_WORD carries fresh English');
+});
+
 if (failures.length) {
   throw new assert.AssertionError({
     message: `${failures.length} open-card anchor case(s) failed: ${failures.map((f) => f.name).join(', ')}`,
