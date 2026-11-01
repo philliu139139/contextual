@@ -243,7 +243,13 @@ function alignAllFailed(aligned){
 
 function syncLastWordFromParagraph(tabId, docId, paragraphId, result, {keepWaiting=false}={}){
  const doc=docs.get(tabId);if(!doc||doc.docId!==docId||!doc.lastWord||doc.lastWord.paragraphId!==paragraphId)return null;
- const lw=doc.lastWord;const keep=String(result?.translation||'').trim();
+ const lw=doc.lastWord;lw.docId=docId;
+ const charStart=lw.start??lw.s;
+ if(charStart!=null&&Array.isArray(result?.tokens)&&result.tokens[0]?.s!=null&&!result.tokens.some(t=>String(t.i)===String(lw.tokenId)&&t.w===lw.word)){
+  const hit=result.tokens.find(t=>t.s!=null&&Number(charStart)>=t.s&&Number(charStart)<t.e);
+  if(hit){lw.word=hit.w;lw.tokenId=String(hit.i);lw.s=hit.s;lw.e=hit.e;if(result.lexicon?.[hit.w]?.pinyin)lw.lexicon=result.lexicon[hit.w];}
+ }
+ const keep=String(result?.translation||'').trim();
  const q=Boolean(doc.dailyCap||result?.error?.code==='daily_cap'||result?.error?.code==='quota_exhausted');
  const af=result?.status==='align_failed'||result?.error?.code==='align_failed';
  const terminal=q||af||['error','offline'].includes(result?.status);
@@ -255,8 +261,10 @@ function syncLastWordFromParagraph(tabId, docId, paragraphId, result, {keepWaiti
   lw.partial=Boolean(result?.partial)||af;
   if(result&&(result.links||result.translation))Object.assign(lw,wordHighlight(result,lw.tokenId,lw.lexicon,lw.word));
  }else{
+  const lwEntry=lw.lexicon||{};
+  if(result)sanitizeFocusLink(result,lw.tokenId,lwEntry,lw.word);
   lw.waitingAlign=false;lw.sentenceEn=keep||lw.sentenceEn||'';lw.alignNote=wordAlignNote(result,lw.tokenId);lw.partial=Boolean(result?.partial);
-  if(result){Object.assign(lw,wordHighlight(result,lw.tokenId,lw.lexicon,lw.word));lw.localAlignLabel=wordLocalAlignLabel(result,lw.tokenId);lw.local=Boolean(result.local);}
+  if(result){Object.assign(lw,wordHighlight(result,lw.tokenId,lwEntry,lw.word));lw.localAlignLabel=wordLocalAlignLabel(result,lw.tokenId);lw.local=Boolean(result.local);}
  }
  chrome.runtime.sendMessage({type:'PANEL_WORD',tabId,item:lw}).catch(()=>{});
  return lw;
@@ -312,17 +320,21 @@ async function completeAlignment(pending){
   if(deferredParagraphs.get(deferredKey(msg,sender))!==pending)return;
   if(aligned.deferred){pending.running=false;void completeAlignment(pending);return;}
   // Remap sentence-local links (ids already global when win uses global token ids).
+  const wasFailed=result.status==='align_failed'||result.error?.code==='align_failed'||['error','offline'].includes(result.status)||docs.get(sender.tab.id)?.lastWord?.alignNote==='翻译失败';
   if(win&&Array.isArray(aligned.links)){
     aligned={...aligned,links:aligned.links.map(l=>{const span=Array.isArray(l.span)?[l.span[0]+(win.enOffset||0),l.span[1]+(win.enOffset||0)]:l.span;return {...l,span};}),translation:result.translation};
+  }else if((!result.translation||result.translation==='待确认'||wasFailed)&&aligned.translation&&aligned.translation!=='待确认'){
+    result.translation=aligned.translation;
   }
   if(result.translation){const dict=await dictionary();const words=alignTokens.map(t=>t.t||t.w);result.lexicon=lexiconForRepair(result.lexicon,words,dict);aligned=repairLinksWithGloss(aligned,alignTokens.map(t=>({id:t.id,t:t.t})),result.lexicon,result.translation,focusId);}
   const mergedLinks=mergeAlignLinks(result.links,aligned.links,0);
   aligned={...aligned,links:mergedLinks};
   if(alignAllFailed(aligned)&&!mergedLinks.some(l=>highlightUseful(l.e))){
    Object.assign(result,{links:mergedLinks,groups:aligned.groups||[],partial:true,missing:Array.isArray(aligned.missing)?aligned.missing:[],status:'align_failed',alignmentReady:true,error:{code:'align_failed',message:'翻译失败'},translatedAt:result.translatedAt||pending.translatedAt||null,alignQueuedAt:pending.alignQueuedAt||null,alignStartedAt:pending.alignStartedAt||null,alignQueueIndex:pending.alignQueueIndex??null,alignedAt:Date.now()});
+   const docFail=docs.get(sender.tab.id);if(docFail?.docId===msg.docId){docFail.paragraphs=docFail.paragraphs||{};docFail.paragraphs[msg.paragraphId]=Object.assign(docFail.paragraphs[msg.paragraphId]||{},result,{paragraph:docFail.paragraphs[msg.paragraphId]?.paragraph||msg.paragraph});}
    deferredParagraphs.delete(deferredKey(msg,sender));
    await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
-   const docFail=docs.get(sender.tab.id);if(docFail?.docId===msg.docId&&docFail.lastWord?.paragraphId===msg.paragraphId){const keep=String(result.translation||'').trim();docFail.lastWord.waitingAlign=false;docFail.lastWord.sentenceEn=(keep&&keep!=='待确认')?keep:'翻译失败';docFail.lastWord.alignNote='翻译失败';docFail.lastWord.partial=true;Object.assign(docFail.lastWord,wordHighlight(result,docFail.lastWord.tokenId,docFail.lastWord.lexicon,docFail.lastWord.word));chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docFail.lastWord}).catch(()=>{});}
+   syncLastWordFromParagraph(sender.tab.id,msg.docId,msg.paragraphId,result);
   }else{
   Object.assign(result,{links:mergedLinks,groups:aligned.groups||result.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],chunks:aligned.chunks||null,translation:result.translation||aligned.translation||'',status:'ok',alignmentReady:true,error:null,translatedAt:result.translatedAt||pending.translatedAt||null,alignQueuedAt:pending.alignQueuedAt||null,alignStartedAt:pending.alignStartedAt||null,alignQueueIndex:pending.alignQueueIndex??null,alignedAt:Date.now()});
   if(focusId!=null){const focusTok=(alignTokens||[]).find(t=>String(t.id)===String(focusId));const fw=focusTok?.t||focusTok?.w||'';const fentry=result.lexicon?.[fw];sanitizeFocusLink(result,focusId,fentry,fw);}
@@ -330,8 +342,7 @@ async function completeAlignment(pending){
   const doc=docs.get(sender.tab.id);if(doc?.docId===msg.docId){doc.paragraphs=doc.paragraphs||{};doc.paragraphs[msg.paragraphId]=Object.assign(doc.paragraphs[msg.paragraphId]||{},result,{paragraph:doc.paragraphs[msg.paragraphId]?.paragraph||msg.paragraph});}
   deferredParagraphs.delete(deferredKey(msg,sender));
   await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
-
-  if(doc?.docId===msg.docId&&doc.lastWord?.paragraphId===msg.paragraphId){const lwEntry=doc.lastWord.lexicon||{};sanitizeFocusLink(result,doc.lastWord.tokenId,lwEntry,doc.lastWord.word);doc.lastWord.waitingAlign=false;doc.lastWord.sentenceEn=result.translation;Object.assign(doc.lastWord,wordHighlight(result,doc.lastWord.tokenId,lwEntry,doc.lastWord.word));doc.lastWord.alignNote=wordAlignNote(result,doc.lastWord.tokenId);doc.lastWord.partial=Boolean(result.partial);chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:doc.lastWord}).catch(()=>{});}
+  syncLastWordFromParagraph(sender.tab.id,msg.docId,msg.paragraphId,result);
 
   }
  }catch(err){
@@ -385,31 +396,23 @@ async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?
  else aligned=await alignViaScheduler({msg,tokens:tokenPayload,settings:s,timing,priority:msg.priority,sender,kind:'translate'});
  aligned={...aligned,links:[],groups:[],alignmentReady:false,status:aligned.translation==='待确认'?'fallback':'translated'};
  translatedAt=Date.now();const early={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon:Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)])),...aligned,translatedAt};
- const latest=docs.get(tabId),doc=latest?.docId===msg.docId?latest:{docId:msg.docId,origin:new URL(url).origin,paragraphs:{}};doc.paragraphs[msg.paragraphId]={...early,paragraph:msg.paragraph};docs.set(tabId,doc);
+ const latest=docs.get(tabId);if(latest&&latest.docId!==msg.docId)return early;const doc=latest||{docId:msg.docId,origin:new URL(url).origin,paragraphs:{}};doc.paragraphs[msg.paragraphId]={...early,paragraph:msg.paragraph};docs.set(tabId,doc);
  await notifyParagraph(msg,sender,early);
  }catch(err){if(err.code==='cancelled')return {paragraphId:msg.paragraphId,hash:msg.hash,status:'cancelled'};const host=(()=>{try{return new URL(s.proxyUrl||DEFAULT_PROXY).host}catch{return ''}})();aligned=err?.code&&!['health','network'].includes(err.code)?{translation:'',links:[],groups:[],status:'error',error:{code:err.code,status:err.status,message:String(err.message||'翻译服务暂不可用').slice(0,160),host,retryAfter:err.retryAfter||0}}:{translation:'',links:[],groups:[],status:'offline',error:{code:'proxy_unreachable',host}};// quota_exhausted is the proxy's DAILY AI quota, even with Retry-After: 60.
  const attempt=Math.max(0,Math.min(5,Number(msg.retryAttempt)||0));
  if(err.code==='daily_cap'||err.code==='quota_exhausted'){aligned.status='error';aligned.error.message='今天的 AI 额度用完了，明早 8 点恢复';aligned.error.code='daily_cap';}
  else if(err.code==='rate_limit'||err.code==='upstream_error'){if(attempt<1){const delay=Math.max(err.retryAfter||60,60);aligned.status='waiting';aligned.error.retryDelay=delay;aligned.error.message=err.code==='upstream_error'?`上游暂不可用，约 ${delay} 秒后自动重试一次`:`请求较多，约 ${delay} 秒后自动重试一次`;}else{aligned.status='error';aligned.error.message=err.code==='upstream_error'?'上游模型暂不可用':'请求较多，请稍后重试';}}
  console.warn('[Contextual] proxy',aligned.status,aligned.error.code,host);}
- const result={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon:Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)])),translation:aligned.translation,links:aligned.links||[],groups:aligned.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],status:aligned.status,alignmentReady:aligned.alignmentReady!==false&&aligned.status==='ok',error:aligned.error||null,segMode:'dict',warnings:[],translatedAt:typeof translatedAt==='number'?translatedAt:aligned.translatedAt||null};const prior=await docFor(tabId);const live=docs.get(tabId);if(prior&&live?.docId===prior.docId&&live.lastWord&&!prior.lastWord)prior.lastWord=live.lastWord;if(live?.docId===msg.docId&&live.lastWord&&(!prior||prior.docId!==msg.docId)){/* keep click card across loading wipe */}const paragraphs=prior?.docId===msg.docId?(prior.paragraphs||{}):{};const clicked=deferredParagraphs.get(deferredKey(msg,sender));paragraphs[msg.paragraphId]=clicked?.alignRequested?clicked.result:{...result,paragraph:msg.paragraph};let snapshotKeys=Object.keys(paragraphs);while(snapshotKeys.length>200||JSON.stringify(paragraphs).length>4*1024*1024){const id=snapshotKeys.shift();delete paragraphs[id];for(const [key,p]of deferredParagraphs)if(p.sender.tab.id===tabId&&p.msg.docId===msg.docId&&p.msg.paragraphId===id){clearTimeout(p.timer);deferredParagraphs.delete(key);}}const carryLw=(prior?.docId===msg.docId&&prior.lastWord)||(live?.docId===msg.docId&&live.lastWord)||null;const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,dailyCap:Boolean(prior?.docId===msg.docId&&prior.dailyCap)||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted'||Object.values(paragraphs).some(p=>p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted'),...(carryLw?{lastWord:carryLw}:{})};const lw=current.lastWord;
- if(lw?.paragraphId===msg.paragraphId&&!clicked?.alignRequested){
-  const keep=String(result.translation||'').trim();
-  const pendingWait=lw.waitingAlign||lw.alignNote==='还没好'||lw.sentenceEn==='还没好';
-  if(result.status==='translated'||result.status==='fallback'){
-   if(pendingWait){lw.sentenceEn=(keep&&keep!=='待确认')?keep:'还没好';lw.alignNote='还没好';lw.waitingAlign=true;}
-  }else if(pendingWait||['error','offline','align_failed'].includes(result.status)){
-   const q=Boolean(current.dailyCap||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted'),af=result.status==='align_failed'||result.error?.code==='align_failed';
-   lw.waitingAlign=false;lw.dailyCap=q;
-   lw.sentenceEn=q?'今天的 AI 额度用完了，明早 8 点恢复':((keep&&keep!=='待确认')?keep:'翻译失败');
-   lw.alignNote=q?'':(af||result.status==='error'||result.status==='offline'?'翻译失败':wordAlignNote(result,lw.tokenId));
-  }
+ const result={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon:Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)])),translation:aligned.translation,links:aligned.links||[],groups:aligned.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],status:aligned.status,alignmentReady:aligned.alignmentReady!==false&&aligned.status==='ok',error:aligned.error||null,segMode:'dict',warnings:[],translatedAt:typeof translatedAt==='number'?translatedAt:aligned.translatedAt||null};const prior=await docFor(tabId);const live=docs.get(tabId);if(live&&live.docId!==msg.docId)return result;if(prior&&live?.docId===prior.docId&&live.lastWord&&!prior.lastWord)prior.lastWord=live.lastWord;if(live?.docId===msg.docId&&live.lastWord&&(!prior||prior.docId!==msg.docId)){/* keep click card across loading wipe */}const paragraphs=prior?.docId===msg.docId?(prior.paragraphs||{}):{};const clicked=deferredParagraphs.get(deferredKey(msg,sender));const resultTerminal=['error','offline','align_failed'].includes(result.status)||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted';if(resultTerminal&&clicked){clearTimeout(clicked.timer);deferredParagraphs.delete(deferredKey(msg,sender));}paragraphs[msg.paragraphId]=(clicked?.alignRequested&&!resultTerminal)?clicked.result:{...result,paragraph:msg.paragraph};let snapshotKeys=Object.keys(paragraphs);while(snapshotKeys.length>200||JSON.stringify(paragraphs).length>4*1024*1024){const id=snapshotKeys.shift();delete paragraphs[id];for(const [key,p]of deferredParagraphs)if(p.sender.tab.id===tabId&&p.msg.docId===msg.docId&&p.msg.paragraphId===id){clearTimeout(p.timer);deferredParagraphs.delete(key);}}const carryLw=(prior?.docId===msg.docId&&prior.lastWord)||(live?.docId===msg.docId&&live.lastWord)||null;const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,dailyCap:Boolean(prior?.docId===msg.docId&&prior.dailyCap)||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted'||Object.values(paragraphs).some(p=>p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted'),...(carryLw?{lastWord:carryLw}:{})};const lw=current.lastWord;
+ docs.set(tabId,current);
+ if(lw?.paragraphId===msg.paragraphId&&(resultTerminal||!clicked?.alignRequested)){
+  const pendingWait=Boolean(lw.waitingAlign||lw.alignNote==='还没好'||lw.sentenceEn==='还没好');
+  syncLastWordFromParagraph(tabId,msg.docId,msg.paragraphId,paragraphs[msg.paragraphId],{keepWaiting:!resultTerminal&&pendingWait&&(result.status==='translated'||result.status==='fallback')});
  }
- docs.set(tabId,current);await persistDoc(tabId,current);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});
+ await persistDoc(tabId,current);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});
  if(result.status==='translated'||result.status==='fallback'){
   if(!clicked?.alignRequested){const pending={msg,sender,result:paragraphs[msg.paragraphId],tokens:tokenPayload,settings:s,timing,translatedAt:paragraphs[msg.paragraphId]?.translatedAt||null};deferredParagraphs.set(deferredKey(msg,sender),pending);if(lw?.paragraphId===msg.paragraphId&&lw.waitingAlign){pending.focusTokenId=String(lw.tokenId);pending.msg.promoted=true;pending.msg.priority='visible';pending.alignRequested=false;void completeAlignment(pending);}}
  }
- if(lw?.paragraphId===msg.paragraphId&&!clicked?.alignRequested)chrome.runtime.sendMessage({type:'PANEL_WORD',tabId,item:lw}).catch(()=>{});
  return result;}
 const BALL_MENU = 'zhext-ball', BALL_SHOW_MENU = 'zhext-show-ball';
 let ballWrites = Promise.resolve(), ballMenuVersion = 0;
@@ -479,11 +482,11 @@ if(m.type==='OPEN_OPTIONS'){await chrome.runtime.openOptionsPage();return {ok:tr
  if((!p||!p.translation)&&(m.translation||m.paragraph)){const nextTranslation=m.translation||p?.translation||'';p={paragraph:m.paragraph||p?.paragraph||'',translation:nextTranslation,status:m.status||p?.status||(nextTranslation?'translated':'pending'),alignmentReady:m.alignmentReady===true,partial:Boolean(m.partial),links:Array.isArray(m.links)?m.links:(p?.links||[]),hash:m.hash||p?.hash,tokens:p?.tokens,lexicon:p?.lexicon||{}};d.paragraphs[m.paragraphId]=p;}
  else if(p){if(!p.hash&&m.hash)p.hash=m.hash;if((!p.translation||p.translation==='待确认')&&m.translation)p.translation=m.translation;if(!p.paragraph&&m.paragraph)p.paragraph=m.paragraph;if(p.status==='pending'&&p.translation)p.status=m.status&&m.status!=='pending'?m.status:'translated';}
  const dict=await dictionary();
- let clickTok=m.token;if(p?.paragraph&&(clickTok?.early||clickTok?.i<0||!Number.isInteger(clickTok?.i))&&clickTok?.s!=null){const full=Array.isArray(p.tokens)&&p.tokens[0]?.s!=null?p.tokens:segment(p.paragraph,dict);const hit=full.find(t=>clickTok.s>=t.s&&clickTok.s<t.e);if(hit)clickTok={w:hit.w,i:hit.i,s:hit.s,e:hit.e};}
+ let clickTok=m.token;const clickStart=m.token?.start??m.token?.s;if(p?.paragraph&&clickStart!=null){const full=Array.isArray(p.tokens)&&p.tokens[0]?.s!=null?p.tokens:segment(p.paragraph,dict);if(clickTok?.early||clickTok?.i<0||!Number.isInteger(clickTok?.i)||!full.some(t=>String(t.i)===String(clickTok?.i)&&t.w===clickTok?.w)){const hit=full.find(t=>Number(clickStart)>=t.s&&Number(clickStart)<t.e);if(hit)clickTok={w:hit.w,i:hit.i,s:hit.s,e:hit.e};}}
  const looked=lookup(clickTok.w,dict);const raw=m.lexicon||p?.lexicon?.[clickTok.w];const entry=(raw&&raw.pinyin)?raw:looked;const itemQuota=Boolean(d.dailyCap||p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted');const keepEn=String(p?.translation||m.translation||'').trim();const alignFailed=p?.status==='align_failed'||p?.error?.code==='align_failed';const failEn=p?.local?'':(itemQuota?'今天的 AI 额度用完了，明早 8 点恢复':alignFailed?((keepEn&&keepEn!=='待确认')?keepEn:'翻译失败'):(p?.status==='error'||p?.status==='offline')?(p?.error?.message||p?.translation||''):'');const terminalFail=Boolean(itemQuota||alignFailed||p?.status==='error'||p?.status==='offline');const ready=Boolean(p&&(p.status==='ok'||p.alignmentReady===true)&&p.status!=='translated'&&p.status!=='fallback'&&p.status!=='pending');if(p&&entry)sanitizeFocusLink(p,clickTok.i,entry,clickTok.w);const hl0=wordHighlight(p,clickTok.i,entry,clickTok.w);const needGlossFix=highlightNeedsGlossRepair(hl0.highlightEn,entry);const needSentenceAlign=Boolean(keepEn&&keepEn!=='待确认')&&!itemQuota&&!alignFailed&&(p?.status==='ok'||p?.alignmentReady===true)&&(p?.links||[]).some(l=>highlightUseful(l.e))&&(!highlightUseful(hl0.highlightEn)||needGlossFix);const waitingAlign=!ready&&!terminalFail;
  const sentenceEn=failEn||((keepEn&&keepEn!=='待确认')?keepEn:(waitingAlign?'还没好':''));
  const alignNote=alignFailed?'翻译失败':(waitingAlign?'还没好':wordAlignNote(p,clickTok.i));
- const item={word:clickTok.w,tokenId:String(clickTok.i),lexicon:entry||{},paragraphId:m.paragraphId,sentenceZh:p?.paragraph||m.paragraph||'',sentenceEn,dailyCap:itemQuota,localAlignLabel:wordLocalAlignLabel(p,clickTok.i),local:Boolean(p?.local),partial:Boolean(p?.partial),waitingAlign,alignNote,group:m.group||null,...hl0};d.lastWord=item;docs.set(sender.tab.id,d);await persistDoc(sender.tab.id,d);if(p&&(p.status==='ok'||p.alignmentReady===true))await notifyParagraph({docId:m.docId,paragraphId:m.paragraphId,hash:p.hash||m.hash},sender,p,'PARAGRAPH_ALIGNED');chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item}).catch(()=>{});
+ const item={docId:m.docId,word:clickTok.w,tokenId:String(clickTok.i),...(clickStart!=null?{start:Number(clickStart),s:clickTok?.s??Number(clickStart),...(clickTok?.e!=null?{e:clickTok.e}:{})}:{}),lexicon:entry||{},paragraphId:m.paragraphId,sentenceZh:p?.paragraph||m.paragraph||'',sentenceEn,dailyCap:itemQuota,localAlignLabel:wordLocalAlignLabel(p,clickTok.i),local:Boolean(p?.local),partial:Boolean(p?.partial),waitingAlign,alignNote,group:m.group||null,...hl0};d.lastWord=item;docs.set(sender.tab.id,d);await persistDoc(sender.tab.id,d);if(p&&(p.status==='ok'||p.alignmentReady===true))await notifyParagraph({docId:m.docId,paragraphId:m.paragraphId,hash:p.hash||m.hash},sender,p,'PARAGRAPH_ALIGNED');chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item}).catch(()=>{});
  if(waitingAlign&&(p?.hash||m.hash))promoteParagraph({docId:m.docId,paragraphId:m.paragraphId,hash:p?.hash||m.hash},sender);
  if(p&&!d.dailyCap&&!['daily_cap','quota_exhausted'].includes(p.error?.code)&&(((p.status==='translated'||p.status==='fallback'||(p.alignmentReady===false&&Boolean(keepEn)))&&p.alignmentReady!==true&&p.status!=='ok'&&p.status!=='align_failed'&&p.status!=='pending')||needSentenceAlign)){
   const clickSettings=await settings();
