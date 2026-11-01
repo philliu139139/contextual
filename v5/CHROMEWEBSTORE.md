@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-31. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-10-31. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry; P1-D linked bold-word lookup fix. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
@@ -15,7 +15,7 @@ Primary language: 简体中文。
 
 Bundled PNG icons: icons/icon-16.png, icon-32.png, icon-48.png, icon-128.png.
 Refresh reading screenshots for paragraph-contained queue/translation labels, translate-only paragraph status, and the clicked word card waiting for alignment before submission.
-P1 screenshots remain pending: default closed side panel, on/off ball, all three explicit panel entries, hide/restore, keyboard and dark mode.
+P1 screenshots remain pending: default closed side panel, on/off ball, all three explicit panel entries, hide/restore, keyboard, dark mode, and linked bold-word lookup with the side panel already open (AC-6).
 Store screenshots at 1280×800 or 640×400 and promotional tiles: pending.
 
 ## Permissions justification
@@ -52,6 +52,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P1-D | 2026-10-31 | 修复链接内加粗整词悬停有高亮、点击不查词：普通点击查词并阻止链接跳转；修饰键点击保留原行为。词卡发送至已打开的侧栏并保存最近点词，不自动打开侧栏。权限与隐私披露不变。 | 点击、正文及后台 harness 通过；e2e-click-highlight 因本地 8797 未启动而连接失败；AC-6 真机与截图待 PM/executor，未发布 |
 | 5.0.0 / 回归测试维护 | 2026-10-31 | 补齐内容脚本测试环境的词语状态依赖；不更改产品行为、权限或隐私披露。 | 本地回归验证，未发布 |
 | 5.0.0 / P1-A/B | 2026-10-31 | 悬浮球 v1.2.1：单击双语开关、300ms 扇形、键盘/500ms 长按、拖动、深色及 reduced-motion、三级隐藏和右键恢复。侧栏仅由扇形项或工具栏打开，点词及自动启动不弹。新增 contextMenus 权限。 | 定向 Node 自测；真机验收待 Phil，未发布 |
 | 5.0.0 / P0 Option A | 2026-10-30 | 滚动和阅读只翻译，首次点词才对齐整段；同段并发点击、等待及已完成结果复用，跳转清除后点击可重建待对齐任务。未点词段落不显示「还没好」，词卡保留本地释义和等待文案。「本句 AI」不发送等待占位文字。对齐 HTTP 最多初次加一次重试，限流和网络恢复共享预算；Worker 内仅补失败分块的一轮保持不变。保留 daily_cap 提示和粘性行为；权限、网络目标、Worker 上限不变。 | 本地测试，未发布 |
