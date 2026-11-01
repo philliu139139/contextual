@@ -132,3 +132,121 @@ assert.equal(find('sentence-en-hit').textContent,'Tea');
 assert.match(text(),/Tea\s+is a drink/);
 assert.doesNotMatch(text(),/还没好|语境翻译加载中/);
 console.log('PASS C late success after 还没好 fills EN');
+
+// Load full side_panel lifecycle helpers (resetPage, available, refresh, showOverview) for open-card identity tests.
+let panelStateReply = { ok: true, doc: null, states: {} };
+context.chrome.runtime.sendMessage = async (msg) => {
+  if (msg?.type === 'GET_PANEL_STATE') return JSON.parse(JSON.stringify(panelStateReply));
+  return { ok: true };
+};
+context.chrome.runtime.openOptionsPage = () => {};
+context.chrome.runtime.onMessage = { addListener() {} };
+context.chrome.storage = {
+  local: { get: async () => ({ 'v5.ballDisabled': false, 'v5.ballHiddenSites': [] }), set: async () => {} },
+  onChanged: { addListener() {} },
+};
+context.chrome.tabs = {
+  query: async () => [{ id: 1, url: 'https://zh.wikipedia.org/zh-tw/%E8%8C%B6', status: 'complete' }],
+  onActivated: { addListener() {} },
+  onUpdated: { addListener() {} },
+};
+vm.runInContext(
+  source.slice(source.indexOf('function resetPage('), source.indexOf("$('#overview-toggle')")),
+  context
+);
+
+const failures = [];
+async function runCase(name, fn) {
+  try {
+    await fn();
+    console.log(`PASS ${name}`);
+  } catch (err) {
+    console.error(`FAIL ${name}: ${err.message}`);
+    failures.push({ name, err });
+  }
+}
+
+// 1. resegment-keeps-open-card
+await runCase('resegment-keeps-open-card', async () => {
+  run("clearCardWork();tabUrl='https://zh.wikipedia.org/zh-tw/%E8%8C%B6';loading=false;onOverview=false;panelView='cards';$('#overview').hidden=true;latest={docId:'doc-1',paragraphs:{p2:{paragraph:'茶是世界上最廣泛飲用的飲品之一。',status:'pending',translation:''}}};active=null;queue=[];");
+  // Open card on early coarse token identity (e.g. Intl.Segmenter '世界上' at char offset 2, tokenId '2')
+  run("receiveCard({docId:'doc-1',word:'世界上',tokenId:'2',start:2,s:2,e:5,early:true,paragraphId:'p2',sentenceZh:'茶是世界上最廣泛飲用的飲品之一。',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  await advance(5000);
+  // Deliver re-segmented update for the same click intent (same paragraphId + same char offset 2, refined word '世界', new tokenId '5')
+  run("receiveCard({docId:'doc-1',word:'世界',tokenId:'5',start:2,s:2,e:4,paragraphId:'p2',sentenceZh:'茶是世界上最廣泛飲用的飲品之一。',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  await advance(3000);
+  assert.equal(select('#cards-layer').hidden, false, 'resegment-keeps-open-card: cards-layer must stay visible');
+  assert.equal(select('#overview').hidden, true, 'resegment-keeps-open-card: overview must stay hidden');
+  assert.equal(run('active?.word'), '世界', 'resegment-keeps-open-card: active card shows refined word 世界');
+  assert.equal(run('queue.length'), 1, 'resegment-keeps-open-card: same click re-segmented must not create duplicate history entry');
+  assert.equal(select('#compact-cards').children.length, 0, 'resegment-keeps-open-card: must not render bogus ‹ 上一个 button for same click');
+  assert.match(text(), /还没好，再等一下/, 'resegment-keeps-open-card: 8s wait timer must survive re-segmentation key update');
+});
+
+// 2. translate-arrival-keeps-open-card
+await runCase('translate-arrival-keeps-open-card', async () => {
+  // Side panel had prior docId before reload; user clicks early word on new doc while loading/translating, then PAGE_UPDATED refresh arrives when translation finishes.
+  run("clearCardWork();tabUrl='https://zh.wikipedia.org/zh-tw/%E8%8C%B6';loading=false;onOverview=false;panelView='cards';latest={docId:'doc-prev',paragraphs:{}};active=null;queue=[];");
+  run("receiveCard({docId:'doc-curr',word:'世界',tokenId:'2',start:2,s:2,e:4,paragraphId:'p2',sentenceZh:'茶是世界上最廣泛飲用的飲品之一。',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  panelStateReply = {
+    ok: true,
+    doc: {
+      docId: 'doc-curr',
+      paragraphs: {
+        p1: { status: 'translated', translation: 'Tea is made from the leaves of Camellia sinensis.', tokens: [{ w: '茶', i: 0 }] },
+        p2: { status: 'translated', translation: 'Tea is the most widely consumed drink in the world.', alignmentReady: false, tokens: [{ w: '世界', i: 5, s: 2, e: 4 }] },
+      },
+    },
+    states: {},
+  };
+  await run('refresh()');
+  assert.ok(run('Boolean(active)'), 'translate-arrival-keeps-open-card: active must not become null when translation arrives');
+  assert.equal(run('active?.word'), '世界', 'translate-arrival-keeps-open-card: open word card 世界 stays active');
+  assert.equal(select('#cards-layer').hidden, false, 'translate-arrival-keeps-open-card: cards-layer stays visible');
+  assert.equal(select('#overview').hidden, true, 'translate-arrival-keeps-open-card: overview stays hidden');
+  assert.match(text(), /世界/, 'translate-arrival-keeps-open-card: DOM keeps word card 世界');
+});
+
+// 3. timeout-keeps-failed-card
+await runCase('timeout-keeps-failed-card', async () => {
+  run("clearCardWork();tabUrl='https://zh.wikipedia.org/zh-tw/%E8%8C%B6';loading=false;onOverview=false;panelView='cards';latest={docId:'doc-prev',paragraphs:{}};active=null;queue=[];");
+  run("receiveCard({docId:'doc-curr',word:'世界',tokenId:'2',start:2,s:2,e:4,paragraphId:'p2',sentenceZh:'茶是世界上最廣泛飲用的飲品之一。',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  panelStateReply = {
+    ok: true,
+    doc: {
+      docId: 'doc-curr',
+      paragraphs: {
+        p2: { status: 'error', error: { code: 'timeout', message: '翻译请求超时，正在自动重试' }, translation: '' },
+      },
+    },
+    states: {},
+  };
+  await run('refresh()');
+  assert.ok(run('Boolean(active)'), 'timeout-keeps-failed-card: active card must not be dropped to overview on timeout');
+  assert.equal(select('#cards-layer').hidden, false, 'timeout-keeps-failed-card: cards-layer stays visible on timeout');
+  assert.equal(select('#overview').hidden, true, 'timeout-keeps-failed-card: overview stays hidden on timeout');
+  assert.match(text(), /世界/, 'timeout-keeps-failed-card: DOM still shows headword 世界');
+  assert.match(text(), /翻译失败/, 'timeout-keeps-failed-card: DOM shows 翻译失败');
+  assert.match(text(), /重试/, 'timeout-keeps-failed-card: DOM shows 重试');
+  assert.doesNotMatch(text(), /语境翻译加载中|还没好/, 'timeout-keeps-failed-card: waiting copy cleared on timeout');
+});
+
+// 4. retry-success-clears-stale-en
+await runCase('retry-success-clears-stale-en', async () => {
+  run("clearCardWork();tabUrl='https://zh.wikipedia.org/zh-tw/%E8%8C%B6';loading=false;onOverview=false;panelView='cards';latest={docId:'doc-curr',paragraphs:{p2:{status:'align_failed',error:{code:'align_failed'},translation:'STALE OLD ENGLISH LINE'}}};active=null;queue=[];");
+  run("receiveCard({docId:'doc-curr',word:'世界',tokenId:'5',start:2,paragraphId:'p2',sentenceEn:'STALE OLD ENGLISH LINE',alignNote:'翻译失败',waitingAlign:false,lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  assert.match(text(), /翻译失败/, 'precondition: card is in failed state');
+  // Retry succeeds and sends PANEL_WORD / receiveCard with fresh English before latest.paragraphs.p2 is refreshed
+  run("receiveCard({docId:'doc-curr',word:'世界',tokenId:'5',start:2,paragraphId:'p2',sentenceEn:'Tea is the second most popular drink in the world.',alignNote:'',waitingAlign:false,partial:false,highlightEn:'world',highlightSpan:[44,49],lexicon:{pinyin:'shì jiè',gloss:'world'}})");
+  assert.equal(run('contextState(active)'), 'ready', 'retry-success-clears-stale-en: phase must leave failed/waiting and become ready');
+  assert.doesNotMatch(text(), /STALE OLD ENGLISH LINE/, 'retry-success-clears-stale-en: must not render stale paragraph.translation');
+  assert.match(text(), /Tea is the second most popular drink in the\s+world\./, 'retry-success-clears-stale-en: must render fresh English sentence');
+  assert.equal(find('sentence-en-hit')?.textContent, 'world', 'retry-success-clears-stale-en: must render highlight on fresh English');
+  assert.doesNotMatch(text(), /翻译失败|重试|语境翻译加载中|还没好/, 'retry-success-clears-stale-en: must clear failed/waiting chrome');
+});
+
+if (failures.length) {
+  throw new assert.AssertionError({
+    message: `${failures.length} open-card case(s) failed: ${failures.map((f) => f.name).join(', ')}`,
+  });
+}
