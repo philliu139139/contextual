@@ -99,3 +99,11 @@ TREE="$PWD" bash /workspace/p0-dev/regress.sh
   设计树中的 PRD-v4 和旧设计文档已过时，优先 design-v5。
 - 项目操作参考 `README.md`、`v5/README.md`、`proxy/README.md`、
   `docs/BACKEND-LOCAL.md` 与 `docs/git-hooks.md`；命令以当前 package.json 和脚本为准。
+
+### 设计资源
+
+- 索引指南：引入外部套件前，先读 `/workspace/zh-ext-design/design-v5/DESIGN-RESOURCES.md`。
+- 优先级：(1) `/workspace/zh-ext-design/design-v5/` 规格与青瓷 tokens（仓库内 `v5/demo.css` 为 CSS 颜色真源）→ (2) Stitch 参考库（项目 `14818125328523080614` / 本地 `/workspace/design-intel/reference-library/`）→ (3) 设计资源台账（Sheet 与 `/workspace/design-intel/LEDGER.md`）。
+- Token 真源与命名避坑：青瓷 tokens 为真源，M3、shadcn Zinc、Radix、Open Props、Chromium 仅供参考。部分参考文件将 `#203e35` 标为 `primary`，产品 CSS 中该值是 `--ink`，品牌重点色为 `--accent`（浅色 `#2a6856`）。
+- Stitch 工具：使用 `codex -p design`（参见 `/workspace/team/stitch_mcp_codex.md`）；密钥仅通过路径 `/home/box/secrets/stitch_api_key.txt` 引用，切勿打印或硬编码。
+- 近期 UI 规范：后续 UI（H 词卡状态、设置页改版、P2 分词交互等）应从台账中挑选 2–3 个契合范例借鉴，不自造模式。
