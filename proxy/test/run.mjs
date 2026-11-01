@@ -1002,4 +1002,77 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal(r.body.code, "upstream_error");
   assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 6.25, requests: 1 });
   console.log("ok align retry fatal error still bills attempt 0 neurons");
+
+{
+  // P1-C: compact a preserves 5-token phrase spans and intra-sentence inversions while rejecting mega-blocks;
+  // reanchorTranslation completeness checks content tokens so skipped function words do not trigger reanchor_sparse.
+  const { normalizePairs } = await import("../src/align.js");
+  const gongchaZh = "宋代貢茶製作蓬勃發展，尤其以福建北苑所產的龍鳳團茶最為著名。";
+  const gongchaTokens = ["宋代","貢茶","製作","蓬勃","發展","，","尤其","以","福建","北苑","所","產","的","龍鳳","團","茶","最為","著名","。"].map((t, i) => ({ id: "p1c-" + i, t }));
+  const gongchaEn = "The production of tribute tea flourished during the Song Dynasty, with the dragon and phoenix cake teas from Beiyuan in Fujian being the most renowned.";
+  const norm = normalizePairs(
+    JSON.stringify({ a: "0-4=0-6;8-11=13-17;13-17=19-24" }),
+    gongchaZh,
+    gongchaTokens,
+    gongchaEn
+  );
+  assert.ok(norm, "5-token phrase spans in compact a must normalize cleanly");
+  assert.ok(norm.links.has(1) && norm.links.has(13) && norm.links.has(17), "phrase span tokens must retain links");
+
+  const invText = "在西漢已有茶的記載。";
+  const invTokens = ["在", "西漢", "已有", "茶", "的", "記載", "。"].map((t, i) => ({ id: "inv-" + i, t }));
+  const invEn = "Records of tea existed in the Western Han.";
+  const invNorm = normalizePairs(
+    JSON.stringify({ a: "1=5-6;2=3;3=2;5=0" }),
+    invText,
+    invTokens,
+    invEn
+  );
+  assert.ok(invNorm && invNorm.links.has(3) && invNorm.links.has(5), "intra-sentence Chinese-to-English syntactic inversion must not be dropped");
+
+  const megaTokens = Array.from({ length: 50 }, (_, i) => ({ id: "m-" + i, t: "茶" }));
+  const megaNorm = normalizePairs(JSON.stringify({ a: "0-49=0-5" }), "茶".repeat(50), megaTokens, "Tea is grown across many provinces.");
+  assert.equal(megaNorm.links.size, 0, "coarse 50-token mega-blocks must still be rejected");
+
+  // /v1/align with skipped function words (在/和/的/之/與) must stay partial: false after reanchorTranslation
+  const funcTokens = ["在", "唐代", "和", "宋代", "的", "茶館", "與", "飲茶", "之", "風", "盛行", "。"].map((t, i) => ({ id: "f-" + i, t }));
+  const funcPara = funcTokens.map((t) => t.t).join("");
+  const funcEn = "Teahouses and tea-drinking customs flourished in the Tang and Song dynasties.";
+  const funcEnv = {
+    ...baseEnv,
+    CACHE: new MemoryKV(),
+    AI: {
+      async run() {
+        return { response: JSON.stringify({ a: "1=6;3=8-9;5=0;7=2;9=3;10=4" }) };
+      }
+    }
+  };
+  const okRes = await call(funcEnv, "/v1/align", {
+    body: { paragraph: funcPara, tokens: funcTokens, lang: "zh", target: "en", translation: funcEn }
+  });
+  assert.equal(okRes.body.partial, false, "skipped function words must not flip complete align to reanchor_sparse");
+
+  // Genuine unanchored content words must still flip to partial: true (reanchor_sparse) and avoid caching
+  const badEnv = {
+    ...baseEnv,
+    CACHE: new MemoryKV(),
+    AI: {
+      async run() {
+        return {
+          response: JSON.stringify({
+            translation: "Different words entirely: alpha beta gamma delta epsilon zeta.",
+            pairs: [[1, "alpha"], [3, "beta"], [5, "gamma"], [7, "delta"], [9, "epsilon"], [10, "zeta"]],
+            groups: []
+          })
+        };
+      }
+    }
+  };
+  const badRes = await call(badEnv, "/v1/align", {
+    body: { paragraph: funcPara, tokens: funcTokens, lang: "zh", target: "en", translation: funcEn }
+  });
+  assert.equal(badRes.body.partial, true, "unanchored content links must still mark partial: true");
+  assert.equal(badRes.body.chunks.diag[0].reason, "incomplete");
+  assert.equal([...badEnv.CACHE.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
+  console.log("ok P1-C phrase spans, intra-sentence inversion, and content-word reanchor completeness");
 }

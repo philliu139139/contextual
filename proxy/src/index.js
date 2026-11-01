@@ -1,6 +1,6 @@
 import { aiSystem } from "./prompts.js";
 import { traditionalLeaks, toSimplified } from "./zh-simplify.js";
-import { ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT, alignParagraph, normalizePairs, locateEnglish } from "./align.js";
+import { ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT, alignParagraph, normalizePairs, locateEnglish, contentIndexes, letterIndexes } from "./align.js";
 
 export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 1536, alignRetryMaxTokens: 1792, alignMaxTokensCap: 2048, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
 
@@ -723,8 +723,9 @@ async function handleAlign(request, env, installId) {
         const letterN = span.tokens.filter((tok) => /\p{L}|\p{N}/u.test(tok.t)).length;
         const scaled = Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignMaxTokens, 64 + letterN * 2));
         const maxTokens = attempt === 0 ? scaled : Math.min(DEFAULTS.alignMaxTokensCap, Math.max(DEFAULTS.alignRetryMaxTokens, scaled));
+        const focusContent = attempt > 0 ? contentIndexes(span.tokens) : null;
         const focusIdx = attempt > 0
-          ? span.tokens.map((_, local) => local).filter((local) => /\p{L}|\p{N}/u.test(span.tokens[local].t))
+          ? (focusContent.length ? focusContent : letterIndexes(span.tokens))
           : null;
         const generated = await modelResult(
           env,
@@ -788,15 +789,18 @@ async function handleAlign(request, env, installId) {
     ? { translation: merged.translation || "待确认", links: merged.links, groups: merged.groups }
     : reanchorTranslation(base, authority);
   // Reanchor can drop English that does not locate in the authority text. Recompute
-  // partial from surviving links so we never cache a false-complete sparse result.
-  const letterTok = input.tokens.filter((tok) => /\p{L}|\p{N}/u.test(tok.t));
-  const useful = aligned.links.filter((l) => l && l.e).length;
-  const letterN = letterTok.length;
-  const residue = Math.max(0, letterN - useful);
-  const nearComplete = letterN > 0 && useful > 0 && (residue <= 2 || useful / letterN >= 0.95);
+  // partial from surviving links over the same content-token denominator as alignParagraph
+  // so skipped function words (在/和/之/的) do not flip complete alignments to reanchor_sparse.
+  const targetIdxs = contentIndexes(input.tokens);
+  const baseIdxs = targetIdxs.length ? targetIdxs : letterIndexes(input.tokens);
+  const baseN = baseIdxs.length;
+  const coveredBase = baseIdxs.filter((i) => aligned.links[i] && (aligned.links[i].e || aligned.links[i].status === "implicit")).length;
+  const anyUseful = aligned.links.some((l) => l && l.e);
+  const residue = Math.max(0, baseN - coveredBase);
+  const nearComplete = baseN > 0 && anyUseful && (residue <= 2 || coveredBase / baseN >= 0.95);
   let partial = Boolean(merged.partial);
   let chunks = merged.chunks;
-  if (!partial && letterN > 0 && !nearComplete) {
+  if (!partial && baseN > 0 && !nearComplete) {
     partial = true;
     chunks = {
       ...merged.chunks,

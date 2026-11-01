@@ -52,6 +52,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 / P1-C | 2026-11-01 | 修复点词对齐「部分未译」（align_partial）：`alignWindowForClick` 改用整段全局位置比例估算英文句窗并在句尾跨句时纳入相邻句，长中文句不再按顿号切碎；`repairLinksWithGloss` 对短语级合并 span 收紧词典锚点以精确定位焦点词高亮；代理放宽紧凑映射短语跨度与句内语序倒装过滤，且 `reanchorTranslation` 后仅按实词核算完整度。权限与隐私披露不变。 | Node 单元与 8787 实测通过（align_partial 30%→0%，errorHighlights 0），未发布 |
 | 5.0.0 / P1-D | 2026-10-31 | 修复链接内加粗整词悬停有高亮、点击不查词：普通点击查词并阻止链接跳转；修饰键点击保留原行为。词卡发送至已打开的侧栏并保存最近点词，不自动打开侧栏。权限与隐私披露不变。 | 点击、正文及后台 harness 通过；e2e-click-highlight 因本地 8797 未启动而连接失败；AC-6 真机与截图待 PM/executor，未发布 |
 | 5.0.0 / 回归测试维护 | 2026-10-31 | 补齐内容脚本测试环境的词语状态依赖；不更改产品行为、权限或隐私披露。 | 本地回归验证，未发布 |
 | 5.0.0 / P1-A/B | 2026-10-31 | 悬浮球 v1.2.1：单击双语开关、300ms 扇形、键盘/500ms 长按、拖动、深色及 reduced-motion、三级隐藏和右键恢复。侧栏仅由扇形项或工具栏打开，点词及自动启动不弹。新增 contextMenus 权限。 | 定向 Node 自测；真机验收待 Phil，未发布 |

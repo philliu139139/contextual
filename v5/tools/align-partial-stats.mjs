@@ -69,10 +69,23 @@ export function summarizeCapture(capture) {
     const reason = diagnostic.reason || 'unspecified';
     reasons[reason] = (reasons[reason] || 0) + 1;
   }
+  let errorHighlights = 0;
+  if (capture.fixture?.paragraphs) {
+    const helpers = clientHelpers();
+    for (const record of liveAlign) {
+      if (!record.click) continue;
+      const paragraph = capture.fixture.paragraphs.find(item => item.id === record.paragraphId)?.text;
+      const translated = translate.find(item => item.paragraphId === record.paragraphId)?.response?.translation;
+      if (!paragraph || !translated) continue;
+      const { valid } = helpers.evaluateClick(paragraph, translated, record.click, record.input, record.response);
+      if (!valid) errorHighlights++;
+    }
+  }
   return {
     align: {
       requests: align.length, liveResponses: liveAlign.length, failedRequests: align.length - liveAlign.length,
       partialRequests: partial.length, cachedResponses: align.filter(record => record.response?.cached).length,
+      errorHighlights,
       rate: ratio(partial.length, align.length), livePartialRate: ratio(partial.length, liveAlign.length), reasons
     },
     translate: {
@@ -91,16 +104,46 @@ export function summarizeCapture(capture) {
 
 export function clientHelpers() {
   const background = readFileSync(`${root}background.js`, 'utf8');
-  const segmentSource = background.slice(background.indexOf('function headKey('), background.indexOf('\n', background.indexOf('function segment(')));
-  const windowSource = background.slice(background.indexOf('function zhSentenceBounds('), background.indexOf('function mergeAlignLinks('));
-  if (!segmentSource || !windowSource) throw new Error('Background helper boundaries changed');
+  const segmentSource = background.slice(background.indexOf('function headKey('), background.indexOf('\n', background.indexOf('function lookup(')));
+  const gateSource = background.slice(background.indexOf('function lightStem('), background.indexOf('function retryAlign('));
+  if (!segmentSource || !gateSource) throw new Error('Background helper boundaries changed');
   const context = vm.createContext({ Intl, tradIndexCache: JSON.parse(readFileSync(`${root}data/zh-trad-index.json`, 'utf8')) });
   vm.runInContext(readFileSync(`${root}lib/zh-simplify.js`, 'utf8'), context);
-  vm.runInContext(`${segmentSource}\n${windowSource}`, context);
+  vm.runInContext(`${segmentSource}\n${gateSource}`, context);
   const dictionary = JSON.parse(readFileSync(`${root}data/zh-dict.json`, 'utf8'));
   const extra = JSON.parse(readFileSync(`${root}data/zh-extra.json`, 'utf8'));
-  for (const word of Object.keys(extra)) dictionary[word] ||= true;
-  return { segment: text => context.segment(text, dictionary), window: context.alignWindowForClick };
+  for (const [word, item] of Object.entries(extra)) {
+    if (!dictionary[word]) dictionary[word] = [0, 0, [item.pinyin || '', item.gloss || '参考释义', '']];
+  }
+  return {
+    segment: text => context.segment(text, dictionary),
+    window: context.alignWindowForClick,
+    evaluateClick(paragraph, translation, clickWord, alignInput, alignResponse) {
+      const tokens = context.segment(paragraph, dictionary);
+      const pos = paragraph.indexOf(clickWord);
+      const focus = tokens.find(token => token.s <= pos && token.e > pos);
+      if (!focus) return { highlightEn: '', valid: true };
+      const enOffset = alignInput?.translation && alignInput.translation !== translation ? Math.max(0, translation.indexOf(alignInput.translation)) : 0;
+      const alignTokens = alignInput?.tokens || tokens.map(token => ({ id: String(token.i), t: token.w }));
+      const lexicon = {};
+      for (const token of alignTokens) lexicon[token.t] = context.lookup(token.t, dictionary);
+      let aligned = {
+        ...alignResponse,
+        links: (alignResponse?.links || []).map(link => ({
+          ...link,
+          span: Array.isArray(link.span) ? [link.span[0] + enOffset, link.span[1] + enOffset] : link.span
+        })),
+        translation
+      };
+      aligned = context.repairLinksWithGloss(aligned, alignTokens, lexicon, translation, String(focus.i));
+      const state = { status: 'ok', alignmentReady: true, partial: Boolean(aligned.partial), translation, tokens, links: aligned.links, lexicon };
+      const entry = context.lookup(focus.w, dictionary);
+      context.sanitizeFocusLink(state, focus.i, entry, focus.w);
+      const { highlightEn } = context.wordHighlight(state, focus.i, entry, focus.w);
+      const valid = !highlightEn || Boolean(context.glossOverlapHighlight(highlightEn, entry, focus.w));
+      return { highlightEn, valid };
+    }
+  };
 }
 
 async function captureLive(output) {
