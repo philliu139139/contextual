@@ -40,7 +40,11 @@ function caps(env) {
   };
 }
 const tripped = new Set(); // isolate-local: set when the KV counter can't be written (e.g. free-plan write limit)
-export function resetBudgetTripForTests() { tripped.clear(); }
+let chargeQueue = Promise.resolve();
+export function resetBudgetTripForTests() {
+  tripped.clear();
+  chargeQueue = Promise.resolve();
+}
 export async function budgetState(env, now) {
   if (!env.CACHE) return { ok: true, neurons: 0, requests: 0 };
   const day = utcDay(now);
@@ -52,14 +56,19 @@ export async function budgetState(env, now) {
 }
 export async function chargeBudget(env, now, neurons, requests = 1) {
   if (!env.CACHE) return true;
-  const day = utcDay(now);
-  const raw = await env.CACHE.get(`global:${day}`, "json").catch(() => null);
-  const next = {
-    neurons: Number(raw?.neurons || 0) + Math.max(0, Number(neurons) || 0),
-    requests: Number(raw?.requests || 0) + Math.max(0, Number(requests) || 0)
+  const run = async () => {
+    const day = utcDay(now);
+    const raw = await env.CACHE.get(`global:${day}`, "json").catch(() => null);
+    const next = {
+      neurons: Number(raw?.neurons || 0) + Math.max(0, Number(neurons) || 0),
+      requests: Number(raw?.requests || 0) + Math.max(0, Number(requests) || 0)
+    };
+    try { await env.CACHE.put(`global:${day}`, JSON.stringify(next), { expirationTtl: 172800 }); return true; }
+    catch { tripped.add(day); return false; }
   };
-  try { await env.CACHE.put(`global:${day}`, JSON.stringify(next), { expirationTtl: 172800 }); return true; }
-  catch { tripped.add(day); return false; }
+  const chained = chargeQueue.then(run, run);
+  chargeQueue = chained.catch(() => {});
+  return chained;
 }
 function dailyCapResponse(now) {
   return json({ code: "daily_cap", message: "今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。", resetAt: nextUtcMidnight(now) }, 429, { "Retry-After": "3600" });
@@ -247,7 +256,8 @@ async function modelResult(env, system, input, opts = {}) {
       if (opts.stallMs > 0) await delay(opts.stallMs, controller.signal);
       controller.signal.throwIfAborted();
       callPromise = callModel(env, selected, system, input, usage, { ...opts, signal: controller.signal });
-      callPromise.then(() => { callSettled = true; }, () => { callSettled = true; });
+      usage.callPromise = callPromise;
+      callPromise.then(() => { callSettled = true; usage.callSettled = true; }, () => { callSettled = true; usage.callSettled = true; });
       return await callPromise;
     }, controller.signal);
     return { raw, provider: selected, mode: "live", neurons: usage.neurons ?? null, usage, finish_reason: usage.finish_reason ?? null, callPromise, isSettled };
@@ -366,15 +376,16 @@ async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
   const modelInput = opts.modelInput ?? { text: input.paragraph };
   const plainText = opts.plainText !== false;
   const base = { endpoint: "translate", timeoutMs: DEFAULTS.translateTimeoutMs, maxTokens, plainText, paragraphs };
-  const run = (signal, stallMs = 0, hedge = false) => modelResult(env, system, modelInput, { ...base, signal, stallMs, hedge });
-  const initial = run(first.signal, stallMs);
+  const firstUsage = {}, secondUsage = {};
+  const run = (signal, stallMs = 0, hedge = false, usage = {}) => modelResult(env, system, modelInput, { ...base, signal, stallMs, hedge, usage });
+  const initial = run(first.signal, stallMs, false, firstUsage);
   try {
     const early = await Promise.race([
       initial.then((result) => ({ result })),
       delay(DEFAULTS.translateHedgeMs, clock.signal).then(() => null)
     ]);
     if (early) return early.result;
-    const second = run(replica.signal, 0, true);
+    const second = run(replica.signal, 0, true, secondUsage);
     const success = async (pending) => {
       const result = await pending;
       if (opts.accept) {
@@ -385,8 +396,8 @@ async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
     let winner;
     try {
       winner = await Promise.any([
-        success(initial).then((res) => ({ res, loser: second })),
-        success(second).then((res) => ({ res, loser: initial }))
+        success(initial).then((res) => ({ res, loser: second, loserUsage: secondUsage })),
+        success(second).then((res) => ({ res, loser: initial, loserUsage: firstUsage }))
       ]);
     } catch (failures) {
       const err = failures.errors.find((r) => r.mode === "live") || failures.errors[0];
@@ -400,6 +411,7 @@ async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
     }
     const result = { ...winner.res };
     const loser = winner.loser;
+    const loserUsage = winner.loserUsage;
 
     let loserRes;
     try {
@@ -411,8 +423,8 @@ async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
       loserRes = e;
     }
 
-    if (loserRes && loserRes.isSettled?.()) {
-      const usage = loserRes.usage;
+    if (loserRes && (loserRes.isSettled?.() || loserUsage.callSettled)) {
+      const usage = loserRes?.usage || loserUsage;
       let n = null;
       if (typeof usage?.neurons === "number" && Number.isFinite(usage.neurons)) {
         n = usage.neurons;
@@ -426,26 +438,35 @@ async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
       }
     } else {
       const handleLoser = async () => {
+        let res = null;
         try {
-          const res = await loser;
-          const cp = res?.callPromise;
-          if (cp) await cp.catch(() => {});
-          const usage = res?.usage;
-          let n = null;
-          if (typeof usage?.neurons === "number" && Number.isFinite(usage.neurons)) {
-            n = usage.neurons;
-          } else if (typeof res?.neurons === "number" && Number.isFinite(res.neurons)) {
-            n = res.neurons;
-          } else if (usage?.called) {
-            n = env.PROVIDER === "workers-ai" ? (ESTIMATE_NEURONS.translate * paragraphs) : 0;
-          }
-          if (n && n > 0) {
+          res = await loser;
+        } catch (err) {
+          res = err;
+        }
+        const cp = res?.callPromise || loserUsage?.callPromise;
+        if (cp) {
+          try { await cp; } catch {}
+        }
+        const usage = res?.usage || loserUsage;
+        let n = null;
+        if (typeof usage?.neurons === "number" && Number.isFinite(usage.neurons)) {
+          n = usage.neurons;
+        } else if (typeof res?.neurons === "number" && Number.isFinite(res.neurons)) {
+          n = res.neurons;
+        } else if (usage?.called) {
+          n = env.PROVIDER === "workers-ai" ? (ESTIMATE_NEURONS.translate * paragraphs) : 0;
+        }
+        if (n && n > 0) {
+          try {
             await chargeBudget(env, Date.now(), n, 0);
-          }
-        } catch {}
+          } catch {}
+        }
       };
-      if (ctx?.waitUntil) ctx.waitUntil(handleLoser());
-      else handleLoser();
+      const loserTask = handleLoser();
+      if (ctx && typeof ctx.waitUntil === "function") {
+        try { ctx.waitUntil(loserTask); } catch {}
+      }
     }
 
     return result;

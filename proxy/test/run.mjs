@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fetchHandler, resetBudgetTripForTests, DEFAULTS } from "../src/index.js";
+import { fetchHandler, resetBudgetTripForTests, chargeBudget, DEFAULTS } from "../src/index.js";
 
 class MemoryKV {
   values = new Map();
@@ -46,7 +46,7 @@ function request(path, { method = "POST", body, headers = {}, install = installI
 }
 
 async function call(env, path, options) {
-  const response = await fetchHandler(request(path, options), env);
+  const response = await fetchHandler(request(path, options), env, options?.ctx);
   return { response, body: response.status === 204 ? null : await response.json() };
 }
 
@@ -1002,6 +1002,110 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal(r.body.code, "upstream_error");
   assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 6.25, requests: 1 });
   console.log("ok align retry fatal error still bills attempt 0 neurons");
+}
+
+{
+  // Simulated waitUntil: verify hedge replica loser is charged in background via ctx.waitUntil
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const waitUntilPromises = [];
+  const mockCtx = {
+    waitUntil(promise) {
+      waitUntilPromises.push(Promise.resolve(promise));
+    }
+  };
+  const env = translateEnv({
+    CACHE: kv,
+    AI: {
+      async run() {
+        const n = ++calls;
+        if (n === 1) {
+          // Late loser: takes longer than the hedge delay (4000ms)
+          await new Promise((resolve) => setTimeout(resolve, 4600));
+          return { response: "Late original.", usage: { neurons: 88 } };
+        }
+        // Replica finishes quickly
+        return { response: "Fast replica wins.", usage: { neurons: 3 } };
+      }
+    }
+  });
+
+  const r = await call(env, "/v1/translate", { body: translateInput, ctx: mockCtx });
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.translation, "Fast replica wins.");
+  assert.equal(calls, 2);
+  assert.ok(waitUntilPromises.length > 0, "ctx.waitUntil must capture the late loser background promise");
+
+  // Before awaiting waitUntil promises: only the winner (3 neurons, 1 request) is charged
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 3, requests: 1 });
+
+  // Now simulate the Cloudflare Worker runtime awaiting all background waitUntil tasks
+  await Promise.all(waitUntilPromises);
+
+  // Late loser's 88 neurons must be charged with requests=0 (total 91 neurons, 1 request)
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 91, requests: 1 });
+  console.log("ok simulated waitUntil proves late loser is charged with requests=0 after HTTP response");
+}
+
+{
+  // Simulated waitUntil: verify late loser that rejects/fails still charges estimate
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  let calls = 0;
+  const kv = new MemoryKV();
+  const waitUntilPromises = [];
+  const mockCtx = {
+    waitUntil(promise) {
+      waitUntilPromises.push(Promise.resolve(promise));
+    }
+  };
+  const env = translateEnv({
+    CACHE: kv,
+    AI: {
+      async run() {
+        const n = ++calls;
+        if (n === 1) {
+          await new Promise((resolve) => setTimeout(resolve, 4500));
+          throw new Error("Late upstream crash in worker AI");
+        }
+        return { response: "Fast replica wins.", usage: { neurons: 4 } };
+      }
+    }
+  });
+
+  const r = await call(env, "/v1/translate", { body: translateInput, ctx: mockCtx });
+  assert.equal(r.response.status, 200);
+  assert.equal(r.body.translation, "Fast replica wins.");
+  assert.equal(calls, 2);
+  assert.ok(waitUntilPromises.length > 0, "ctx.waitUntil must capture the late loser background promise");
+
+  // Before waitUntil: only winner charged
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 4, requests: 1 });
+
+  // Await waitUntil promises
+  await Promise.all(waitUntilPromises);
+
+  // Failed late loser must NOT be swallowed without estimate:
+  // ESTIMATE_NEURONS.translate is 12, so 4 + 12 = 16 neurons, 1 request
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 16, requests: 1 });
+  console.log("ok simulated waitUntil proves late loser failure charges estimate without swallow");
+}
+
+{
+  // Concurrent chargeBudget in same isolate does not lose charges
+  resetBudgetTripForTests();
+  const day = new Date().toISOString().slice(0, 10);
+  const kv = new MemoryKV();
+  const env = { CACHE: kv };
+  const now = Date.now();
+  await Promise.all([
+    chargeBudget(env, now, 10, 1),
+    chargeBudget(env, now, 5, 0)
+  ]);
+  assert.deepEqual(JSON.parse(kv.values.get(`global:${day}`)), { neurons: 15, requests: 1 });
+  console.log("ok concurrent chargeBudget calls serialize safely without lost charges");
 }
 
 {
