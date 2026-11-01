@@ -258,8 +258,6 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
 
   const before = h.calls.length;
   await h.drain([retryButton.fire('click')]);
-  assert.equal(h.calls.filter(c=>String(c.url).endsWith('/align')).length,1,'manual translation refetch alone does not align');
-  await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'p',token:{w:'中',i:0}},sender);
   for (let i = 0; i < 40; i++) {
     await h.advance(50);
     const alignsSoFar = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
@@ -267,7 +265,7 @@ await test('all-failed align is terminal, preserved, and manually retryable', as
   }
   const alignsAfter = h.calls.filter((c) => String(c.url || '').endsWith('/align') || (c.payload?.translation && Array.isArray(c.payload?.tokens)));
   assert.equal(contentRequests, 2, 'one manual refetch request');
-  assert.equal(alignsAfter.length, 2, 'manual retry adds exactly one fresh align');
+  assert.equal(alignsAfter.length, 2, 'retry with the card open re-aligns once without another word click');
   assert.ok(h.calls.length >= before + 1);
   assert.match(shadow.querySelector('.status').textContent, /翻译失败/);
   assert.doesNotMatch(shadow.querySelector('.status').textContent, /对齐失败/);
@@ -278,5 +276,5 @@ if (failures) {
   console.error(`\n${failures} failing case(s)`);
   process.exitCode = 1;
 } else {
-  console.log('\nPASS align-all-failed: ≤1+1 model calls, terminal retry UI, manual retry only');
+  console.log('\nPASS align-all-failed: ≤1+1 model calls, terminal retry UI, open-card retry re-aligns once');
 }
