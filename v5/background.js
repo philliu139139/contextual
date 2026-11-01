@@ -240,6 +240,27 @@ function alignAllFailed(aligned){
  return false;
 }
 
+
+function syncLastWordFromParagraph(tabId, docId, paragraphId, result, {keepWaiting=false}={}){
+ const doc=docs.get(tabId);if(!doc||doc.docId!==docId||!doc.lastWord||doc.lastWord.paragraphId!==paragraphId)return null;
+ const lw=doc.lastWord;const keep=String(result?.translation||'').trim();
+ const q=Boolean(doc.dailyCap||result?.error?.code==='daily_cap'||result?.error?.code==='quota_exhausted');
+ const af=result?.status==='align_failed'||result?.error?.code==='align_failed';
+ const terminal=q||af||['error','offline'].includes(result?.status);
+ if(keepWaiting&&!terminal){lw.waitingAlign=true;lw.alignNote='还没好';lw.sentenceEn=(keep&&keep!=='待确认')?keep:'还没好';}
+ else if(terminal){
+  lw.waitingAlign=false;lw.dailyCap=q;
+  lw.sentenceEn=q?'今天的 AI 额度用完了，明早 8 点恢复':((keep&&keep!=='待确认')?keep:'翻译失败');
+  lw.alignNote=q?'':'翻译失败';
+  lw.partial=Boolean(result?.partial)||af;
+  if(result&&(result.links||result.translation))Object.assign(lw,wordHighlight(result,lw.tokenId,lw.lexicon,lw.word));
+ }else{
+  lw.waitingAlign=false;lw.sentenceEn=keep||lw.sentenceEn||'';lw.alignNote=wordAlignNote(result,lw.tokenId);lw.partial=Boolean(result?.partial);
+  if(result){Object.assign(lw,wordHighlight(result,lw.tokenId,lw.lexicon,lw.word));lw.localAlignLabel=wordLocalAlignLabel(result,lw.tokenId);lw.local=Boolean(result.local);}
+ }
+ chrome.runtime.sendMessage({type:'PANEL_WORD',tabId,item:lw}).catch(()=>{});
+ return lw;
+}
 async function completeAlignment(pending){
  if(pending.running||pending.timer)return;const {msg,sender,result,settings:s,timing,tokens}=pending;if(deferredParagraphs.get(deferredKey(msg,sender))!==pending)return;
  pending.alignRequested=true;
@@ -339,8 +360,8 @@ async function completeAlignment(pending){
     await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');
     const docRl=docs.get(sender.tab.id);if(docRl?.docId===msg.docId&&docRl.lastWord?.paragraphId===msg.paragraphId){docRl.lastWord.waitingAlign=false;docRl.lastWord.alignNote='翻译失败';docRl.lastWord.sentenceEn=result.error.message;chrome.runtime.sendMessage({type:'PANEL_WORD',tabId:sender.tab.id,item:docRl.lastWord}).catch(()=>{});}
    }
-  }else if(err.code==='cancelled'&&deferredParagraphs.get(deferredKey(msg,sender))===pending){pending.alignRequested=false;pending.cancelRedrives=(pending.cancelRedrives||0)+1;if((pending.httpAttempts||0)>=2||pending.cancelRedrives>2){result.status='error';result.error={code:'cancelled',message:'对齐已取消'};deferredParagraphs.delete(deferredKey(msg,sender));await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');}}
-  else if(err.code!=='cancelled'&&deferredParagraphs.get(deferredKey(msg,sender))===pending){result.status=err.code==='network'?'offline':'error';result.error={code:err.code==='network'?'proxy_unreachable':err.code||'align_error',status:err.status,message:err.message||'对齐暂不可用，正在自动重试'};deferredParagraphs.delete(deferredKey(msg,sender));await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');}
+  }else if(err.code==='cancelled'&&deferredParagraphs.get(deferredKey(msg,sender))===pending){pending.alignRequested=false;pending.cancelRedrives=(pending.cancelRedrives||0)+1;if((pending.httpAttempts||0)>=2||pending.cancelRedrives>2){result.status='error';result.alignmentReady=true;result.error={code:'cancelled',message:'翻译失败'};deferredParagraphs.delete(deferredKey(msg,sender));const docC=docs.get(sender.tab.id);if(docC?.docId===msg.docId){docC.paragraphs=docC.paragraphs||{};docC.paragraphs[msg.paragraphId]=Object.assign(docC.paragraphs[msg.paragraphId]||{},result,{paragraph:docC.paragraphs[msg.paragraphId]?.paragraph||msg.paragraph});}await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');syncLastWordFromParagraph(sender.tab.id,msg.docId,msg.paragraphId,result);}}
+  else if(err.code!=='cancelled'&&deferredParagraphs.get(deferredKey(msg,sender))===pending){result.status=err.code==='align_failed'?'align_failed':(err.code==='network'?'offline':'error');result.alignmentReady=true;result.error={code:err.code==='network'?'proxy_unreachable':(err.code||'align_error'),status:err.status,message:(err.code==='align_failed'||err.code==='timeout')?'翻译失败':(err.message||'翻译失败')};deferredParagraphs.delete(deferredKey(msg,sender));const docErr=docs.get(sender.tab.id);if(docErr?.docId===msg.docId){docErr.paragraphs=docErr.paragraphs||{};docErr.paragraphs[msg.paragraphId]=Object.assign(docErr.paragraphs[msg.paragraphId]||{},result,{paragraph:docErr.paragraphs[msg.paragraphId]?.paragraph||msg.paragraph});}await notifyParagraph(msg,sender,result,'PARAGRAPH_ALIGNED');syncLastWordFromParagraph(sender.tab.id,msg.docId,msg.paragraphId,result);}
  }finally{pending.running=false;const doc=docs.get(sender.tab.id);if(doc?.docId===msg.docId)await persistDoc(sender.tab.id,doc);}
  if(deferredParagraphs.has(deferredKey(msg,sender))&&(msg.priority==='visible'||msg.promoted)&&(Date.now()<alignPausedUntil||!pending.alignRequested))void completeAlignment(pending);
 }
@@ -371,16 +392,17 @@ async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?
  if(err.code==='daily_cap'||err.code==='quota_exhausted'){aligned.status='error';aligned.error.message='今天的 AI 额度用完了，明早 8 点恢复';aligned.error.code='daily_cap';}
  else if(err.code==='rate_limit'||err.code==='upstream_error'){if(attempt<1){const delay=Math.max(err.retryAfter||60,60);aligned.status='waiting';aligned.error.retryDelay=delay;aligned.error.message=err.code==='upstream_error'?`上游暂不可用，约 ${delay} 秒后自动重试一次`:`请求较多，约 ${delay} 秒后自动重试一次`;}else{aligned.status='error';aligned.error.message=err.code==='upstream_error'?'上游模型暂不可用':'请求较多，请稍后重试';}}
  console.warn('[Contextual] proxy',aligned.status,aligned.error.code,host);}
- const result={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon:Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)])),translation:aligned.translation,links:aligned.links||[],groups:aligned.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],status:aligned.status,alignmentReady:aligned.alignmentReady!==false&&aligned.status==='ok',error:aligned.error||null,segMode:'dict',warnings:[],translatedAt:typeof translatedAt==='number'?translatedAt:aligned.translatedAt||null};const prior=await docFor(tabId);const paragraphs=prior?.docId===msg.docId?(prior.paragraphs||{}):{};const clicked=deferredParagraphs.get(deferredKey(msg,sender));paragraphs[msg.paragraphId]=clicked?.alignRequested?clicked.result:{...result,paragraph:msg.paragraph};let snapshotKeys=Object.keys(paragraphs);while(snapshotKeys.length>200||JSON.stringify(paragraphs).length>4*1024*1024){const id=snapshotKeys.shift();delete paragraphs[id];for(const [key,p]of deferredParagraphs)if(p.sender.tab.id===tabId&&p.msg.docId===msg.docId&&p.msg.paragraphId===id){clearTimeout(p.timer);deferredParagraphs.delete(key);}}const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,dailyCap:Boolean(prior?.docId===msg.docId&&prior.dailyCap)||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted'||Object.values(paragraphs).some(p=>p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted'),...(prior?.docId===msg.docId&&prior.lastWord?{lastWord:prior.lastWord}:{})};const lw=current.lastWord;
- if(lw?.paragraphId===msg.paragraphId&&lw.waitingAlign&&!clicked?.alignRequested){
+ const result={paragraphId:msg.paragraphId,hash:msg.hash,tokens,lexicon:Object.fromEntries([...new Set(tokens.map(t=>t.w))].map(w=>[w,lookup(w,dict)])),translation:aligned.translation,links:aligned.links||[],groups:aligned.groups||[],partial:Boolean(aligned.partial),missing:Array.isArray(aligned.missing)?aligned.missing:[],status:aligned.status,alignmentReady:aligned.alignmentReady!==false&&aligned.status==='ok',error:aligned.error||null,segMode:'dict',warnings:[],translatedAt:typeof translatedAt==='number'?translatedAt:aligned.translatedAt||null};const prior=await docFor(tabId);const live=docs.get(tabId);if(prior&&live?.docId===prior.docId&&live.lastWord&&!prior.lastWord)prior.lastWord=live.lastWord;if(live?.docId===msg.docId&&live.lastWord&&(!prior||prior.docId!==msg.docId)){/* keep click card across loading wipe */}const paragraphs=prior?.docId===msg.docId?(prior.paragraphs||{}):{};const clicked=deferredParagraphs.get(deferredKey(msg,sender));paragraphs[msg.paragraphId]=clicked?.alignRequested?clicked.result:{...result,paragraph:msg.paragraph};let snapshotKeys=Object.keys(paragraphs);while(snapshotKeys.length>200||JSON.stringify(paragraphs).length>4*1024*1024){const id=snapshotKeys.shift();delete paragraphs[id];for(const [key,p]of deferredParagraphs)if(p.sender.tab.id===tabId&&p.msg.docId===msg.docId&&p.msg.paragraphId===id){clearTimeout(p.timer);deferredParagraphs.delete(key);}}const carryLw=(prior?.docId===msg.docId&&prior.lastWord)||(live?.docId===msg.docId&&live.lastWord)||null;const current={docId:msg.docId,origin:new URL(url).origin,updatedAt:Date.now(),paragraphs,dailyCap:Boolean(prior?.docId===msg.docId&&prior.dailyCap)||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted'||Object.values(paragraphs).some(p=>p?.error?.code==='daily_cap'||p?.error?.code==='quota_exhausted'),...(carryLw?{lastWord:carryLw}:{})};const lw=current.lastWord;
+ if(lw?.paragraphId===msg.paragraphId&&!clicked?.alignRequested){
   const keep=String(result.translation||'').trim();
+  const pendingWait=lw.waitingAlign||lw.alignNote==='还没好'||lw.sentenceEn==='还没好';
   if(result.status==='translated'||result.status==='fallback'){
-   lw.sentenceEn=(keep&&keep!=='待确认')?keep:'还没好';lw.alignNote='还没好';lw.waitingAlign=true;
-  }else{
+   if(pendingWait){lw.sentenceEn=(keep&&keep!=='待确认')?keep:'还没好';lw.alignNote='还没好';lw.waitingAlign=true;}
+  }else if(pendingWait||['error','offline','align_failed'].includes(result.status)){
    const q=Boolean(current.dailyCap||result.error?.code==='daily_cap'||result.error?.code==='quota_exhausted'),af=result.status==='align_failed'||result.error?.code==='align_failed';
    lw.waitingAlign=false;lw.dailyCap=q;
-   lw.sentenceEn=q?'今天的 AI 额度用完了，明早 8 点恢复':af?((keep&&keep!=='待确认')?keep:'翻译失败'):(result.error?.message||keep||'');
-   lw.alignNote=af?'翻译失败':(result.status==='error'||result.status==='offline'?'翻译失败':wordAlignNote(result,lw.tokenId));
+   lw.sentenceEn=q?'今天的 AI 额度用完了，明早 8 点恢复':((keep&&keep!=='待确认')?keep:'翻译失败');
+   lw.alignNote=q?'':(af||result.status==='error'||result.status==='offline'?'翻译失败':wordAlignNote(result,lw.tokenId));
   }
  }
  docs.set(tabId,current);await persistDoc(tabId,current);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});
@@ -496,7 +518,7 @@ const startupChecks=new Set();
 function checkTabStartup(tabId){if(startupChecks.has(tabId))return;startupChecks.add(tabId);setTimeout(async()=>{try{const tab=await chrome.tabs.get(tabId);if(tab.discarded||tab.frozen||tab.status!=='complete'||!/^https?:\/\//.test(tab.url||''))return;const key=`started:${tabId}`,started=(await chrome.storage.session.get(key))[key];if(started?.url===startupUrl(tab.url))return;await chrome.scripting.executeScript({target:{tabId},files:['bootstrap.js']});}catch{}finally{startupChecks.delete(tabId);}},2000);}
 chrome.tabs.onActivated?.addListener(({tabId})=>{void retryInstallTab(tabId);checkTabStartup(tabId);void refreshBallMenu();});
 chrome.tabs.onRemoved.addListener(tabId=>{clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`ballHidden:${tabId}`);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`installTab:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);});
-chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);}if(change.status==='complete'||change.frozen===false){void retryInstallTab(tabId);checkTabStartup(tabId);void refreshBallMenu();}});
+chrome.tabs.onUpdated.addListener((tabId,change)=>{if(change.status==='loading'){const prior=docs.get(tabId);const inflight=Boolean([...translateQueue,...alignQueue,...[...alignBackoffs].map(e=>e.job),...[...inflightBatches].flatMap(b=>b.jobs)].some(j=>j.sender?.tab?.id===tabId))||Boolean(pendingParagraphs.get(tabId)?.length)||[...deferredParagraphs.values()].some(p=>p.sender?.tab?.id===tabId);const keepLw=inflight&&prior?.lastWord?{...prior.lastWord}:null;const keepDocId=prior?.docId,keepOrigin=prior?.origin,keepCap=Boolean(prior?.dailyCap);clearDeferred(tabId);pendingParagraphs.delete(tabId);docs.delete(tabId);void chrome.storage.session.remove(`doc:${tabId}`);void chrome.storage.session.remove(`started:${tabId}`);if(keepLw&&keepDocId){docs.set(tabId,{docId:keepDocId,origin:keepOrigin||'',updatedAt:Date.now(),paragraphs:{},lastWord:keepLw,dailyCap:keepCap});}}if(change.status==='complete'||change.frozen===false){void retryInstallTab(tabId);checkTabStartup(tabId);void refreshBallMenu();}});
 
 chrome.runtime.onInstalled.addListener(async({reason})=>{if(reason!=='install'&&reason!=='update')return;
  if(chrome.contextMenus){await chrome.contextMenus.removeAll();chrome.contextMenus.create({id:BALL_MENU,title:'语境通',contexts:['page','selection','link','image'],visible:false});chrome.contextMenus.create({id:BALL_SHOW_MENU,parentId:BALL_MENU,title:'显示悬浮球',contexts:['page','selection','link','image']});void refreshBallMenu();}

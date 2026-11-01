@@ -106,3 +106,29 @@ run("receiveCard({word:'茶',tokenId:'0',paragraphId:'pend',sentenceEn:'Tea is a
 assert.equal(find('sentence-en-hit').textContent,'Tea');
 assert.doesNotMatch(text(),/语境翻译加载中|还没好/);
 console.log('PASS sidepanel waitingAlign:true pending -> 8s delayed -> ready clears waiting');
+
+// A: stale pageResult.busy + paragraph align_failed → failed UI (not 还没好)
+run("clearCardWork();latest={docId:'doc',paragraphs:{p1:{status:'align_failed',error:{code:'align_failed'},translation:'Tea is a drink.'}}};receiveCard({word:'茶',tokenId:'0',paragraphId:'p1',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'chá',gloss:'tea'}})");
+run("(()=>{const s=cardWaits.get(cardKey(active))||{};s.pageResult={busy:true,failed:false,translation:''};s.retrying=true;cardWaits.set(cardKey(active),s);renderCards();})()");
+assert.match(text(),/翻译失败/);
+assert.doesNotMatch(text(),/还没好/);
+assert.match(text(),/重试/);
+console.log('PASS A fail wins over stale page busy/waiting');
+
+// B: refresh with terminal error paragraph keeps the open card and shows 翻译失败
+run("clearCardWork();latest={docId:'doc',paragraphs:{p1:{status:'error',error:{code:'timeout',message:'翻译请求超时，正在自动重试'},translation:''}},lastWord:{word:'茶',tokenId:'0',paragraphId:'p1',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'chá',gloss:'tea'}}};active=null;queue=[];");
+run("(()=>{const lw=latest.lastWord,para=latest.paragraphs[lw.paragraphId];if((lw.waitingAlign||lw.alignNote==='还没好')&&para&&['error','offline','align_failed'].includes(para.status)){lw.waitingAlign=false;lw.alignNote='翻译失败';lw.sentenceEn='翻译失败';}receiveCard(lw);})()");
+assert.match(text(),/茶/);
+assert.match(text(),/翻译失败/);
+assert.doesNotMatch(text(),/还没好/);
+console.log('PASS B timeout/error keeps card with 翻译失败');
+
+// C: after 还没好, late PANEL_WORD success fills EN without re-click
+run("clearCardWork();latest={docId:'doc',paragraphs:{}};receiveCard({word:'茶',tokenId:'0',paragraphId:'late',sentenceEn:'还没好',alignNote:'还没好',waitingAlign:true,lexicon:{pinyin:'chá',gloss:'tea'}})");
+run("(()=>{const s=cardWaits.get(cardKey(active))||{};s.since=Date.now()-9000;cardWaits.set(cardKey(active),s);renderCards();})()");
+assert.match(text(),/还没好，再等一下/);
+run("receiveCard({word:'茶',tokenId:'0',paragraphId:'late',sentenceEn:'Tea is a drink.',alignNote:'',waitingAlign:false,highlightEn:'Tea',highlightSpan:[0,3],lexicon:{pinyin:'chá',gloss:'tea'}})");
+assert.equal(find('sentence-en-hit').textContent,'Tea');
+assert.match(text(),/Tea\s+is a drink/);
+assert.doesNotMatch(text(),/还没好|语境翻译加载中/);
+console.log('PASS C late success after 还没好 fills EN');

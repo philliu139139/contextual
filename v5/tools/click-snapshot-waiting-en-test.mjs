@@ -197,3 +197,24 @@ function setup(){
   assert.equal(finalPanel.alignNote, '', 'alignment completion clears 还没好');
   console.log('PASS click-snapshot-waiting-en: early click while translate in-flight → waitingAlign:true → ready clears waiting');
 }
+
+{
+  // A (background): /v1/align terminal failure writes docs.paragraphs align_failed and emits PANEL_WORD with 翻译失败 (not stuck on 还没好)
+  const h=setup();
+  await h.drain([h.request()]);
+  vm.runInContext(`
+    fetch=async(url,init)=>{
+      const body=JSON.parse(init.body);events.push({url,body});
+      return {ok:false,status:500,json:async()=>({error:{code:'upstream_500',message:'fail'}})};
+    };
+  `,h.ctx);
+  await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'uk',token:{w:'英國',i:5},lexicon:{pinyin:'Yīngguó',gloss:'Britain'}},h.sender);
+  const waiting=h.panelsOf()[0];
+  assert.equal(waiting.alignNote,'还没好');
+  await h.advance(5000);
+  const failed=h.panelsOf().at(-1);
+  assert.equal(failed.waitingAlign,false,'terminal align fail clears waitingAlign');
+  assert.equal(failed.alignNote,'翻译失败','terminal align fail sets alignNote 翻译失败');
+  assert.ok(['error','align_failed'].includes(vm.runInContext('docs.get(1).paragraphs.uk.status',h.ctx)));
+  console.log('PASS click-snapshot-waiting-en: terminal /v1/align fail writes align_failed and emits PANEL_WORD 翻译失败');
+}
