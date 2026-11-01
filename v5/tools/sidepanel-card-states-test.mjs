@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+function element(tag='div'){
+  return {tag,children:[],dataset:{},attributes:{},handlers:{},textContent:'',
+    append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},
+    setAttribute(name,value){this.attributes[name]=value},addEventListener(name,callback){this.handlers[name]=callback}};
+}
+const elements=new Map(),timers=new Map();let now=0,timerId=0;
+const select=selector=>{if(!elements.has(selector))elements.set(selector,element());return elements.get(selector)};
+const context=vm.createContext({URLSearchParams,location:{search:'?tabId=1'},
+  Date:{now:()=>now},setTimeout(callback,delay){timers.set(++timerId,{callback,at:now+delay});return timerId},clearTimeout(id){timers.delete(id)},
+  document:{querySelector:select,createElement:element,createTextNode:text=>({textContent:text})},
+  chrome:{runtime:{getURL:path=>path,sendMessage:async()=>({ok:true})}},
+  fetch:async path=>({json:async()=>path.includes('zh-tags')?{'躺平':['slang']}:{'躺平':[{id:123,by:'reader',text:'躺平。',en:'Lie flat.'}]}})});
+const source=fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8');
+vm.runInContext(source.slice(0,source.indexOf('function resetPage(')),context);
+const run=script=>vm.runInContext(script,context);
+const descendants=node=>[node,...(node.children||[]).flatMap(descendants)];
+const nodes=()=>descendants(select('#large-card-host'));
+const find=className=>nodes().find(node=>node.className===className);
+const text=()=>nodes().map(node=>node.textContent).join(' ');
+const tick=async()=>{for(let step=0;step<10;step++)await Promise.resolve()};
+async function advance(milliseconds){now+=milliseconds;for(const [id,timer] of [...timers])if(timer.at<=now){timers.delete(id);timer.callback()}await tick()}
+
+run("latest={docId:'doc',paragraphs:{}};active={word:'茶',tokenId:'1',paragraphId:'p',sentenceEn:'还没好',alignNote:'还没好',lexicon:{pinyin:'chá',gloss:'tea'}};queue=[active];renderCards()");
+assert.match(text(),/tea/);
+assert.match(text(),/语境翻译加载中…/);
+assert.equal(find('context-skeleton').attributes['aria-hidden'],'true');
+assert.equal(find('context-status').attributes['aria-live'],'polite');
+await advance(7999);assert.doesNotMatch(text(),/还没好，再等一下/);
+run('renderCards()');await advance(1);assert.match(text(),/还没好，再等一下/);
+await advance(22000);assert.match(text(),/还没好，再等一下/,'30s is an acceptance deadline, not a product error timer');
+run("active={...active,sentenceEn:'Tea is a drink.',alignNote:'',highlightEn:'Tea',highlightSpan:[0,3]};queue=[active];renderCards()");
+assert.equal(find('sentence-en-hit').textContent,'Tea');
+assert.doesNotMatch(text(),/语境翻译加载中|还没好/);
+
+run("active={...active,partial:true,alignNote:'部分未译'};queue=[active];renderCards()");
+assert.match(text(),/部分未译/);assert.ok(find('context-retry'));
+assert.equal(find('sentence-en-hit'),undefined,'partial cannot display an unconfirmed highlight');
+run("active={...active,partial:false,alignNote:'对齐失败'};queue=[active];renderCards()");
+assert.match(text(),/翻译失败/);assert.doesNotMatch(text(),/对齐失败/);
+
+run("queue=[{word:'一',lexicon:{pinyin:'yī'}},{word:'二',lexicon:{pinyin:'èr'}},active];renderCards()");
+assert.equal(select('#compact-cards').children.length,1);
+const previous=descendants(select('#compact-cards')).find(node=>node.tag==='button');
+assert.equal(previous.textContent,'‹ 上一个：二 èr');
+assert.equal(previous.title,previous.textContent);previous.handlers.click();
+assert.equal(run('active.word'),'二');
+assert.match(select('#compact-cards').children.map(node=>descendants(node).map(child=>child.textContent).join(' ')).join(' '),/上一个：茶/);
+
+run("active={word:'躺平',paragraphId:'slang',sentenceEn:'Lie flat.',localAlignLabel:'本地对齐（参考）',lexicon:{gloss:'lie flat'}};queue=[active];renderCards()");await tick();
+const gloss=find('word-gloss');assert.ok(descendants(gloss).some(node=>node.textContent==='slang · 参考'));
+const examples=find('offline-examples');assert.ok(descendants(examples.children[0]).some(node=>node.textContent==='本地对齐（参考）'));
+assert.equal(find('tatoeba-attr').textContent,'Tatoeba #123 · @reader');
+assert.equal(examples.children.at(-1).className,'example-attributions');
+console.log('PASS sidepanel card states: A/B 8s, 30s remains B, result clears waiting, partial/failure, one keyboard history button, reference and attribution');
+
+let pageState={busy:false,partial:true,failed:false,translation:'Tea is a drink.',available:true},clicks=0;
+context.chrome.scripting={executeScript:async options=>{assert.equal(options.target.tabId,1);if(options.args[2]){clicks++;pageState={...pageState,busy:true}}return [{result:{...pageState}}]}};
+run("clearCardWork();active={word:'茶',tokenId:'1',paragraphId:'p',sentenceEn:'Tea is a drink.',partial:true,alignNote:'部分未译',lexicon:{gloss:'tea'}};queue=[active];renderCards()");
+const retry=find('context-retry');const first=retry.handlers.click();const second=retry.handlers.click();await Promise.all([first,second]);
+assert.equal(clicks,1,'repeated card clicks share one page retry');assert.match(text(),/语境翻译加载中…/);assert.doesNotMatch(text(),/部分未译/);
+await advance(8000);assert.match(text(),/还没好，再等一下/);
+pageState={...pageState,busy:false,partial:false,translation:'Tea is ready.'};await run('syncRetry(active)');
+assert.match(text(),/Tea is ready\./);assert.doesNotMatch(text(),/还没好|部分未译/);
+run("active={...active,partial:true,alignNote:'部分未译'};cardWaits.clear();renderCards()");
+pageState={...pageState,busy:true,partial:true};await advance(500);
+assert.match(text(),/语境翻译加载中…/,'page initiated retry reaches card');assert.equal(clicks,1,'observation does not launch another request');
+pageState={...pageState,busy:false,failed:true};await run('syncRetry(active)');assert.match(text(),/翻译失败/);
+let resolveOld;
+context.chrome.scripting.executeScript=()=>new Promise(resolve=>{resolveOld=resolve});
+const oldResult=run('syncRetry(active)');run("clearCardWork();latest={docId:'new'};active={word:'水',paragraphId:'water',sentenceEn:'Water',lexicon:{gloss:'water'}};queue=[active];renderCards()");
+resolveOld([{result:{busy:true}}]);await oldResult;assert.doesNotMatch(text(),/语境翻译加载中/,'stale injection result cannot affect another document');
+run("clearCardWork();receiveCard({word:'一',paragraphId:'one',sentenceEn:'One'});receiveCard({word:'二',paragraphId:'two',sentenceEn:'Two'});selectCard(queue[0]);receiveCard({word:'二',paragraphId:'two',sentenceEn:'Two updated'})");
+assert.equal(run('active.word'),'一','background update does not steal selected history');
+run('clearCardWork()');await advance(8000);assert.equal(run('active.word'),'一');
+console.log('PASS shared retry: double click deduplication, page→card loading, failure, completion, stale injection guard and history refresh');
+
+const retryFunction=run('pageRetryState').toString();let pageClicks=0;
+function root(translation){
+ const button={disabled:false,click(){pageClicks++;this.disabled=true}};
+ const selectors={'.translation':{textContent:translation},'button.retry':button,'.status':{textContent:' · 部分未译'},'.partial':{}};
+ return {button,querySelector:selector=>selectors[selector],querySelectorAll:()=>[]};
+}
+const firstRoot=root('Same sentence.'),secondRoot=root('Same sentence.');
+const pageTokens=[{dataset:{paragraphId:'one'}},{dataset:{paragraphId:'two'}}];
+const parent={querySelectorAll:selector=>selector==='[data-zhext-owned]'?[{shadowRoot:firstRoot},{shadowRoot:secondRoot}]:pageTokens};
+pageTokens.forEach(token=>token.parentElement=parent);
+const pageDocument={querySelectorAll:()=>pageTokens,querySelector:()=>null};
+const bridge=vm.runInNewContext('('+retryFunction+')',{document:pageDocument});
+assert.equal(bridge('two','Same sentence.',true).busy,true);
+assert.equal(firstRoot.button.disabled,false,'split paragraphs with identical English retry the correct part');assert.equal(secondRoot.button.disabled,true);
+bridge('two','Same sentence.',true);assert.equal(pageClicks,1,'page disabled state prevents duplicate requests');
+assert.equal(bridge('missing','Same sentence.',true),null);assert.equal(pageClicks,1,'unknown paragraph never retries another paragraph');
+console.log('PASS actual injected bridge: split paragraph selection, duplicate page click guard, missing target');

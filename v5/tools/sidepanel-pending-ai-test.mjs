@@ -18,8 +18,9 @@ const source=fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8')
 vm.runInContext(source.slice(0,source.indexOf('function resetPage(')),ctx);
 vm.runInContext("active={word:'茶',paragraphId:'p',sentenceZh:'茶是传统饮料。',sentenceEn:'还没好',lexicon:{pinyin:'chá',gloss:'tea'}};queue=[active];renderCards()",ctx);
 const card=elements.get('#large-card-host').children[0];
-assert.ok(card.children.some(child=>child.textContent==='还没好'),'card retains its pending copy');
-assert.ok(card.children.some(child=>child.textContent==='tea'),'local gloss is immediately available');
+const descendants=node=>[node,...(node.children||[]).flatMap(descendants)];
+assert.ok(descendants(card).some(child=>child.textContent==='语境翻译加载中…'),'card retains its pending copy');
+assert.ok(descendants(card).some(child=>child.textContent==='tea'),'local gloss is immediately available');
 const ai=card.children.find(child=>child.className==='ai-box');
 const button=ai.children.find(child=>child.tag==='button');
 await button.handlers.click();
@@ -27,4 +28,4 @@ assert.equal(requests.length,1);
 assert.equal(requests[0].type,'AI_REQUEST');
 assert.equal(requests[0].payload.sentenceEn,'');
 assert.equal(requests[0].payload.sentenceZh,'茶是传统饮料。');
-console.log('PASS sidepanel-pending-ai: local gloss and 还没好 stay on card; AI English context is empty');
+console.log('PASS sidepanel-pending-ai: local gloss and loading state stay on card; AI English context is empty');

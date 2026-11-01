@@ -1,29 +1,63 @@
-.side-panel-page{margin:0;min-width:280px}.standalone-panel{width:100%;height:100vh;min-height:100vh}.standalone-panel .panel-header{display:flex;align-items:center;gap:8px;padding:10px}.status-pill{font:12px system-ui;color:#597466}.standalone-panel .overview{padding:16px}.standalone-panel .cards-layer{position:absolute;inset:54px 0 0;background:#f7faf7;overflow:auto}.standalone-panel .card-scroll{overflow:auto;max-height:calc(100vh - 70px);padding:12px}.standalone-panel .card-handle{border:0;background:transparent;padding:12px;color:#436c57;cursor:pointer}.word-token{border-radius:5px;background:rgba(98,153,124,.16);padding:6px 8px;margin:3px;color:#1d372b;cursor:pointer}.word-token.is-active{background:rgba(98,153,124,.38)}.word-state-controls{display:flex;gap:6px;margin:10px 0}.word-state-button{border:1px solid #a6c1b0;border-radius:8px;background:#f3f8f4;padding:6px 10px;color:#365d48}.word-state-button[aria-pressed=true]{background:#397459;color:#fff}.ai-box{margin-top:16px;padding:12px;background:#edf4ef;border-radius:12px}.ai-box button{margin:4px}.ai-status{font-size:13px;color:#51675a}.status-pill[data-state=offline]{color:#a04436}
-.standalone-panel>.overview{position:relative;inset:auto;overflow:auto;min-height:0;flex:1;padding:16px;z-index:auto}.standalone-panel>.cards-layer[hidden]{display:none}.standalone-panel>.cards-layer:not([hidden]){position:absolute;inset:54px 0 0;z-index:2}.standalone-panel{display:flex;flex-direction:column}.standalone-panel .panel-header{flex:0 0 auto}
-
-.word-tags{display:flex;flex-wrap:wrap;gap:6px;margin:.35em 0}
-.tag-badge{font:12px/1.3 system-ui;padding:.15em .55em;border-radius:999px;background:#f3efe6;color:#5a4a2e}
-.tag-badge.tag-ref{border:1px solid #c9b896}
-.offline-examples{margin:.6em 0 0;padding:.5em .65em;border-radius:10px;background:#f7faf8}
-.offline-examples h3{margin:0 0 .35em;font:600 13px system-ui;color:#2f4f40}
-.offline-example{margin:.45em 0}
-.offline-example .example-zh{margin:0;font:14px/1.45 system-ui}
-.offline-example .example-en{margin:.15em 0 0;font:13px/1.4 system-ui;color:#4a5c52}
-.tatoeba-attr{font:11px/1.3 system-ui;color:#6a7f72;text-decoration:underline}
-.local-align-label{font:12px system-ui;color:#8a4b1c;margin:.35em 0}
-.offline-examples-empty{font:13px system-ui;color:#74847a;margin:0}
-
-.sentence-en{font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif;color:#3d5c4c;margin:.5em 0}.sentence-en-hit{background:rgba(98,153,124,.38);border-radius:3px;padding:0 .12em}
-
-.align-note{font:12px system-ui;color:#9a5b2e;margin:.25em 0}
-/* Card stack must scroll; gloss above sentence, no clip */
-.standalone-panel>.cards-layer:not([hidden]){display:flex;flex-direction:column;overflow:hidden;inset:54px 0 0}
-.standalone-panel .card-handle{flex:0 0 auto}
-.standalone-panel .card-scroll{flex:1 1 auto;min-height:0;overflow:auto;max-height:none;padding:12px 12px 24px;-webkit-overflow-scrolling:touch}
+:root{--warn-ink:#9a5b2e;--ref-line:#c9b896;--ref-surface:#f3efe6;--ref-ink:#5a4a2e;--local-ink:#8a4b1c;--wait-mix:55%}
+:root[data-theme="dark"]{--warn-ink:#d4a574;--ref-line:var(--line);--ref-surface:var(--panel);--ref-ink:var(--muted);--local-ink:var(--warn-ink);--wait-mix:40%}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme="light"]){color-scheme:dark;--paper:#15251f;--surface:#1c3028;--panel:#192b24;--ink:#e0ece5;--muted:#a4bcb0;--line:#304a3e;--accent:#a5d3c0;--chip:#315b50;--chip-ink:#edf5f1;--halo:#2d5148;--stamp:#a5d3c0;--stamp-ink:#173c2e;--warn-ink:#d4a574;--ref-line:var(--line);--ref-surface:var(--panel);--ref-ink:var(--muted);--local-ink:var(--warn-ink);--wait-mix:40%}
+}
+.side-panel-page{margin:0;min-width:280px;background:var(--paper);color:var(--ink)}
+.standalone-panel{width:100%;height:100vh;min-height:100vh;display:flex;flex-direction:column}
+.standalone-panel .panel-header{display:flex;align-items:center;gap:8px;padding:10px;flex:0 0 auto}
+.status-pill{font:12px system-ui;color:var(--muted)}
+.status-pill[data-state=offline]{color:var(--warn-ink)}
+.standalone-panel>.overview{position:relative;inset:auto;overflow:auto;min-height:0;flex:1;padding:16px;z-index:auto}
+.standalone-panel>.cards-layer[hidden]{display:none}
+.standalone-panel>.cards-layer:not([hidden]){position:absolute;inset:54px 0 0;z-index:2;display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
+.standalone-panel .card-handle{flex:0 0 auto;border:0;background:var(--panel);padding:12px;color:var(--accent);cursor:pointer}
+.standalone-panel .card-scroll{flex:1 1 auto;min-height:0;overflow:auto;max-height:none;padding:12px 12px 24px}
 .standalone-panel .large-card-host{min-height:0}
-.standalone-panel .large-card{position:relative;overflow:visible}
-.standalone-panel .word-gloss{position:relative;z-index:1;margin:.35em 0;color:#3a5245;font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif}
-.standalone-panel .sentence-en{position:relative;z-index:0;clear:both;margin:.6em 0 .4em}
-.standalone-panel .align-note{margin:.25em 0 .6em;color:#9a5b2e;font:12px system-ui}
-.standalone-panel .ai-box{margin-top:12px;margin-bottom:16px}
-.standalone-panel .word-card.large-card{max-height:none;overflow:visible}
+.standalone-panel .word-card.large-card{position:relative;max-height:none;overflow:visible;border-radius:10px;border:1px solid var(--line);background:var(--surface)}
+.standalone-panel .large-card-header{border-radius:10px 10px 0 0}
+.standalone-panel .word-hsk,.standalone-panel .word-gloss,.standalone-panel .word-context{margin:8px 12px;min-width:0}
+.standalone-panel .word-hsk{color:var(--muted);font:12px system-ui}
+.standalone-panel .word-gloss{position:relative;z-index:1;color:var(--ink);font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif;width:auto;align-self:stretch}
+.word-tags{display:inline}
+.tag-badge{display:inline-block;white-space:nowrap;font:11px/1.2 system-ui;padding:2px 6px;border-radius:6px;background:var(--ref-surface);color:var(--ref-ink);margin-inline-end:6px;vertical-align:baseline}
+.tag-badge.tag-ref{border:1px solid var(--ref-line)}
+.standalone-panel .compact-cards:not(:empty){margin-bottom:8px}
+.previous-card{display:block;width:100%;min-height:28px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:12px/1.4 system-ui;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.previous-card:hover,.context-retry:hover{background:var(--chip)}
+.previous-card:focus-visible,.context-retry:focus-visible,.word-state-button:focus-visible,.ai-box button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sentence-en{font:13px/1.45 system-ui,"Noto Sans CJK SC",sans-serif;color:var(--ink);margin:0 0 8px;overflow-wrap:anywhere}
+.sentence-en-hit{background:var(--chip);color:var(--chip-ink);border-radius:3px;padding:0 .12em}
+.align-note{font:12px/1.45 system-ui;color:var(--warn-ink);margin:4px 0}
+.context-skeleton{height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);display:flex;flex-direction:column;justify-content:space-around;margin-bottom:8px}
+.context-skeleton span{display:block;width:100%;height:10px;border-radius:4px;background:linear-gradient(100deg,var(--line) 25%,var(--surface) 50%,var(--line) 75%);background-size:200% 100%;animation:context-shimmer 1.8s linear infinite}
+.context-skeleton span:last-child{width:72%}
+.context-status{font:12px/1.45 system-ui;color:var(--muted)}
+.context-progress{height:2px;margin-top:8px;overflow:hidden;background:var(--line)}
+.context-progress span{display:block;height:100%;width:40%;background:var(--accent);animation:context-slide 1.6s ease-in-out infinite}
+.context-delayed{border:1.5px solid var(--accent);border-radius:8px;padding:10px 12px;background:color-mix(in srgb,var(--chip) var(--wait-mix),var(--surface));font-size:13px;font-weight:600;color:var(--ink)}
+.context-notice{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font:13px/1.45 system-ui;color:var(--warn-ink)}
+.context-info{flex:none;display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid var(--muted);border-radius:50%;color:var(--muted);font:11px/1 system-ui}
+.context-retry{margin-left:auto;min-height:28px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--accent);font:12px/1.4 system-ui}
+.context-retry:disabled{opacity:.6;cursor:default}
+.offline-examples{min-width:0;margin:8px 12px 0;padding:8px 10px;border-radius:10px;background:var(--paper)}
+.offline-example-header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 8px}
+.offline-examples h3{margin:0;font:600 13px system-ui;color:var(--ink)}
+.local-align-label{font:12px/1.4 system-ui;color:var(--local-ink);margin-left:auto;white-space:nowrap}
+.offline-example{margin:8px 0}
+.offline-example .example-zh{margin:0;font:14px/1.45 system-ui;overflow-wrap:anywhere}
+.offline-example .example-en{margin:2px 0 0;font:13px/1.4 system-ui;color:var(--muted);overflow-wrap:anywhere}
+.example-attributions{min-width:0;margin-top:8px}
+.tatoeba-attr{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px/1.3 system-ui;color:var(--muted);text-decoration:underline}
+.offline-examples-empty{font:13px system-ui;color:var(--muted);margin:8px 0 0}
+.word-state-controls{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.word-state-button{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px 10px;color:var(--ink)}
+.word-state-button[aria-pressed=true]{background:var(--stamp);color:var(--stamp-ink)}
+.standalone-panel .ai-box{margin:12px 12px 16px;padding:12px;background:var(--panel);border-radius:12px}
+.ai-box button{margin:4px;background:var(--surface);color:var(--accent);border:1px solid var(--line);border-radius:6px;min-height:28px}
+.ai-status{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.card-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@keyframes context-shimmer{to{background-position:-200% 0}}
+@keyframes context-slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){.context-skeleton span,.context-progress span{animation:none}.context-progress span{transform:none;width:40%}.standalone-panel .cards-layer{transition:none}}
+@media(max-width:319px){.word-tags:not(:empty){display:block;margin-bottom:4px}}
