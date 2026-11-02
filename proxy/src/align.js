@@ -30,15 +30,14 @@ Rules:
 7. English indexes MUST stay in [0, enWordCount-1] when enWordCount is given; Chinese indexes in [0, tokenCount-1]. Never invent past-the-end indexes.
 7. Never echo English. No pairs/groups/translation. Empty → {"a":""}.`;
 
-const SENT_END = /[。！？；!?;…]+[”’」』）)]*$/u;
 const HAS_LETTER = /[\p{L}\p{N}]/u;
 const FUNC_WORD = new Set("的了着过過在是和与與及或也都不就而被把从從对對向以于於等其这這那我你他她它们們之乎哉矣吗呢吧啊么同并並既已又还還很更最太不没无無非只才為为亦所自至起".split(""));
-export function isContentToken(tok) {
+function isContentToken(tok) {
   const t = tok?.t ?? tok;
   return typeof t === "string" && HAS_LETTER.test(t) && !FUNC_WORD.has(t);
 }
 
-export function tokenRanges(paragraph, tokens) {
+function tokenRanges(paragraph, tokens) {
   let cursor = 0;
   return tokens.map((tok) => {
     let at = paragraph.indexOf(tok.t, cursor);
@@ -82,7 +81,7 @@ function unescapeJsonString(m) {
 }
 
 // English whitespace-word spans: [[start,end), ...] into translation.
-export function englishWordSpans(translation) {
+function englishWordSpans(translation) {
   const spans = [];
   const re = /\S+/g;
   let m;
@@ -91,7 +90,7 @@ export function englishWordSpans(translation) {
 }
 
 // Parse compact a-entries: word form "i-j=p-q" / "i=p" (preferred) or legacy char form "i-j:s-e".
-export function parseOffsetEntries(aField) {
+function parseOffsetEntries(aField) {
   const blob = Array.isArray(aField)
     ? aField.map((x) => (typeof x === "string" ? x : "")).join(";")
     : String(aField ?? "");
@@ -478,56 +477,4 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
     neurons: anyNeurons ? Math.round(neurons * 1000) / 1000 : null,
     modelCalls
   };
-}
-
-// Retained only for offline unit tests of the retired chunker; align endpoint no longer calls it.
-export function chunkParagraph(paragraph, tokens, maxTokens = 36) {
-  const CLAUSE_END = /[，、；：,;:]/u;
-  const ranges = tokenRanges(paragraph, tokens);
-  const sentences = [];
-  let cur = [];
-  tokens.forEach((tok, i) => {
-    cur.push(i);
-    if (SENT_END.test(tok.t)) { sentences.push({ idx: cur, hadLetterlessTail: false }); cur = []; }
-  });
-  if (cur.length) sentences.push({ idx: cur, hadLetterlessTail: false });
-  for (let k = sentences.length - 1; k > 0; k--) {
-    if (!sentences[k].idx.some((i) => HAS_LETTER.test(tokens[i].t))) {
-      sentences[k - 1].idx = sentences[k - 1].idx.concat(sentences[k].idx);
-      sentences[k - 1].hadLetterlessTail = true;
-      sentences.splice(k, 1);
-    }
-  }
-  const pieces = [];
-  for (const sentence of sentences) {
-    if (sentence.idx.length <= maxTokens) { pieces.push(sentence.idx); continue; }
-    const letterCount = sentence.idx.reduce((n, i) => n + (HAS_LETTER.test(tokens[i].t) ? 1 : 0), 0);
-    const overage = sentence.idx.slice(maxTokens);
-    if (sentence.hadLetterlessTail && letterCount <= maxTokens && overage.every((i) => !HAS_LETTER.test(tokens[i].t))) {
-      pieces.push(sentence.idx); continue;
-    }
-    let piece = [];
-    const clausePieces = [];
-    for (const i of sentence.idx) {
-      piece.push(i);
-      if (CLAUSE_END.test(tokens[i].t) || SENT_END.test(tokens[i].t)) { clausePieces.push(piece); piece = []; }
-    }
-    if (piece.length) clausePieces.push(piece);
-    for (const p of clausePieces) {
-      if (p.length <= maxTokens) pieces.push(p);
-      else for (let start = 0; start < p.length; start += maxTokens) pieces.push(p.slice(start, start + maxTokens));
-    }
-  }
-  const chunks = [];
-  let acc = [];
-  for (const p of pieces) {
-    if (acc.length && acc.length + p.length > maxTokens) { chunks.push(acc); acc = []; }
-    acc = acc.concat(p);
-  }
-  if (acc.length) chunks.push(acc);
-  return chunks.map((idx) => {
-    const start = ranges[idx[0]]?.[0] ?? 0;
-    const end = ranges[idx[idx.length - 1]]?.[1] ?? paragraph.length;
-    return { idx, text: paragraph.slice(start, end), offset: start };
-  });
 }
