@@ -1,3 +1,4 @@
+import { selfCheck as measureSelfCheck } from "./measure-streaming.mjs";
 import assert from "node:assert/strict";
 import { fetchHandler, resetBudgetTripForTests, chargeBudget, DEFAULTS } from "../src/index.js";
 
@@ -1228,4 +1229,9 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   const jsonBody = await streamRes.json();
   assert.equal(jsonBody.cached, true);
   console.log("ok cache hit ignores stream request and returns application/json at once");
+}
+
+{
+  measureSelfCheck();
+  console.log("ok measure-streaming percentile nearest-rank self-check");
 }
