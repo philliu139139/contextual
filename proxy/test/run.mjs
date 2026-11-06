@@ -117,7 +117,7 @@ const alignInput = {
   const { fetchHandler: fh } = await import("../src/index.js");
   const store = new Map();
   const env = {
-    PROVIDER: "workers-ai", PROMPT_VERSION: "t", MODEL_VERSION: "m",
+    PROVIDER: "workers-ai", PROMPT_VERSION: "t", MODEL_VERSION: "@cf/zai-org/glm-4.7-flash",
     CACHE: { async get(k, t) { const v = store.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { store.set(k, v); } },
     AI: { async run() { return { choices: [{ message: { content: '{"translation":"A few foreign friends and I took a walk.","pairs":[["和","oreig"],["几位","A few"],["外国","foreign"],["朋友","friends"],["散步","took a walk"]],"groups":[["外国朋友","foreign friends"]]}' } }], usage: { neurons: 2.5 } }; } }
   };

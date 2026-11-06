@@ -5,6 +5,15 @@ import { ALIGN_PROMPT_V4, ALIGN_EXISTING_COMPACT, alignParagraph, normalizePairs
 export const DEFAULTS = Object.freeze({ alignFirstTimeoutMs: 20000, translateHedgeMs: 4000, alignMaxTokens: 1536, alignRetryMaxTokens: 1792, alignMaxTokensCap: 2048, translateMaxTokens: 1024, translateTimeoutMs: 20000, translateRetryMaxTokens: 2048 });
 
 const AI_MODEL = "@cf/zai-org/glm-4.7-flash";
+export const WORKERS_AI_MODELS = Object.freeze([AI_MODEL, "@cf/qwen/qwen3-30b-a3b-fp8"]);
+export function modelVersion(env) {
+  if (env.PROVIDER === "openai") return env.OPENAI_MODEL || "unconfigured";
+  if (env.PROVIDER === "deepseek") return env.DEEPSEEK_MODEL || "deepseek-chat";
+  if (env.PROVIDER !== "workers-ai") return "mock";
+  const model = env.MODEL_VERSION || AI_MODEL;
+  if (!WORKERS_AI_MODELS.includes(model)) throw new Error("invalid_model_config");
+  return model;
+}
 const AI_DAILY_LIMIT = 10;
 const REQUESTS_PER_MINUTE = { align: 30, translate: 60, ai: 10 };
 const MAX_BODY_BYTES = 32 * 1024;
@@ -126,7 +135,7 @@ async function callModelImpl(env, provider, system, input, usage, opts) {
   if (provider === "workers-ai") {
     if (!env.AI || typeof env.AI.run !== "function") throw new Error("AI binding unavailable");
     usage.called = true;
-    const run = env.AI.run(AI_MODEL, {
+    const run = env.AI.run(modelVersion(env), {
       messages: [
         { role: "system", content: system },
         { role: "user", content: JSON.stringify(input) }
@@ -142,7 +151,13 @@ async function callModelImpl(env, provider, system, input, usage, opts) {
     const neurons = Number(output?.usage?.neurons);
     if (Number.isFinite(neurons)) usage.neurons = neurons;
     if (typeof output === "string") return output;
-    return output?.choices?.[0]?.message?.content ?? output?.response ?? output?.result ?? "";
+    const message = output?.choices?.[0]?.message;
+    const text = message?.content ?? output?.response ?? output?.result ?? "";
+    if (message?.refusal || output?.refusal || usage.finish_reason === "content_filter" || typeof text !== "string" || (!text.trim() && (message?.reasoning_content || message?.reasoning))) {
+      usage.neurons ??= ESTIMATE_NEURONS[opts.endpoint] || 8;
+      throw new Error("AI response refused or invalid");
+    }
+    return text;
   }
   if (provider === "deepseek") {
     if (!env.DEEPSEEK_API_KEY) throw new Error("DeepSeek key unavailable");
@@ -268,7 +283,7 @@ async function modelResult(env, system, input, opts = {}) {
       return { raw: "", provider: selected, mode: "mock", error: msg, usage, callPromise, isSettled };
     }
     const classified = classifyUpstreamError(err);
-    return { raw: "", provider: selected, mode: "error", error: msg, errorCode: classified.code, httpStatus: classified.http, usage, callPromise, isSettled };
+    return { raw: "", provider: selected, mode: "error", error: msg, errorCode: classified.code, httpStatus: classified.http, neurons: usage.neurons ?? null, usage, callPromise, isSettled };
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", abort);
@@ -365,7 +380,7 @@ function parseBatchTranslations(raw, expected) {
 }
 
 async function translateCacheKey(env, lang, target, paragraph) {
-  return `translate:${await digest(JSON.stringify([env.MODEL_VERSION || AI_MODEL, env.PROMPT_VERSION || "unknown", env.PROVIDER || "mock", target, lang, paragraph]))}`;
+  return `translate:${await digest(JSON.stringify([modelVersion(env), env.PROMPT_VERSION || "unknown", env.PROVIDER || "mock", target, lang, paragraph]))}`;
 }
 
 async function translateWithHedge(env, input, stallMs, opts = {}, ctx = {}) {
@@ -715,10 +730,10 @@ async function handleAlign(request, env, installId) {
   if (parsed.error) return error(parsed.error, parsed.error === "payload_too_large" ? 413 : 400, "请求格式无效");
   const input = parsed.data;
   if (!validAlignInput(input)) return error("invalid_request", 400, "对齐请求格式无效");
-  const modelVersion = env.MODEL_VERSION || AI_MODEL;
+  const resolvedModel = modelVersion(env);
   const promptVersion = env.PROMPT_VERSION || "unknown";
   const authority = input.translation?.trim() ? input.translation : undefined;
-  const cacheMaterial = JSON.stringify([modelVersion, promptVersion, env.PROVIDER || "mock", input.target, input.lang, input.paragraph, input.tokens, authority]);
+  const cacheMaterial = JSON.stringify([resolvedModel, promptVersion, env.PROVIDER || "mock", input.target, input.lang, input.paragraph, input.tokens, authority]);
   const cacheKey = `align:${await digest(cacheMaterial)}`;
   const cached = await env.CACHE?.get(cacheKey, "json");
   if (cached) return json({ ...cached, cached: true });
@@ -939,11 +954,13 @@ export async function fetchHandler(request, env = {}, ctx = {}) {
     if (env.DEBUG_ALIGN === "1") console.log("cors denied", request.method, url.pathname, String(origin));
     return error("cors_denied", 403, "来源不允许");
   }
+  try { modelVersion(env); }
+  catch { return json({ code: "invalid_model_config", message: "Configured model is not allowed" }, 503, cors || {}); }
   if (url.pathname === "/v1/health" && request.method === "GET") {
     const configured = ["workers-ai", "deepseek", "openai", "mock"].includes(env.PROVIDER) ? env.PROVIDER : "mock";
     const liveAvailable = configured === "workers-ai" ? Boolean(env.AI?.run) : configured === "deepseek" ? Boolean(env.DEEPSEEK_API_KEY) : configured === "openai" ? Boolean(env.OPENAI_BASE_URL && env.OPENAI_MODEL) : false;
     const provider = liveAvailable ? configured : "mock";
-    return json({ ok: true, provider, modelVersion: env.MODEL_VERSION || AI_MODEL, promptVersion: env.PROMPT_VERSION || "unknown", mode: provider === "mock" ? "mock" : "live" }, 200, cors);
+    return json({ ok: true, provider, modelVersion: modelVersion(env), promptVersion: env.PROMPT_VERSION || "unknown", mode: provider === "mock" ? "mock" : "live" }, 200, cors);
   }
   if (!["/v1/align", "/v1/translate", "/v1/ai"].includes(url.pathname) || request.method !== "POST") return error("not_found", 404, "未找到接口");
   const installId = request.headers.get("X-Install-Id") || "";
