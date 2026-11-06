@@ -1,0 +1,21 @@
+# Staging / preview Worker ONLY. Never deploy this name as production.
+# CACHE uses the shared prod KV so global:YYYY-MM-DD budget matches Phil's quota ns.
+name = "contextual-proxy-p1e-cal"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "526dc8c1f4b84c01bc6b50b14e33201f"
+
+[vars]
+PROVIDER = "workers-ai"
+PROMPT_VERSION = "a24-v9"
+MODEL_VERSION = "@cf/zai-org/glm-4.7-flash"
+DAILY_NEURON_CAP = "8000"
+DAILY_REQUEST_CAP = "1500"
+ALLOW_LOCALHOST = "1"

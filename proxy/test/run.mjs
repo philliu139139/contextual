@@ -1181,3 +1181,51 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal([...badEnv.CACHE.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
   console.log("ok P1-C phrase spans, intra-sentence inversion, and content-word reanchor completeness");
 }
+
+{
+  const env = {
+    ...baseEnv,
+    CACHE: new MemoryKV(),
+    AI: {
+      async run(_model, args) {
+        if (args.stream) {
+          const encoder = new TextEncoder();
+          return new ReadableStream({
+            async start(controller) {
+              controller.enqueue(encoder.encode("data: " + JSON.stringify({ choices: [{ delta: { content: "Streaming " } }] }) + "\n\n"));
+              await new Promise(r => setTimeout(r, 10));
+              controller.enqueue(encoder.encode("data: " + JSON.stringify({ choices: [{ delta: { content: "works." } }] }) + "\n\n"));
+              controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              controller.close();
+            }
+          });
+        }
+        return { response: "Streaming works." };
+      }
+    }
+  };
+  const tasks = [];
+  const req = request("/v1/translate", { body: { paragraph: "流式测试。", lang: "zh", target: "en", stream: true }, headers: { Accept: "text/event-stream" } });
+  const res = await fetchHandler(req, env, { waitUntil: (p) => tasks.push(p) });
+  await Promise.all(tasks);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /text/);
+  const text = await res.text();
+  assert.match(text, /event: delta/);
+  assert.match(text, /event: done/);
+  assert.match(text, /Streaming works/);
+  console.log("ok translation streaming SSE protocol (delta + done)");
+}
+
+{
+  const env = { ...baseEnv, CACHE: new MemoryKV() };
+  const firstRes = await call(env, "/v1/translate", { body: { paragraph: "缓存测试。", lang: "zh", target: "en" } });
+  assert.equal(firstRes.response.status, 200);
+
+  const streamReq = request("/v1/translate", { body: { paragraph: "缓存测试。", lang: "zh", target: "en", stream: true }, headers: { Accept: "text/event-stream" } });
+  const streamRes = await fetchHandler(streamReq, env);
+  assert.equal(streamRes.headers.get("content-type"), "application/json; charset=utf-8");
+  const jsonBody = await streamRes.json();
+  assert.equal(jsonBody.cached, true);
+  console.log("ok cache hit ignores stream request and returns application/json at once");
+}
