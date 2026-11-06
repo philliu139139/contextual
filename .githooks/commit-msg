@@ -8,11 +8,27 @@ fi
 FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE")
 FULL_MSG=$(cat "$COMMIT_MSG_FILE")
 
-if echo "$FIRST_LINE" | grep -qE '^Merge '; then
-    exit 0
+# Real merge exemption: only exempt if a real git merge is in progress (MERGE_HEAD exists
+# or explicit GIT_IS_MERGE=1) AND the first line matches standard merge subject convention.
+MERGE_HEAD_FILE="$(git rev-parse --git-path MERGE_HEAD 2>/dev/null || true)"
+IS_REAL_MERGE=0
+if [ -n "$MERGE_HEAD_FILE" ] && [ -f "$MERGE_HEAD_FILE" ]; then
+    IS_REAL_MERGE=1
+elif [ "${GIT_IS_MERGE:-0}" = "1" ]; then
+    IS_REAL_MERGE=1
 fi
 
-if echo "$FULL_MSG" | grep -qE 'codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok'; then
+if [ "$IS_REAL_MERGE" -eq 1 ]; then
+    if echo "$FIRST_LINE" | grep -qE '^Merge '; then
+        exit 0
+    fi
+fi
+
+# Independent legal tag as a whole token (exact match, case-sensitive):
+# codex-magpie | codex-dahl | codex-ifm | cursor-composer | cursor-grok
+TAG_REGEX='(^|[^a-zA-Z0-9_-])(codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok)($|[^a-zA-Z0-9_-])'
+
+if echo "$FULL_MSG" | grep -qE "$TAG_REGEX"; then
     exit 0
 else
     echo "Error: Commit message missing required executor tag (codex-magpie, codex-dahl, codex-ifm, cursor-composer, cursor-grok)." >&2
