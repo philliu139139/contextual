@@ -38,7 +38,7 @@ let calls = 0;
 const seenMax = [];
 const env = {
   PROVIDER: 'workers-ai',
-  MODEL_VERSION: 'test',
+  MODEL_VERSION: '@cf/zai-org/glm-4.7-flash',
   PROMPT_VERSION: 'test',
   CACHE: new MemoryKV(),
   AI: {

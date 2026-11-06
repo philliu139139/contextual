@@ -72,7 +72,7 @@ function enqueueAlign(h, started, ...args) {
   started.push({ args, promise: h.enqueue(...args) });
 }
 
-// --- Unit: while translates pending, zero align fetches ---
+// --- Unit: viewport align may pass background prefetch, but not visible translation ---
 {
   const h = harness({
     latency: (payload) => (isAlign(payload) ? ALIGN_MS : TRANSLATE_MS),
@@ -81,13 +81,17 @@ function enqueueAlign(h, started, ...args) {
     h.enqueue('background', `段${i}`, 1, { docId: 'd', paragraphId: `t${i}` }, { kind: 'translate' }));
   const aligns = Array.from({ length: 10 }, (_, i) =>
     h.enqueue('visible', `段${i}`, 1, { docId: 'd', paragraphId: `a${i}` }, { kind: 'align', translation: 'Early.' }));
-  await h.flush();
-  assert.equal(h.calls.filter((c) => isAlign(c.payload)).length, 0, 'no align while translates queued/inflight');
-  await h.drain([...translates, ...aligns]);
+  await h.advance(500);
+  assert.ok(h.calls.some((c) => isAlign(c.payload)), 'viewport align is not starved by sustained prefetch');
+  const visibleTranslate = h.enqueue('visible', '可见翻译', 1, { docId: 'd', paragraphId: 'visible' }, { kind: 'translate' });
+  const visibleAlign = h.enqueue('visible', '可见对齐', 1, { docId: 'd', paragraphId: 'visible-align' }, { kind: 'align', translation: 'Visible.' });
+  await h.advance(3000);
+  assert.ok(h.calls.some((c) => c.payload.paragraph === '可见翻译'), 'visible translate starts first');
+  assert.equal(h.calls.some((c) => c.payload.paragraph === '可见对齐'), false, 'visible translation keeps align gate');
+  await h.drain([...translates, ...aligns, visibleTranslate, visibleAlign]);
   const kinds = h.calls.map((c) => (isAlign(c.payload) ? 'align' : 'translate'));
   const firstAlign = kinds.indexOf('align');
   const lastTranslate = kinds.lastIndexOf('translate');
-  assert.ok(firstAlign > lastTranslate, `all translates before any align (lastT=${lastTranslate}, firstA=${firstAlign})`);
   const alignCalls = h.calls.filter((c) => isAlign(c.payload));
   const flightAt = (t) => alignCalls.filter((c) => c.at <= t && t < c.at + ALIGN_MS).length;
   const maxAlignFlight = Math.max(0, ...alignCalls.flatMap((c) => [flightAt(c.at), flightAt(c.at + ALIGN_MS - 1)]));
