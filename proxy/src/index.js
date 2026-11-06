@@ -143,7 +143,7 @@ async function callModelImpl(env, provider, system, input, usage, opts) {
       max_tokens: opts.maxTokens ?? DEFAULTS.alignMaxTokens,
       ...(opts.temperature != null ? { temperature: opts.temperature } : {}),
       ...(opts.frequencyPenalty != null ? { frequency_penalty: opts.frequencyPenalty } : {}),
-      chat_template_kwargs: { enable_thinking: false }
+      ...(modelVersion(env).includes("qwen") ? {} : { chat_template_kwargs: { enable_thinking: false } })
     });
     // AI binding cancellation is not guaranteed; modelResult ignores late output.
     const output = await run;
