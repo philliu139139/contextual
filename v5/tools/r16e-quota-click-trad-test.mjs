@@ -111,17 +111,9 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
 await test('C: lookup/segment resolve traditional via simplify map', async () => {
   // Load simplify + emulate lookup/segment from background source
   const simp = fs.readFileSync(new URL('../lib/zh-simplify.js', import.meta.url), 'utf8');
-  const bg = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const dict = JSON.parse(fs.readFileSync(new URL('../data/zh-dict.json', import.meta.url), 'utf8'));
   const ctx = { ZX_CEDICT: { cleanGloss: (g) => [String(g).split('/')[0] || g] }, console };
   vm.runInContext(simp, vm.createContext(ctx));
-  // Eval just segment+lookup by extracting from background — run simplify already done.
-  // Pull function bodies via new Function after importing helpers from a mini harness.
-  const h = harness({ latency: 1 });
-  // harness already loads background; ZX_SIMPLIFY must be available — scheduler-test loads bg without zh-simplify!
-  // Manually inject:
-  vm.runInContext(simp + '\n' + bg.match(/function segment[\s\S]*?return pieces\.map\(\(x,i\)=>\(\{\.\.\.x,i\}\)\);\}/)[0] + '\n' + bg.match(/function lookup[\s\S]*?entries\};\}/)[0], h.ctx);
-  // Actually harness ctx may already have segment/lookup from bg without simplify. Overwrite:
   const code = simp + `
     function segment(text,dict){const seg=new Intl.Segmenter('zh',{granularity:'word'});const inDict=w=>dict[w]||dict[ZX_SIMPLIFY.toSimplified(w)];const pieces=[];for(const part of seg.segment(text)){if(!part.isWordLike){pieces.push({w:part.segment,s:part.index,e:part.index+part.segment.length});continue;}let i=0;while(i<part.segment.length){let found='';for(let n=Math.min(6,part.segment.length-i);n>0;n--){const w=part.segment.slice(i,i+n);if(inDict(w)){found=w;break;}}if(!found)found=Array.from(part.segment.slice(i))[0];pieces.push({w:found,s:part.index+i,e:part.index+i+found.length});i+=found.length;}}return pieces.map((x,i)=>({...x,i}));}
     function lookup(word,dict){const row=dict[word]||dict[ZX_SIMPLIFY.toSimplified(word)];if(!row)return {word,pinyin:'',gloss:'释义待确认',hsk:0,measure:''};const entries=row.slice(2,5).map(x=>({pinyin:x[0]||'',gloss:String(x[1]||''),measure:x[2]||''}));return {word,hsk:row[0]||0,freqRank:row[1]||0,...(entries[0]||{pinyin:'',gloss:'释义待确认',measure:''}),entries};}
