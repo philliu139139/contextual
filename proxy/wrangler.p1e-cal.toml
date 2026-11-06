@@ -1,5 +1,6 @@
 # Staging / preview Worker ONLY. Never deploy this name as production.
 # CACHE uses the shared prod KV so global:YYYY-MM-DD budget matches Phil's quota ns.
+account_id = "f7599db5494b32a6544cbfc8bf498685"
 name = "contextual-proxy-p1e-cal"
 main = "src/index.js"
 compatibility_date = "2026-10-01"

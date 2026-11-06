@@ -26,7 +26,7 @@ const baseEnv = {
       if (args.messages[0].content.includes("\"translation\"")) {
         return { response: `<think>aligning</think>\n\n\`\`\`json\n{"translation":"Friends are kind.","pairs":[["朋友","Friends"],["友善","iends"]],"groups":[]}\n\`\`\`` };
       }
-      return { response: "朋友在本句中指友善的人。" };
+      return { response: "Friends are nice." };
     }
   }
 };
@@ -1207,10 +1207,10 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   const tasks = [];
   const req = request("/v1/translate", { body: { paragraph: "流式测试。", lang: "zh", target: "en", stream: true }, headers: { Accept: "text/event-stream" } });
   const res = await fetchHandler(req, env, { waitUntil: (p) => tasks.push(p) });
-  await Promise.all(tasks);
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type"), /text/);
   const text = await res.text();
+  await Promise.all(tasks);
   assert.match(text, /event: delta/);
   assert.match(text, /event: done/);
   assert.match(text, /Streaming works/);
