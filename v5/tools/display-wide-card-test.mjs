@@ -392,8 +392,9 @@ await runTest('3. 点击侧栏卡片展开下发 PANEL_HOVER 高亮正文词，�
   assert.ok(hoverCollapse, 'must emit PANEL_HOVER with empty tokenIds when collapsed');
 });
 
-// Test 4: R5 wide card uses marker-paired containing sentence without 【n】 leaks (and strips 【n】 on fallback)
-await runTest('4. R5 夹具 A/B 带【n】时宽卡仅展示所在句英文且无标记；标记失败退整段亦去标记', async () => {
+// Test 4: R5 wide card uses marker-paired containing sentence without 【n】 leaks.
+// A broken marker sequence falls back to the one sentence that contains the word.
+await runTest('4. R5 夹具 A/B 带【n】时宽卡仅展示所在句英文且无标记；标记失败时只留所在句', async () => {
   const repro = JSON.parse(
     fs.readFileSync(new URL('./fixtures/r4-wiki-tea-repro.json', import.meta.url), 'utf8')
   );
@@ -513,7 +514,7 @@ await runTest('4. R5 夹具 A/B 带【n】时宽卡仅展示所在句英文且�
   assert.ok(sentText.startsWith('As a global beverage'), 'Paragraph B wide card must start directly with sentence text');
   assert.equal(sent.querySelector('.sentence-en-hit')?.textContent, 'worldwide');
 
-  // 4c. Broken markers fallback -> whole paragraph without 【1】 or 【3】
+  // 4c. Broken markers fall back to the one sentence containing 荈, never the whole paragraph.
   const triggersAfterB = list.querySelectorAll('.narrow-card-trigger');
   triggersAfterB[2].handlers.click();
   await tick(30);
@@ -521,7 +522,8 @@ await runTest('4. R5 夹具 A/B 带【n】时宽卡仅展示所在句英文且�
   sent = expArea.querySelector('.sentence-en');
   sentText = textOf(sent);
   assert.equal(/【\s*\d+\s*】/.test(sentText), false, 'Fallback wide card must strip 【n】 markers');
-  assert.ok(sentText.includes('In pre-Qin') && sentText.includes('Chǔn'), 'Fallback shows whole cleaned text');
+  assert.ok(sentText.includes('Chǔn'), 'Fallback keeps the sentence that contains the word');
+  assert.equal(sentText.includes('In pre-Qin'), false, 'Fallback must not show the rest of the paragraph');
   assert.equal(sent.querySelector('.sentence-en-hit')?.textContent, 'Chǔn');
 });
 

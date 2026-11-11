@@ -529,6 +529,52 @@ await test('1. SSE PARAGRAPH_PARTIAL without tokens still wraps tokens on final 
   await collapseBtn.click();
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
   assert.equal(pEl.querySelectorAll('.zhext-v5-token.is-active').length, 0, 'Collapsing wide card must clear all .is-active highlights on page');
+
+  const worldCard = worldTrigger.closest('article') || worldTrigger.parentElement;
+  const enter = worldCard.handlers?.pointerenter || [];
+  assert.ok(enter.length >= 1, 'Hovering a narrow card must send PANEL_HOVER');
+  for (const fn of enter) await fn({ target: worldCard });
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(worldSpan.classList.contains('is-active'), true, 'Hovering the 世界 card must highlight 世界 on the page');
+  assert.equal(teaSpan.classList.contains('is-active'), false);
+  const leave = worldCard.handlers?.pointerleave || [];
+  for (const fn of leave) await fn({ target: worldCard });
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(worldSpan.classList.contains('is-active'), false, 'Leaving a collapsed card must clear the page highlight');
+
+  assert.equal(
+    spCtx.stripEnMarkers('[1] Tea originated in China. [2] It spread. See [23].', '茶叶起源于中国。后来传到世界。'),
+    'Tea originated in China. It spread. See [23].'
+  );
+  assert.equal(
+    spCtx.stripEnMarkers('1. Tea originated in China. 2. It spread. See [23].', '茶叶起源于中国。后来传到世界。'),
+    'Tea originated in China. It spread. See [23].'
+  );
+  assert.equal(
+    spCtx.stripEnMarkers('1. Tea originated in China. 2. It spread.', '1. 茶叶起源于中国。2. 后来传到世界。'),
+    '1. Tea originated in China. 2. It spread.'
+  );
+  const wide = spCtx.getContainingSentencePair(
+    '茶叶最早起源于中国。中唐以后茶字分成两个。茶也传到周围地区。',
+    '1. During the Tang Dynasty, tea began to flourish in China. 2. Around the Mid-Tang period, the character split. 3. Tea also spread to surrounding regions.',
+    '茶',
+    0,
+    [{ w: '茶', i: 0, s: 0, e: 1 }]
+  );
+  assert.ok(wide, 'wide card must resolve one sentence');
+  assert.match(wide.sentenceEn, /During the Tang Dynasty/);
+  assert.equal(wide.sentenceEn.includes('Mid-Tang'), false, 'wide card must not show the rest of the paragraph');
+  assert.equal(wide.sentenceEn.includes('surrounding'), false);
+  assert.equal(/^\d+\./.test(wide.sentenceEn), false);
+  const unpaired = spCtx.getContainingSentencePair(
+    '茶叶最早起源于中国。后来传到世界各地。',
+    'Tea originated in China and later spread around the world in several waves.',
+    '茶',
+    0,
+    [{ w: '茶', i: 0, s: 0, e: 1 }]
+  );
+  assert.ok(unpaired);
+  assert.equal(unpaired.sentenceEn.includes('several waves') && unpaired.sentenceEn.includes('originated') && unpaired.sentenceZh.includes('后来'), false);
 });
 
 await test('2. content.js token .is-active CSS overrides [data-word-state=known|learning|ignored] with higher specificity and visible ring', async () => {
@@ -588,6 +634,16 @@ await test('2. content.js token .is-active CSS overrides [data-word-state=known|
   assert.match(activeRuleSlice, /background:/, 'Active rule must define visible background');
   assert.equal(/background:\s*transparent/.test(activeRuleSlice), false, 'Active background must not be transparent');
   assert.match(activeRuleSlice, /(?:box-shadow|outline|border):/, 'Active rule must define visible outline/ring');
+  const alpha = /background:rgba\(42,104,86,\.(\d+)\)/.exec(activeRuleSlice);
+  assert.ok(alpha && Number(alpha[1]) >= 55, `active highlight alpha must be at least 0.55, got ${activeRuleSlice}`);
+  assert.match(activeRuleSlice, /box-shadow:\s*0 0 0 (?:[2-9]|\d{2,})px/, 'active ring must be at least 2px');
+  assert.match(
+    css,
+    /html\[data-zhext-bilingual=off\] \.zhext-v5-token\{background:transparent!important;box-shadow:none!important\}/,
+    'pausing bilingual must clear every extension token background'
+  );
+  assert.match(css, /\.zhext-v5-token\{background:transparent;/, 'finished paragraphs must not keep the grey-green token wash');
+  assert.equal(/\.zhext-v5-token\{background:rgba\(105,164,136,\.18\)/.test(css), false);
 });
 
 console.log(`SUMMARY passes=${passes} failures=${failures}`);

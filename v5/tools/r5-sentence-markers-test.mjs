@@ -203,7 +203,30 @@ await test('A1.6: [11] and (). inside text do not corrupt numbering or cause ext
   ]);
 });
 
-await test('A1.7: UMD global exposes new marker APIs in VM', () => {
+await test('A1.7: "1." "(n)" list numbering pairs and is removed when the source has no numbering', () => {
+  const zh = '茶叶最早起源于中国。中唐以后茶字分成两个。茶也传到周围地区。';
+  const en = '1. During the Tang Dynasty, tea began to flourish in China. 2. Around the Mid-Tang period, the character split. 3. Tea also spread to surrounding regions. See [27].';
+  const res = pairByMarkers(zh, en);
+  assert.equal(res.ok, true);
+  assert.equal(res.pairOk, true);
+  assert.equal(res.pairs.length, 3);
+  assert.equal(res.pairs[0].en, 'During the Tang Dynasty, tea began to flourish in China.');
+  assert.equal(res.pairs[1].en, 'Around the Mid-Tang period, the character split.');
+  assert.equal(res.pairs[2].en, 'Tea also spread to surrounding regions. See [27].');
+  assert.equal(/^\d+\./.test(res.pairs[0].en), false);
+
+  const paren = pairByMarkers('茶叶起源于中国。后来传到世界。', '(1) Tea originated in China. (2) It later spread around the world.');
+  assert.equal(paren.ok, true);
+  assert.deepEqual(paren.pairs.map((p) => p.en), ['Tea originated in China.', 'It later spread around the world.']);
+
+  const ownedZh = ['1. 茶叶起源于中国。', '2. 后来传到世界。'];
+  assert.equal(
+    parseEnByMarkers('1. Tea originated in China. 2. It later spread around the world.', 2, ownedZh),
+    null
+  );
+});
+
+await test('A1.8: UMD global exposes new marker APIs in VM', () => {
   const code = fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8');
   const ctx = {};
   ctx.self = ctx;

@@ -661,6 +661,26 @@ function cardOrderState(tabId,docId,doc=null){
  if(!st||st.docId!==docId){const saved=doc?.docId===docId?doc.cardOrder:null;st={docId,next:Number(saved?.next)||0,source:saved?.source||'first_seen',order:{...(saved?.order||{})},contentOrders:{...(saved?.contentOrders||{})}};cardOrders.set(tabId,st);}
  return st;
 }
+function pendingOrder(id){if(typeof id!=='string'||!id.startsWith('pending:'))return null;const n=Number(id.slice(8));return Number.isFinite(n)?n:null;}
+function sameDocOrder(a,b){return Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-8;}
+function replacePendingVisible(vp,st,id,ord){
+ if(!vp||!Array.isArray(vp.visible)||!Number.isFinite(ord))return;
+ const next=[];let placed=false;
+ for(const v of vp.visible){
+  if(v===id){if(!placed){next.push(id);placed=true;}continue;}
+  const po=pendingOrder(v);
+  if(po!==null&&sameDocOrder(po,ord)){if(!placed){next.push(id);placed=true;}delete st.order[v];delete st.contentOrders[v];continue;}
+  next.push(v);
+ }
+ vp.visible=next;
+ delete st.order[`pending:${ord}`];delete st.contentOrders[`pending:${ord}`];
+}
+function dropClaimedPending(ids,st){
+ const claimed=[];
+ for(const id of ids){if(pendingOrder(id)!==null)continue;const ord=Number(st.contentOrders?.[id]??st.order?.[id]);if(Number.isFinite(ord))claimed.push(ord);}
+ if(!claimed.length)return ids;
+ return ids.filter(id=>{const po=pendingOrder(id);return po===null||!claimed.some(c=>sameDocOrder(c,po));});
+}
 function noteCardOrder(tabId,msg,doc){
  if(!Number.isInteger(tabId)||typeof msg?.docId!=='string'||typeof msg.paragraphId!=='string')return null;
  const st=cardOrderState(tabId,msg.docId,doc),id=msg.paragraphId;
@@ -668,7 +688,7 @@ function noteCardOrder(tabId,msg,doc){
   const ord=Number(msg.docOrder);
   st.order[id]=ord;st.contentOrders[id]=ord;st.source='content';
   const vp=doc?.docId===msg.docId?doc.viewport:null;
-  if(vp&&Array.isArray(vp.visible)){const ph=`pending:${ord}`,at=vp.visible.indexOf(ph);if(at>=0){vp.visible[at]=id;delete st.order[ph];delete st.contentOrders[ph];}}
+  replacePendingVisible(vp,st,id,ord);
  }else if(!(id in st.order)){
   st.order[id]=st.next++;
   if(st.source!=='content')st.source='first_seen';
@@ -693,10 +713,11 @@ function applyViewportOrderHints(st,visIds,docOrders){
  }
 }
 // Narrow cards depend on segmentation + dictionary only: an alignment-stage error that kept a real translation stays ready.
-function paragraphCardStatus(p){const s=ZX_PARAGRAPH_CARDS.mapParagraphStatus(p);return s==='error'&&p?.translation&&p.translation!=='待确认'?'ready':s;}
+function paragraphCardStatus(p){const s=ZX_PARAGRAPH_CARDS.mapParagraphStatus(p);if(s==='loading'&&p?.status==='waiting'&&Array.isArray(p.tokens)&&p.tokens.length)return 'ready';return s==='error'&&p?.translation&&p.translation!=='待确认'?'ready':s;}
+function paragraphInFlight(paragraphId){for(const set of pendingParagraphs.values()){for(const m of set){if(m&&m.paragraphId===paragraphId)return true;}}return false;}
 function paragraphCardGroup(doc,st,id){
  const p=doc.paragraphs?.[id];
- if(!p)return ZX_PARAGRAPH_CARDS.buildParagraphCards(null,st.order[id]??0,id,{status:'loading'});
+ if(!p){if(typeof id==='string'&&(id.startsWith('pending:')||!paragraphInFlight(id)))return null;return ZX_PARAGRAPH_CARDS.buildParagraphCards(null,st.order[id]??0,id,{status:'loading'});}
  if(!(id in st.order)){st.order[id]=st.next++;if(st.source!=='content')st.source='first_seen';}
  return ZX_PARAGRAPH_CARDS.buildParagraphCards(Array.isArray(p.tokens)?p.tokens:null,st.order[id],id,{status:paragraphCardStatus(p),lexicon:p.lexicon||{}});
 }
@@ -704,12 +725,12 @@ function buildDocCards(doc,st){
  const vp=doc?.viewport&&Array.isArray(doc.viewport.visible)?doc.viewport:null;
  let groups,rawTotal=null;
  if(vp){
-  const visIds=[...new Set(vp.visible.filter(id=>typeof id==='string'&&id))];
+  const visIds=dropClaimedPending([...new Set(vp.visible.filter(id=>typeof id==='string'&&id))],st);
   applyViewportOrderHints(st,visIds,null);
-  groups=visIds.map(id=>paragraphCardGroup(doc,st,id));
+  groups=visIds.map(id=>paragraphCardGroup(doc,st,id)).filter(Boolean);
   rawTotal=Number.isInteger(vp.total)&&vp.total>0&&vp.total===visIds.length?vp.total:null;
  }else{
-  groups=Object.keys(doc.paragraphs||{}).map(id=>paragraphCardGroup(doc,st,id));
+  groups=Object.keys(doc.paragraphs||{}).map(id=>paragraphCardGroup(doc,st,id)).filter(Boolean);
  }
  const out=ZX_PARAGRAPH_CARDS.mergeSnapshot({paragraphs:groups,total:rawTotal},null);
  for(const g of out.paragraphs){const lex=doc.paragraphs?.[g.paragraphId]?.lexicon||{};for(const w of g.words){const e=lex[w.word];if(e?.pinyin)w.pinyin=e.pinyin;if(e?.gloss&&e.gloss!=='释义待确认')w.gloss=e.gloss;}}
@@ -868,7 +889,7 @@ async function completeAlignment(pending){
  }finally{pending.running=false;const doc=docs.get(sender.tab.id);if(doc?.docId===msg.docId){const cardMsg=updateParagraphCards(sender.tab.id,doc,msg.paragraphId);await persistDoc(sender.tab.id,doc);sendParagraphCards(cardMsg);}}
  if(deferredParagraphs.has(deferredKey(msg,sender))&&(msg.priority==='visible'||msg.promoted)&&(Date.now()<alignPausedUntil||!pending.alignRequested))void completeAlignment(pending);
 }
-async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0)throw new Error('无效页面来源');const s=await settings(),url=sender.url||'',gate=unsafe(url,Boolean(msg.password));if(gate||excluded(url,s))throw Object.assign(new Error(gate||'此站点已排除'),{code:gate?'sensitive':'excluded'});const dict=await dictionary(),tokens=segment(msg.paragraph,dict);const tokenPayload=tokens.map(t=>({id:String(t.i),t:t.w}));let aligned={translation:'',links:[],groups:[],status:'offline'};let translatedAt=null;try{checkCancellation(msg);const prior=await docFor(tabId);if(isDocMismatch(tabId,msg.docId,docs.get(tabId)||prior))throw cancellationError();checkCancellation(msg);noteCardOrder(tabId,msg,docs.get(tabId)||prior);const saved=prior?.docId===msg.docId?prior.paragraphs?.[msg.paragraphId]:null;
+async function processParagraph(msg, sender,timing=null){const tabId=sender.tab?.id;if(!Number.isInteger(tabId)||sender.frameId!==0)throw new Error('无效页面来源');const s=await settings(),url=sender.url||'',gate=unsafe(url,Boolean(msg.password));if(gate||excluded(url,s))throw Object.assign(new Error(gate||'此站点已排除'),{code:gate?'sensitive':'excluded'});const dict=await dictionary(),tokens=segment(msg.paragraph,dict);const tokenPayload=tokens.map(t=>({id:String(t.i),t:t.w}));let aligned={translation:'',links:[],groups:[],status:'offline'};let translatedAt=null;try{checkCancellation(msg);const prior=await docFor(tabId);if(isDocMismatch(tabId,msg.docId,docs.get(tabId)||prior))throw cancellationError();checkCancellation(msg);noteCardOrder(tabId,msg,docs.get(tabId)||prior);{const liveDoc=docs.get(tabId)||prior;if(liveDoc){rebuildParagraphCards(tabId,liveDoc);sendParagraphCards(makePanelCardsMessage(tabId,liveDoc,null));}}const saved=prior?.docId===msg.docId?prior.paragraphs?.[msg.paragraphId]:null;
  // Refetches reuse click-owned running work and already-aligned results.
  if(saved&&saved.hash===msg.hash&&((saved.status==='ok'&&saved.alignmentReady)||deferredParagraphs.get(deferredKey(msg,sender))?.alignRequested))return {...saved};
  const savedTranslation=saved&&saved.hash===msg.hash&&saved.translation&&saved.translation!=='待确认';
@@ -1019,7 +1040,7 @@ if(m.type==='BOOTSTRAP_STATE'){const s=await settings(),url=sender.url||'',gate=
   sendParagraphCards(makePanelCardsMessage(tabId,doc,null));
   return {ok:true,snapshotId:m.snapshotId};
  }
- if(m.type==='PARAGRAPH_REQUEST'){const tabId=sender.tab?.id;let pending=pendingParagraphs.get(tabId);if(!pending)pendingParagraphs.set(tabId,pending=new Set());pending.add(m);const keepAlive=setInterval(()=>{void chrome.runtime.getPlatformInfo().catch(()=>{});},20000);try{const timing={tabId:sender.tab?.id??null,docId:m.docId??null,paragraphId:m.paragraphId??null,paragraphLen:m.paragraph?m.paragraph.length:null,hash:m.hash?String(m.hash).slice(0,8):null,priority:m.priority||'visible',attempt:Number(m.retryAttempt)||0,acquireMs:0};const queuedAt=Date.now(),release=await acquire(sender.tab?.id,m);timing.acquireMs=Date.now()-queuedAt;try{return {ok:true,data:await processParagraph(m,sender,timing)};}finally{release();}}catch(err){if(err.code==='cancelled')return {ok:true,data:{paragraphId:m.paragraphId,hash:m.hash,status:'cancelled'}};throw err;}finally{clearInterval(keepAlive);pending.delete(m);if(!pending.size&&pendingParagraphs.get(tabId)===pending)pendingParagraphs.delete(tabId);}}
+ if(m.type==='PARAGRAPH_REQUEST'){const tabId=sender.tab?.id;let pending=pendingParagraphs.get(tabId);if(!pending)pendingParagraphs.set(tabId,pending=new Set());pending.add(m);const keepAlive=setInterval(()=>{void chrome.runtime.getPlatformInfo().catch(()=>{});},20000);try{const timing={tabId:sender.tab?.id??null,docId:m.docId??null,paragraphId:m.paragraphId??null,paragraphLen:m.paragraph?m.paragraph.length:null,hash:m.hash?String(m.hash).slice(0,8):null,priority:m.priority||'visible',attempt:Number(m.retryAttempt)||0,acquireMs:0};const queuedAt=Date.now(),release=await acquire(sender.tab?.id,m);timing.acquireMs=Date.now()-queuedAt;try{return {ok:true,data:await processParagraph(m,sender,timing)};}finally{release();}}catch(err){if(err.code==='cancelled')return {ok:true,data:{paragraphId:m.paragraphId,hash:m.hash,status:'cancelled'}};throw err;}finally{clearInterval(keepAlive);pending.delete(m);if(!pending.size&&pendingParagraphs.get(tabId)===pending)pendingParagraphs.delete(tabId);const doneDoc=docs.get(tabId);const shown=doneDoc?.viewport?.visible;if(doneDoc&&Array.isArray(shown)&&shown.includes(m.paragraphId)){rebuildParagraphCards(tabId,doneDoc);sendParagraphCards(makePanelCardsMessage(tabId,doneDoc,null));}}}
  if(m.type==='PAGE_UPDATED'&&sender.tab?.id){if(sender.frameId!==0||typeof m.noParagraphs!=='boolean')return {ok:false};const tabId=sender.tab.id,s=await settings(),url=sender.url||'';if(unsafe(url,false)||excluded(url,s))return {ok:false};const prior=await docFor(tabId),live=docs.get(tabId)||prior;if(isDocMismatch(tabId,m.docId,live))return {ok:false,ignored:'doc_mismatch'};const doc=live?.docId===m.docId?live:{docId:m.docId,origin:new URL(url).origin,paragraphs:{}};doc.noParagraphs=m.noParagraphs;doc.updatedAt=Date.now();docs.set(tabId,doc);await persistDoc(tabId,doc);chrome.runtime.sendMessage({type:'PAGE_UPDATED',tabId}).catch(()=>{});return {ok:true};}
  if(m.type==='START_CONTENT'){if(!sender.tab?.id)return {ok:false};cancelInflightJobs(sender.tab.id);await chrome.sidePanel.setOptions({tabId:sender.tab.id,path:`side_panel.html?tabId=${sender.tab.id}`,enabled:true}).catch(()=>{});const target={tabId:sender.tab.id,...(sender.documentId?{documentIds:[sender.documentId]}:{})};try{await chrome.scripting.executeScript({target,files:['lib/sentence-pairs.js']});await chrome.scripting.executeScript({target,files:['content/ball.js']});await chrome.scripting.executeScript({target,files:['content.js']});await markStarted(sender);chrome.tabs.sendMessage(sender.tab.id,{type:'RESYNC_CONTENT'}).catch(()=>{});return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}};}}
   if(m.type==='START_BOOTSTRAP'){if(!sender.tab?.id)return {ok:false};try{await chrome.scripting.executeScript({target:{tabId:sender.tab.id},files:['bootstrap.js']});return {ok:true};}catch{return {ok:false,error:{code:'unavailable'}}};}

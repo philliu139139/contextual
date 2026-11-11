@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { DEFAULTS, fetchHandler } from "../src/index.js";
+import { DEFAULTS, fetchHandler, translationLooksTruncated } from "../src/index.js";
 
 class MemoryKV {
   values = new Map();
@@ -56,6 +56,7 @@ function fixture({ holdBinding = false } = {}) {
     AI: {
       async run(_model, args) {
         calls++;
+        env.lastSystem = args.messages?.[0]?.content || "";
         assert.equal(args.stream, true);
         const upstream = { cancelled: false };
         upstreams.push(upstream);
@@ -68,14 +69,14 @@ function fixture({ holdBinding = false } = {}) {
       }
     }
   };
-  async function start() {
+  async function start(paragraph = "流式测试。") {
     const client = new AbortController();
     const tasks = [];
     const request = new Request("http://localhost:8787/v1/translate", {
       method: "POST", signal: client.signal,
       headers: { Origin: "http://localhost:8787", "Content-Type": "application/json", Accept: "text/event-stream",
         "X-Install-Id": "123e4567-e89b-42d3-a456-426614174000", "X-Request-Id": crypto.randomUUID() },
-      body: JSON.stringify({ paragraph: "流式测试。", lang: "zh", target: "en", stream: true })
+      body: JSON.stringify({ paragraph, lang: "zh", target: "en", stream: true })
     });
     const response = await fetchHandler(request, env, { waitUntil: task => tasks.push(task) });
     assert.equal(response.status, 200);
@@ -122,6 +123,42 @@ function failure(text, env) {
   assert.equal(test.calls, 1);
   assert.equal(test.env.CACHE.translationPuts.length, 1);
   console.log("ok stream success writes once; retry returns cached JSON without AI call");
+}
+
+{
+  // Sentence markers echoed as [n] are plain text. A leading "[" must not be treated as a JSON
+  // envelope, and a trailing marker must not look like a truncated sentence.
+  const source = "【1】茶叶最早起源于中国。【2】后来传到世界各地。";
+  assert.equal(translationLooksTruncated(source, "[1] Tea originated in China. [2] It later spread around the world."), false);
+  assert.equal(translationLooksTruncated("流式测试。", "Streaming works. [3]"), false);
+  assert.equal(translationLooksTruncated("流式测试。", "Streaming wor"), true);
+  const marked = fixture();
+  const run = await marked.start(source);
+  complete(run, "stop", "[1] Tea originated in China. [2] It later spread around the world.");
+  const text = await run.result();
+  assert.match(text, /event: done/);
+  assert.doesNotMatch(text, /event: error/);
+  assert.match(text, /"translation":"\[1\] Tea originated in China\. \[2\] It later spread around the world\."/);
+  assert.equal(marked.env.CACHE.translationPuts.length, 1);
+  const trailed = fixture();
+  const trailedRun = await trailed.start("流式测试。");
+  complete(trailedRun, "stop", "Streaming works. [1]");
+  const trailedText = await trailedRun.result();
+  assert.match(trailedText, /event: done/);
+  assert.doesNotMatch(trailedText, /event: error/);
+  const jsonArray = fixture();
+  const jsonRun = await jsonArray.start("流式测试。");
+  complete(jsonRun, "stop", "[\"not plain\"]");
+  failure(await jsonRun.result(), jsonArray.env);
+  const numbered = fixture();
+  const numberedRun = await numbered.start(source);
+  complete(numberedRun, "stop", "1. Tea originated in China. 2. It later spread around the world.");
+  const numberedText = await numberedRun.result();
+  assert.match(numberedText, /event: done/);
+  assert.doesNotMatch(numberedText, /event: error/);
+  assert.match(numbered.env.lastSystem, /echo each marker verbatim/);
+  assert.match(numbered.env.lastSystem, /Do not rewrite markers as "1\."/);
+  console.log("ok stream sentence markers are plain text; JSON arrays stay rejected");
 }
 
 for (const scenario of ["premature", "throw", "length", "max_tokens", "content_filter", "heuristic", "refusal", "empty", "error-event"]) {

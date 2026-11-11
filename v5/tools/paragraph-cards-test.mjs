@@ -289,13 +289,18 @@ await test('A2: function-word stoplist excludes 是/的/以/及 and trad variant
   const required = [
     '是', '的', '了', '在', '和', '以', '及', '也', '都', '就', '而',
     '与', '或', '之', '其', '为', '被', '把', '对', '从', '得', '地',
-    '與', '為', '從', '對',
+    '于', '则', '给', '等',
+    '與', '為', '從', '對', '於', '則', '給',
   ];
   for (const w of required) {
     assert.ok(words.includes(w), `stoplist must contain ${w}`);
   }
   assert.ok(words.includes('爲'), 'stoplist should also include variant 爲');
   assert.ok(words.length <= 40, 'stoplist must stay compact (not a large word list)');
+  const embedded = fs.readFileSync(new URL('../lib/paragraph-cards.js', import.meta.url), 'utf8');
+  for (const w of ['于', '则', '给', '等', '於', '則', '給']) {
+    assert.ok(embedded.includes(`'${w}'`), `embedded fallback stoplist must include ${w}`);
+  }
 
   assert.equal(COMMON_FREQ_MAX, 5000);
   assert.equal(classifyWord(1, 1, 5000, '是'), null);
@@ -307,6 +312,16 @@ await test('A2: function-word stoplist excludes 是/的/以/及 and trad variant
   assert.equal(classifyWord(1, 10, 5000, '爲'), null);
   assert.equal(classifyWord(1, 10, 5000, '從'), null);
   assert.equal(classifyWord(1, 10, 5000, '對'), null);
+  assert.equal(classifyWord(1, 10, 5000, '于'), null);
+  assert.equal(classifyWord(1, 10, 5000, '则'), null);
+  assert.equal(classifyWord(1, 10, 5000, '给'), null);
+  assert.equal(classifyWord(1, 10, 5000, '等'), null);
+  assert.equal(classifyWord(1, 10, 5000, '於'), null);
+  assert.equal(classifyWord(1, 10, 5000, '則'), null);
+  assert.equal(classifyWord(1, 10, 5000, '給'), null);
+  assert.equal(classifyWord(2, 400, 5000, '于是'), 'hsk');
+  assert.equal(classifyWord(3, 800, 5000, '给予'), 'hsk');
+  assert.equal(classifyWord(2, 900, 5000, '等于'), 'hsk');
   assert.equal(classifyWord(1, 800, 5000, '茶'), 'hsk');
   assert.equal(classifyWord(0, 5000, 5000, '茶'), 'common');
   assert.equal(classifyWord(0, 5001, 5000, '茶'), null);
@@ -329,6 +344,16 @@ await test('A2: function-word stoplist excludes 是/的/以/及 and trad variant
     { w: '茶', i: 10, dict: [1, 800] },
     { w: '叶', i: 11, dict: [0, 5000] },
     { w: '荈', i: 12, dict: [0, 5001] },
+    { w: '于', i: 13, dict: [1, 10] },
+    { w: '则', i: 14, dict: [1, 10] },
+    { w: '给', i: 15, dict: [1, 10] },
+    { w: '等', i: 16, dict: [1, 10] },
+    { w: '於', i: 17, dict: [1, 10] },
+    { w: '則', i: 18, dict: [1, 10] },
+    { w: '給', i: 19, dict: [1, 10] },
+    { w: '于是', i: 20, dict: [2, 400] },
+    { w: '给予', i: 21, dict: [3, 800] },
+    { w: '等于', i: 22, dict: [2, 900] },
   ];
   const p0 = buildParagraphCards(tokens, 0, 'p-0');
   assert.deepEqual(
@@ -337,6 +362,9 @@ await test('A2: function-word stoplist excludes 是/的/以/及 and trad variant
       ['茶', 'hsk', 8],
       ['了解', 'hsk', 9],
       ['叶', 'common', 11],
+      ['于是', 'hsk', 20],
+      ['给予', 'hsk', 21],
+      ['等于', 'hsk', 22],
     ]
   );
 
@@ -353,7 +381,7 @@ await test('A2: function-word stoplist excludes 是/的/以/及 and trad variant
   snap = mergeSnapshot(snap, p1);
   assert.deepEqual(
     snap.paragraphs.map((p) => p.words.map((w) => w.word)),
-    [['茶', '了解', '叶'], ['茶']]
+    [['茶', '了解', '叶', '于是', '给予', '等于'], ['茶']]
   );
 });
 

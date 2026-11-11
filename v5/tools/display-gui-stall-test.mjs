@@ -376,7 +376,7 @@ function mountSidePanel(worker, { tabId = 1, tabUrl = 'https://zh.wikipedia.org/
   };
 }
 
-function mountContentPipeline(worker, { fixtureHtml, bilingualOn = true, innerHeight = 600 } = {}) {
+function mountContentPipeline(worker, { fixtureHtml, bilingualOn = true, innerHeight = 600, sendMessage = null } = {}) {
   const dom = makeDomEnv();
   dom.rootDoc.dataset.zhextBilingual = bilingualOn ? 'on' : 'off';
   dom.rootDoc.style.setProperty('--zhext-translation-display', bilingualOn ? 'block' : 'none');
@@ -394,7 +394,6 @@ function mountContentPipeline(worker, { fixtureHtml, bilingualOn = true, innerHe
 
   const paraMatches = [...fixtureHtml.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)];
   const pNodes = paraMatches.slice(0, 5).map((m, idx) => {
-    const rawText = m[1].replace(/<[^>]+>/g, '').trim();
     const p = dom.makeEl('p');
     p.dataset.body = '';
     p.id = `para-${idx}`;
@@ -406,7 +405,24 @@ function mountContentPipeline(worker, { fixtureHtml, bilingualOn = true, innerHe
       width: 300,
       height: 100
     };
-    p.append(dom.makeText(rawText));
+    const html = m[1];
+    const supRe = /<sup\b([^>]*)>([\s\S]*?)<\/sup>/gi;
+    let last = 0;
+    let supMatch;
+    while ((supMatch = supRe.exec(html))) {
+      const before = html.slice(last, supMatch.index).replace(/<[^>]+>/g, '');
+      if (before) p.append(dom.makeText(before));
+      const sup = dom.makeEl('sup');
+      const cls = /class="([^"]*)"/.exec(supMatch[1]);
+      if (cls) sup.className = cls[1];
+      const idAttr = /\sid="([^"]*)"/.exec(supMatch[1]);
+      if (idAttr) sup.id = idAttr[1];
+      sup.append(dom.makeText(supMatch[2].replace(/<[^>]+>/g, '')));
+      p.append(sup);
+      last = supMatch.index + supMatch[0].length;
+    }
+    const tail = html.slice(last).replace(/<[^>]+>/g, '');
+    if (tail) p.append(dom.makeText(tail));
     mwParser.append(p);
     return p;
   });
@@ -450,6 +466,7 @@ function mountContentPipeline(worker, { fixtureHtml, bilingualOn = true, innerHe
       runtime: {
         onMessage: { addListener() {}, removeListener() {} },
         sendMessage: async msg => {
+          if (sendMessage) return sendMessage(msg, { sent, worker });
           sent.push(plain(msg));
           return worker.sendFromTab(plain(msg), 1);
         }
@@ -608,7 +625,123 @@ async function runStallAssertion() {
   console.log('PASS [display-gui-stall-test] All assertions passed successfully.');
 }
 
-runStallAssertion().catch(err => {
-  console.error('FATAL [display-gui-stall-test]', err);
-  process.exit(1);
-});
+async function runPauseChromeAssertion() {
+  const sentence = '茶叶起源于中国南方，后来逐渐传到世界各地。';
+  const fixtureHtml = `<p>${sentence.repeat(60)}</p>`;
+  let releaseTranslate;
+  const worker = createWorker({
+    translateHandler: () => new Promise((resolve) => {
+      releaseTranslate = () => resolve(new Response(JSON.stringify({
+        translation: 'Tea originated in southern China.',
+        links: [],
+        groups: [],
+        status: 'ok',
+        partial: false,
+      }), { headers: { 'content-type': 'application/json' } }));
+    }),
+  });
+  const content = mountContentPipeline(worker, { fixtureHtml, bilingualOn: true, innerHeight: 800 });
+  content.triggerIO([content.pNodes[0]]);
+  for (let i = 0; i < 6; i++) {
+    content.runTimers();
+    await worker.advance(200);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  const host = content.pNodes[0].querySelector('[data-zhext-owned]');
+  assert.ok(host, 'a long paragraph must own a translation host');
+  const holders = (host.shadowRoot?.children || []).filter((child) => child.shadowRoot);
+  assert.ok(holders.length >= 2, 'a paragraph over 1200 characters must split into nested chunk shadows');
+  const nestedStatus = () => holders.map((holder) => holder.shadowRoot.querySelector('.status')?.textContent || '');
+  assert.ok(
+    nestedStatus().some((text) => text === '翻译中…' || text === '排队中…'),
+    `nested chunk status must still be in progress before pause, got ${JSON.stringify(nestedStatus())}`
+  );
+  content.toggleBilingual(false);
+  for (const text of nestedStatus()) {
+    assert.equal(text === '翻译中…' || text === '排队中…', false, 'pausing must clear nested in-progress status');
+  }
+  assert.notEqual(host.getAttribute('aria-busy'), 'true');
+  const css = content.dom.document.querySelectorAll('style').map((el) => el.textContent).join('\n');
+  assert.match(
+    css,
+    /html\[data-zhext-bilingual=off\] \.zhext-v5-token\{background:transparent!important;box-shadow:none!important\}/
+  );
+  releaseTranslate?.();
+  console.log('PASS pause clears nested processing chrome and the page-text token wash');
+}
+
+function visibleChromeText(root, out = []) {
+  if (!root) return out;
+  if (root.id === 'zhext-proxy-issue') out.push('TOAST');
+  if (root.className === 'status' || root.className === 'translation') out.push(root.textContent || '');
+  for (const child of root.children || []) visibleChromeText(child, out);
+  if (root.shadowRoot) visibleChromeText(root.shadowRoot, out);
+  return out;
+}
+
+async function settleContent(content, worker) {
+  for (let i = 0; i < 8; i++) {
+    content.runTimers();
+    await worker.advance(200);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+async function runCitationAssertion() {
+  const worker = createWorker();
+  const content = mountContentPipeline(worker, {
+    fixtureHtml: '<p>茶是一种常见的饮料，人们每天都会饮用它<sup class="reference" id="cite_ref-1"><a>[注 1]</a></sup>。</p>',
+    bilingualOn: true,
+  });
+  content.triggerIO([content.pNodes[0]]);
+  await settleContent(content, worker);
+  const requests = content.sent.filter((m) => m.type === 'PARAGRAPH_REQUEST');
+  assert.ok(requests.length >= 1, 'a body paragraph must still be translated');
+  assert.equal(requests.some((m) => String(m.paragraph).includes('注')), false, 'footnote superscripts must not enter translation input');
+  assert.ok(requests.some((m) => String(m.paragraph).includes('茶')));
+  console.log('PASS citation superscripts are excluded from translation input');
+}
+
+async function runContextAssertion() {
+  const dead = createWorker();
+  const invalidated = mountContentPipeline(dead, {
+    fixtureHtml: '<p>茶叶起源于中国南方的山区。</p>',
+    sendMessage: async () => { throw new Error('Extension context invalidated.'); },
+  });
+  invalidated.ctx.chrome.runtime.id = undefined;
+  invalidated.triggerIO([invalidated.pNodes[0]]);
+  await settleContent(invalidated, dead);
+  const deadText = visibleChromeText(invalidated.dom.body).join('\n');
+  assert.equal(deadText.includes('TOAST'), false, 'a reloaded extension must not toast that the connection broke');
+  assert.equal(deadText.includes('扩展连接已中断'), false);
+
+  const live = createWorker();
+  let attempts = 0;
+  const recovering = mountContentPipeline(live, {
+    fixtureHtml: '<p>茶叶起源于中国南方的山区。</p>',
+    sendMessage: async (msg, { sent, worker }) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('Could not establish connection. Receiving end does not exist.');
+      sent.push(plain(msg));
+      return worker.sendFromTab(plain(msg), 1);
+    },
+  });
+  recovering.ctx.chrome.runtime.id = 'extension-still-alive';
+  recovering.triggerIO([recovering.pNodes[0]]);
+  await settleContent(recovering, live);
+  const liveText = visibleChromeText(recovering.dom.body).join('\n');
+  assert.equal(liveText.includes('扩展连接已中断'), false);
+  assert.ok(attempts >= 2, 'a live runtime must retry a failed port');
+  assert.ok(recovering.sent.some((m) => m.type === 'PARAGRAPH_REQUEST'), 'the retry must reach the background');
+  assert.match(liveText, /Translated:/, 'the retry path must show the recovered translation');
+  console.log('PASS context invalidation stays quiet and a live runtime still retries');
+}
+
+runStallAssertion()
+  .then(() => runPauseChromeAssertion())
+  .then(() => runCitationAssertion())
+  .then(() => runContextAssertion())
+  .catch(err => {
+    console.error('FATAL [display-gui-stall-test]', err);
+    process.exit(1);
+  });

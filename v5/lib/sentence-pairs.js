@@ -218,7 +218,35 @@
     return sentences;
   }
 
-  function analyzeEnMarkers(enTranslation, expectedCount) {
+  // "1." / "(1)" at a sentence start, only when the model turned 【n】 into list numbering.
+  function collectOrdinalMarkers(trimmed, targetCount) {
+    if (!targetCount) return [];
+    const found = [];
+    const re = /(^|[\r\n]|[.!?…]["'”’)\]]*\s+)(?:\((\d{1,3})\)|（(\d{1,3})）|(\d{1,3})\.)\s+/g;
+    let m;
+    while ((m = re.exec(trimmed)) !== null) {
+      const num = Number(m[2] || m[3] || m[4]);
+      if (num < 1 || num > targetCount) continue;
+      const boundary = m[1] || '';
+      found.push({
+        index: m.index + boundary.length,
+        end: m.index + m[0].length,
+        num,
+        kind: 'ordinal',
+      });
+    }
+    return found;
+  }
+
+  function sourceOwnsOrdinal(zhSentences, num) {
+    if (!Array.isArray(zhSentences)) return false;
+    const zh = String(zhSentences[num - 1] || '')
+      .replace(/^【\s*\d+\s*】/, '')
+      .trim();
+    return new RegExp('^(?:' + num + '\\s*[.、．]|[（(]\\s*' + num + '\\s*[）)])').test(zh);
+  }
+
+  function analyzeEnMarkers(enTranslation, expectedCount, zhSentences) {
     const enRaw = extractText(enTranslation, 'translation');
     const trimmed = enRaw.trim();
     if (!trimmed) {
@@ -309,10 +337,6 @@
       combined.push(item);
     }
 
-    if (combined.length === 0) {
-      return { ok: false, reason: 'markers_missing', sentences: null, foundCount: 0 };
-    }
-
     const combinedSentences = buildOrderedSentences(trimmed, combined, targetCount);
     if (combinedSentences) {
       return {
@@ -323,11 +347,28 @@
       };
     }
 
+    const ordinals = collectOrdinalMarkers(trimmed, targetCount).filter(
+      (item) => !sourceOwnsOrdinal(zhSentences, item.num)
+    );
+    const ordinalSentences = buildOrderedSentences(trimmed, ordinals, targetCount);
+    if (ordinalSentences) {
+      return {
+        ok: true,
+        reason: null,
+        sentences: ordinalSentences,
+        foundCount: ordinals.length,
+      };
+    }
+
+    if (combined.length === 0 && ordinals.length === 0) {
+      return { ok: false, reason: 'markers_missing', sentences: null, foundCount: 0 };
+    }
+
     return {
       ok: false,
       reason: 'markers_out_of_order',
       sentences: null,
-      foundCount: combined.length,
+      foundCount: Math.max(combined.length, ordinals.length),
     };
   }
 
@@ -340,8 +381,8 @@
    * @param {number} [expectedCount]
    * @returns {string[]|null}
    */
-  function parseEnByMarkers(en, expectedCount) {
-    const analysis = analyzeEnMarkers(en, expectedCount);
+  function parseEnByMarkers(en, expectedCount, zhSentences) {
+    const analysis = analyzeEnMarkers(en, expectedCount, zhSentences);
     return analysis.ok ? analysis.sentences : null;
   }
 
@@ -417,7 +458,7 @@
         return { ok: false, pairOk: false, fallbackReason: 'empty', pairs: fallbackPair };
       }
 
-      const analysis = analyzeEnMarkers(enRaw, zhSentences.length);
+      const analysis = analyzeEnMarkers(enRaw, zhSentences.length, zhSentences);
       if (analysis.ok) {
         return {
           ok: true,
@@ -478,7 +519,7 @@
     }
     const zhSentences = splitZh(zhParagraph, options);
     if (zhSentences.length > 0 && enRaw.trim()) {
-      const analysis = analyzeEnMarkers(enRaw, zhSentences.length);
+      const analysis = analyzeEnMarkers(enRaw, zhSentences.length, zhSentences);
       if (analysis.foundCount > 0) {
         return pairByMarkers(zhParagraph, enTranslation, options);
       }

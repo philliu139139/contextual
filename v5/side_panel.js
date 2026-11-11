@@ -49,15 +49,62 @@ function toggleCardExpansion(cardKey){
  renderCards();
 }
 const QUOTA_MSG='今天的 AI 额度用完了，明早 8 点恢复';
-function stripEnMarkers(s){
- return String(s||'').replace(/[ \t]*(?:【\s*\d+\s*】|\[\s*[Ss]\s*\d+\s*\])[ \t]*/g,' ').replace(/^[ \t]+|[ \t]+$/gm,'').replace(/[ \t]{2,}/g,' ').trim();
+function stripEnMarkers(s, zh){
+ let expected=null;
+ try{const z=globalThis.ZX_SENTENCE_PAIRS?.splitZh?.(typeof zh==='string'?zh:'');if(Array.isArray(z)&&z.length)expected=z.length;}catch{}
+ const sourceOwns=(n)=>{try{const z=globalThis.ZX_SENTENCE_PAIRS?.splitZh?.(typeof zh==='string'?zh:'')||[];const one=String(z[n-1]||'').replace(/^【\s*\d+\s*】/,'').trim();return new RegExp('^(?:'+n+'\\s*[.、．]|[（(]\\s*'+n+'\\s*[）)])').test(one);}catch{return false;}};
+ return String(s||'').replace(/[ \t]*(?:【\s*\d+\s*】|\[\s*[Ss]\s*\d+\s*\])[ \t]*/g,' ').replace(/\[\s*(\d+)\s*\]/g,(m,n,offset,str)=>{
+  const num=Number(n);
+  if(!expected||num<1||num>expected||sourceOwns(num))return m;
+  const before=str.slice(0,offset),after=str.slice(offset+m.length);
+  if((!/\S/.test(before)||/(?:\r?\n|[.!?…:;"'”’)\]]\s*)$/.test(before))&&!/^[ \t]*[.!?,;:]/.test(after))return ' ';
+  return m;
+ }).replace(/(^|[\r\n]|[.!?…]["'”’)\]]*\s+)(?:\((\d{1,3})\)|（(\d{1,3})）|(\d{1,3})\.)\s+/g,(m,boundary,a,b,c)=>{
+  const num=Number(a||b||c);
+  if(!expected||num<1||num>expected||sourceOwns(num))return m;
+  return boundary||'';
+ }).replace(/^[ \t]+|[ \t]+$/gm,'').replace(/[ \t]{2,}/g,' ').trim();
+}
+function oneSentenceFallback(zhFull,enFull,word,tokId,tokens){
+ const api=globalThis.ZX_SENTENCE_PAIRS;
+ const zh=api?.splitZh?.(zhFull)||[];
+ if(zh.length<2)return null;
+ let idx=-1;
+ if(Array.isArray(tokens)&&tokId!=null){
+  const tok=tokens.find(t=>String(t.i)===String(tokId)||String(t.firstIndex)===String(tokId));
+  const zhPos=Number.isFinite(Number(tok?.s))?Number(tok.s):-1;
+  if(zhPos>=0){
+   let off=0;
+   for(let i=0;i<zh.length;i++){
+    const at=String(zhFull).indexOf(zh[i],off);
+    const start=at>=0?at:off;
+    const end=start+zh[i].length;
+    off=end;
+    if(zhPos>=start&&zhPos<end){idx=i;break;}
+   }
+  }
+ }
+ if(idx<0&&word)idx=zh.findIndex(s=>s.includes(word));
+ if(idx<0)idx=0;
+ const parsed=api?.parseEnByMarkers?.(enFull,zh.length,zh);
+ let en='';
+ if(Array.isArray(parsed)&&parsed[idx])en=parsed[idx];
+ else{
+  const ens=api?.splitEn?.(stripEnMarkers(enFull,zhFull))||[];
+  if(ens.length)en=ens[Math.min(idx,ens.length-1)];
+ }
+ en=String(en||'').trim();
+ if(!en||(zh.length>1&&en===String(enFull).trim()))return {sentenceZh:zh[idx],sentenceEn:'',highlightEn:'',highlightSpan:null};
+ return {sentenceZh:zh[idx],sentenceEn:en,highlightEn:'',highlightSpan:null};
 }
 function getContainingSentencePair(zhFull,enFull,word,tokId,tokens,hit,span){
  const pairFn=globalThis.ZX_SENTENCE_PAIRS?.pairByMarkers||globalThis.ZX_SENTENCE_PAIRS?.pairSentences;
  if(!pairFn)return null;
  if(!zhFull||!enFull||enFull==='还没好'||enFull==='对齐失败'||enFull===QUOTA_MSG)return null;
  const paired=pairFn(zhFull,enFull);
- if(!paired?.ok||!Array.isArray(paired.pairs)||paired.pairs.length<1)return null;
+ const zhCount=globalThis.ZX_SENTENCE_PAIRS?.splitZh?.(zhFull)?.length||0;
+ const whole=zhCount>1&&(!paired?.ok||paired.pairOk===false||(Array.isArray(paired.pairs)&&paired.pairs.length===1&&String(paired.pairs[0]?.en||'').trim()===String(enFull).trim()));
+ if(whole||!paired?.ok||!Array.isArray(paired.pairs)||paired.pairs.length<1)return zhCount>1?oneSentenceFallback(zhFull,enFull,word,tokId,tokens):null;
  let matchedIndex=-1;
  if(paired.pairs.length===1){
   matchedIndex=0;
@@ -213,6 +260,9 @@ function upsertNarrowCardRow(group,w){
   });
   speakBtn.addEventListener('click',()=>{try{if(typeof speechSynthesis!=='undefined'&&typeof SpeechSynthesisUtterance==='function'){const u=new SpeechSynthesisUtterance(rec.meta.w.word);u.lang='zh-CN';speechSynthesis.speak(u);}}catch{}});
   learnBtn.addEventListener('click',async()=>{const k=keyFor({word:rec.meta.w.word,pinyin:rec.meta.pinyin});const cur=states[k]?.state;await send({type:'WORD_STATE_SET',key:k,state:cur==='learning'?'new':'learning'});});
+  const hoverPageWord=()=>{const meta=rec.meta;if(!meta)return;send({type:'PANEL_HOVER',tabId,paragraphId:meta.group.paragraphId,tokenIds:[String(meta.w.firstIndex)]});};
+  card.addEventListener('pointerenter',hoverPageWord);
+  card.addEventListener('pointerleave',()=>{if(expandedCardKey===cardKey)return;send({type:'PANEL_HOVER',tabId,paragraphId:null,tokenIds:[]});});
   browseCardCache.set(cardKey,rec);
  }
  rec.meta={group,w,pinyin,gloss};
@@ -422,7 +472,7 @@ function renderWordCardInto(host,item,cardKey){
   const pairInfo=getContainingSentencePair(item.sentenceZh,item.sentenceEn,item.word,item.tokenId,pTokens,item.highlightEn,item.highlightSpan);
   const sent=document.createElement('p');
   sent.className='sentence-en';
-  const en=pairInfo?String(pairInfo.sentenceEn):stripEnMarkers(item.sentenceEn);
+  const en=pairInfo?String(pairInfo.sentenceEn):stripEnMarkers(item.sentenceEn, item.sentenceZh);
   const hit=String(pairInfo?.highlightEn||item.highlightEn||'');
   const span=pairInfo?pairInfo.highlightSpan:item.highlightSpan;
   let a=-1,b=-1;
@@ -538,7 +588,7 @@ function renderWordCardInto(host,item,cardKey){
      const pTokens=latest?.paragraphs?.[item.paragraphId]?.tokens;
      const pairInfo=getContainingSentencePair(item.sentenceZh,item.sentenceEn,item.word,item.tokenId,pTokens,item.highlightEn,item.highlightSpan);
      const reqZh=pairInfo?.sentenceZh||item.sentenceZh||'';
-     const rawEn=pairInfo?.sentenceEn||stripEnMarkers(item.sentenceEn||'');
+     const rawEn=pairInfo?.sentenceEn||stripEnMarkers(item.sentenceEn||'', item.sentenceZh||'');
      const reqEn=rawEn==='还没好'?'':rawEn;
      const response=await send({type:'AI_REQUEST',payload:{preset,word:wWord,pinyin:pinyin||'',sentenceZh:reqZh,sentenceEn:reqEn,group:item.group||null,pageTitle:(item.pageTitle||'').slice(0,200),lang:'en'}});
     result.text=response?.ok&&response.data?.text?`${response.data.text} · AI 生成·待审`:response?.error?.message||'AI 请求失败，请稍后重试';

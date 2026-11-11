@@ -442,6 +442,48 @@ await test('2. Original paragraph text and links remain in-place and unchanged',
   assert.ok(p.textContent.includes('中国是茶的故乡。茶文化源远流长。'));
 });
 
+await test('3b. Model list numbering is stripped on the page and source numbering is kept', async () => {
+  const zh = '唐代茶开始在中国兴盛。中唐以后茶字分成两个。茶也传到周围地区。';
+  const env = createContentEnv({
+    paragraphText: zh,
+    onRequest: () => new Promise(() => {}),
+  });
+  env.triggerIO();
+  await new Promise((r) => setTimeout(r, 30));
+  const req = env.messages.find((m) => m.type === 'PARAGRAPH_REQUEST');
+  assert.ok(req);
+  env.dispatchRuntimeMessage({
+    type: 'PARAGRAPH_PARTIAL',
+    docId: req.docId,
+    paragraphId: req.paragraphId,
+    hash: req.hash,
+    translation: '1. During the Tang Dynasty, tea began to flourish in China. 2. Around the Mid-Tang period, the character split. 3. Tea also spread. See [27].',
+  });
+  const line = env.getLine();
+  assert.ok(line);
+  assert.equal(/^\s*\d+\./.test(line.textContent), false, 'page translation must not start with invented numbering');
+  assert.equal(line.textContent.includes('2.'), false);
+  assert.equal(line.textContent.includes('3.'), false);
+  assert.ok(line.textContent.includes('During the Tang Dynasty'));
+  assert.ok(line.textContent.includes('[27]'), 'a real citation above the sentence count stays');
+
+  const owned = createContentEnv({
+    paragraphText: '1. 茶叶起源于中国。2. 后来传到世界。',
+    onRequest: () => new Promise(() => {}),
+  });
+  owned.triggerIO();
+  await new Promise((r) => setTimeout(r, 30));
+  const ownedReq = owned.messages.find((m) => m.type === 'PARAGRAPH_REQUEST');
+  owned.dispatchRuntimeMessage({
+    type: 'PARAGRAPH_PARTIAL',
+    docId: ownedReq.docId,
+    paragraphId: ownedReq.paragraphId,
+    hash: ownedReq.hash,
+    translation: '1. Tea originated in China. 2. It later spread.',
+  });
+  assert.match(owned.getLine().textContent, /^1\. Tea originated/);
+});
+
 // 3. Partial streaming strips markers and error residual keeps English + shows "翻译失败，稍后重试"
 await test('3. Partial streaming and error residual strip markers and show "翻译失败，稍后重试"', async () => {
   let finishReq;

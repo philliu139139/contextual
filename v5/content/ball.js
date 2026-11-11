@@ -239,7 +239,13 @@
       controls.hidden = Boolean(state.hidden);
       if (state.hidden) setFan(false);
       layout();
-    } catch { notify('扩展连接已中断，请刷新页面'); }
+    } catch (err) {
+      const runtime = chrome.runtime;
+      const msg = String(err?.message || err || '');
+      const invalidated = /context invalidated|extension context/i.test(msg) || (runtime && Object.prototype.hasOwnProperty.call(runtime, 'id') && !runtime.id);
+      if (invalidated) return;
+      notify('扩展连接已中断，请刷新页面');
+    }
   }
   function positionMenu() {
     const height = menuTrigger === hide ? 154 : 195;
