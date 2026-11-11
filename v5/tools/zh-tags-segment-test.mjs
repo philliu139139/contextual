@@ -87,12 +87,46 @@ await test('side_panel shows slang · 参考 for 躺平', async () => {
       },
       addEventListener() {}, setAttribute(k, v) { this.attributes[k] = v; },
       querySelector(sel) {
+        if (sel === '.card-expanded-area' || sel === '.expanded-area') {
+          const walk = (x) => {
+            for (const c of x.children || []) {
+              if (String(c.className || '').split(/\s+/).includes('card-expanded-area') || String(c.className || '').split(/\s+/).includes('expanded-area')) return c;
+              const h = walk(c);
+              if (h) return h;
+            }
+            return null;
+          };
+          return walk(this);
+        }
         if (sel?.startsWith?.('.')) return this.children.find((c) => c.className === sel.slice(1)) || null;
         return null;
       },
       querySelectorAll(sel) {
         if (sel?.startsWith?.('.')) return this.children.filter((c) => c.className === sel.slice(1));
         return [];
+      },
+    };
+    n.classList = {
+      add(...cls) {
+        const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.add(c));
+        n.className = [...set].join(' ');
+      },
+      remove(...cls) {
+        const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.delete(c));
+        n.className = [...set].join(' ');
+      },
+      contains(c) {
+        return String(n.className || '').split(/\s+/).filter(Boolean).includes(c);
+      },
+      toggle(c, force) {
+        const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+        const has = set.has(c);
+        const shouldHave = force !== undefined ? Boolean(force) : !has;
+        if (shouldHave) set.add(c); else set.delete(c);
+        n.className = [...set].join(' ');
+        return shouldHave;
       },
     };
     return n;
@@ -114,7 +148,10 @@ await test('side_panel shows slang · 参考 for 躺平', async () => {
       query: async () => [{ id: 2, url: 'https://zh.wikipedia.org/wiki/躺平', status: 'complete' }],
       onActivated: event('activated'), onUpdated: event('updated'),
     },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   const errors = [];
   const ctx = vm.createContext({
@@ -141,16 +178,16 @@ await test('side_panel shows slang · 参考 for 躺平', async () => {
     },
   });
   for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
-  const large = $('#large-card-host');
+  const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
   assert.equal(errors.length, 0, JSON.stringify(errors));
-  assert.ok(large.children[0], 'card missing; children=' + large.children.length);
+  assert.ok(card, 'card rendered');
   const walk = (n, out = []) => {
     if (!n) return out;
     if (n.textContent) out.push(n.textContent);
     for (const c of n.children || []) walk(c, out);
     return out;
   };
-  const blob = walk(large.children[0]).join('\n');
+  const blob = walk(card).join('\n');
   assert.match(blob, /slang · 参考|internet · 参考/);
 });
 

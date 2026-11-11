@@ -7,7 +7,7 @@ const element=()=>({textContent:'',hidden:false,dataset:{},replaceChildren(){},a
 const $=s=>{if(!nodes.has(s))nodes.set(s,element());return nodes.get(s)};
 const event=name=>({addListener:f=>listeners[name]=f});
 let current={id:1,url:'https://a.test',status:'complete'},deferQuery=false,resolveQuery;
-const chrome={runtime:{sendMessage:m=>new Promise(resolve=>requests.push({m,resolve})),onMessage:event('message')},tabs:{query:async options=>{assert.deepEqual({...options},{active:true,currentWindow:true});return deferQuery?new Promise(r=>{resolveQuery=r}):[current]},onActivated:event('activated'),onUpdated:event('updated')},storage:{onChanged:event('storage')}};
+const chrome={runtime:{sendMessage:m=>m?.type==='PANEL_HOVER'?Promise.resolve({ok:true}):new Promise(resolve=>requests.push({m,resolve})),onMessage:event('message')},tabs:{query:async options=>{assert.deepEqual({...options},{active:true,currentWindow:true});return deferQuery?new Promise(r=>{resolveQuery=r}):[current]},onActivated:event('activated'),onUpdated:event('updated')},storage:{local:{get:async d=>({...(typeof d==='object'&&d?d:{}),'v5.bilingualOn':true})},onChanged:event('storage')}};
 const ctx=vm.createContext({chrome,location:{search:'?tabId=999'},URLSearchParams,document:{querySelector:$,querySelectorAll:()=>[]},console});
 const tick=()=>new Promise(r=>setImmediate(r));
 const doc=(id,paragraphs={})=>({ok:true,doc:{docId:id,paragraphs},states:{}});

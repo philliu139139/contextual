@@ -18,14 +18,63 @@ const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
 
 await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async () => {
   const listeners = {}, nodes = new Map(), requests = [];
-  const element = () => ({ textContent: '', hidden: false, dataset: {}, children: [], replaceChildren(...c) { this.children = [...c]; this.textContent = ''; }, addEventListener() {}, append(...c){ this.children=(this.children||[]).concat(c); this._ch=(this._ch||[]).concat(c);} });
+  const element = () => {
+    const el = {
+      textContent: '', hidden: false, dataset: {}, children: [], className: '',
+      replaceChildren(...c) { this.children = [...c]; this.textContent = ''; },
+      addEventListener() {},
+      append(...c) { this.children = (this.children || []).concat(c); this._ch = (this._ch || []).concat(c); },
+      querySelector(sel) {
+        if (sel === '.card-expanded-area' || sel === '.expanded-area') {
+          const walk = (x) => {
+            for (const c of x.children || []) {
+              if (String(c.className || '').split(/\s+/).includes('card-expanded-area') || String(c.className || '').split(/\s+/).includes('expanded-area')) return c;
+              const h = walk(c);
+              if (h) return h;
+            }
+            return null;
+          };
+          return walk(this);
+        }
+        return null;
+      },
+      querySelectorAll() { return []; },
+    };
+    el.classList = {
+      add(...cls) {
+        const set = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.add(c));
+        el.className = [...set].join(' ');
+      },
+      remove(...cls) {
+        const set = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.delete(c));
+        el.className = [...set].join(' ');
+      },
+      contains(c) {
+        return String(el.className || '').split(/\s+/).filter(Boolean).includes(c);
+      },
+      toggle(c, force) {
+        const set = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        const has = set.has(c);
+        const shouldHave = force !== undefined ? Boolean(force) : !has;
+        if (shouldHave) set.add(c); else set.delete(c);
+        el.className = [...set].join(' ');
+        return shouldHave;
+      },
+    };
+    return el;
+  };
   const $ = (s) => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
   const event = (name) => ({ addListener: (f) => { listeners[name] = f; } });
   let current = { id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' };
   const chrome = {
-    runtime: { getURL: (p) => 'chrome-extension://test/' + p, sendMessage: (m) => new Promise((resolve) => requests.push({ m, resolve })), onMessage: event('message'), openOptionsPage: async () => {} },
+    runtime: { getURL: (p) => 'chrome-extension://test/' + p, sendMessage: (m) => (m?.type === 'PANEL_HOVER' ? Promise.resolve({ ok: true }) : new Promise((resolve) => requests.push({ m, resolve }))), onMessage: event('message'), openOptionsPage: async () => {} },
     tabs: { query: async () => [current], onActivated: event('activated'), onUpdated: event('updated') },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   // Minimal DOM for renderCards
   const fakeDoc = {
@@ -40,6 +89,29 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
         setAttribute() {},
         querySelector() { return null; },
         querySelectorAll() { return []; },
+      };
+      n.classList = {
+        add(...cls) {
+          const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+          cls.forEach((c) => set.add(c));
+          n.className = [...set].join(' ');
+        },
+        remove(...cls) {
+          const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+          cls.forEach((c) => set.delete(c));
+          n.className = [...set].join(' ');
+        },
+        contains(c) {
+          return String(n.className || '').split(/\s+/).filter(Boolean).includes(c);
+        },
+        toggle(c, force) {
+          const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+          const has = set.has(c);
+          const shouldHave = force !== undefined ? Boolean(force) : !has;
+          if (shouldHave) set.add(c); else set.delete(c);
+          n.className = [...set].join(' ');
+          return shouldHave;
+        },
       };
       return n;
     },
@@ -87,8 +159,8 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
   });
   await tick();
   assert.match($('#page-status').textContent, new RegExp(QUOTA), 'PANEL_WORD must not clear quota header');
-  const large = $('#large-card-host');
-  // renderCards appends to large-card-host — our fake only tracks via $ cache if querySelector used.
+  const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
+  // in-place card expands into display-word-list
   // Walk via vm: check buttons disabled by re-querying through render side effects on createElement.
   // Instead assert via a second render path: call renderCards logic by reading ai-box from createElement history.
   // Simpler: inspect that status stayed and itemQuota path set ai-status text via document.createElement tracking.

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "description": "High-frequency Chinese function-word stoplist excluded from vocabulary cards (prioritized before HSK/frequency).",
+  "words": [
+    "是",
+    "的",
+    "了",
+    "在",
+    "和",
+    "以",
+    "及",
+    "也",
+    "都",
+    "就",
+    "而",
+    "与",
+    "或",
+    "之",
+    "其",
+    "为",
+    "被",
+    "把",
+    "对",
+    "从",
+    "得",
+    "地",
+    "與",
+    "為",
+    "爲",
+    "從",
+    "對"
+  ]
+}

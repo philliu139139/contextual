@@ -82,6 +82,10 @@ export async function chargeBudget(env, now, neurons, requests = 1) {
 function dailyCapResponse(now) {
   return json({ code: "daily_cap", message: "今日公共免费额度已用完，北京时间 08:00（UTC 0 点）重置；可在设置里改用自己的服务。", resetAt: nextUtcMidnight(now) }, 429, { "Retry-After": "3600" });
 }
+function budgetFailureResponse(budget, now) {
+  if (budget.tripped) return json({ code: "budget_store_error", message: "预算计数存储暂不可用，请稍后重试或改用自己的服务。" }, 503);
+  return dailyCapResponse(now);
+}
 async function kvPut(env, key, value, opts) { try { await env.CACHE?.put(key, value, opts); return true; } catch { return false; } }
 
 function corsHeaders(origin) {
@@ -131,7 +135,24 @@ async function callModel(env, provider, system, input, usage = {}, opts = {}) {
   }
 }
 async function callModelImpl(env, provider, system, input, usage, opts) {
-  if (provider === "mock") throw new Error("mock provider");
+  if (provider === "mock") {
+    if (opts.stream) {
+      const text = "Friends are kind and helpful.";
+      const encoder = new TextEncoder();
+      return new ReadableStream({
+        async start(controller) {
+          for (const word of text.split(" ")) {
+            const chunk = encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: word + " " } }] })}\n\n`);
+            controller.enqueue(chunk);
+            await new Promise(r => setTimeout(r, 5));
+          }
+          controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+          controller.close();
+        }
+      });
+    }
+    throw new Error("mock provider");
+  }
   if (provider === "workers-ai") {
     if (!env.AI || typeof env.AI.run !== "function") throw new Error("AI binding unavailable");
     usage.called = true;
@@ -143,10 +164,18 @@ async function callModelImpl(env, provider, system, input, usage, opts) {
       max_tokens: opts.maxTokens ?? DEFAULTS.alignMaxTokens,
       ...(opts.temperature != null ? { temperature: opts.temperature } : {}),
       ...(opts.frequencyPenalty != null ? { frequency_penalty: opts.frequencyPenalty } : {}),
-      chat_template_kwargs: { enable_thinking: false }
+      chat_template_kwargs: { enable_thinking: false },
+      ...(opts.stream ? { stream: true } : {})
     });
     // AI binding cancellation is not guaranteed; modelResult ignores late output.
     const output = await run;
+    if (opts.stream) {
+      if (opts.signal?.aborted) {
+        await output?.cancel?.();
+        opts.signal.throwIfAborted();
+      }
+      return output;
+    }
     Object.assign(usage, { prompt_tokens: output?.usage?.prompt_tokens ?? null, completion_tokens: output?.usage?.completion_tokens ?? null, finish_reason: output?.choices?.[0]?.finish_reason ?? output?.finish_reason ?? null });
     const neurons = Number(output?.usage?.neurons);
     if (Number.isFinite(neurons)) usage.neurons = neurons;
@@ -546,17 +575,180 @@ async function translateOneLive(env, lang, target, paragraph, stall, ctx) {
   return { translation, generated: used, truncated };
 }
 
+async function translateStreamSingle(env, input, stallMs, opts = {}, ctx = {}) {
+  // Streaming makes exactly one upstream model call; there is no hedge replica or 4000ms timer.
+  // The no-first-token deadline uses translateTimeoutMs; reader cancellation does not guarantee billing savings.
+  const first = new AbortController();
+  const abort = () => first.abort(opts.signal?.reason || new Error("Stream aborted"));
+  if (opts.signal?.aborted) abort();
+  else opts.signal?.addEventListener("abort", abort, { once: true });
+  const timeoutMs = opts.timeoutMs ?? DEFAULTS.translateTimeoutMs;
+  const timer = setTimeout(() => first.abort(new Error("No first translation token before timeout")), timeoutMs);
+  const firstUsage = {};
+  let reader;
+  let complete = false;
+  try {
+    const initialRes = await modelResult(env, opts.system ?? TRANSLATE_PROMPT, opts.modelInput ?? { text: input.paragraph }, {
+      endpoint: "translate", timeoutMs, maxTokens: opts.maxTokens ?? DEFAULTS.translateMaxTokens,
+      plainText: true, paragraphs: 1, stream: true, signal: first.signal, stallMs, hedge: false, usage: firstUsage
+    });
+    first.signal.throwIfAborted();
+    if (initialRes.provider === "mock" && !initialRes.error) {
+      const result = await translateWithHedge(env, input, stallMs, opts, ctx);
+      return { ...result, complete: true };
+    }
+    if (initialRes.mode !== "live") throw new Error(initialRes.error || "Upstream stream unavailable");
+    if (!initialRes.raw || typeof initialRes.raw.getReader !== "function") throw new Error("Invalid upstream stream");
+    reader = initialRes.raw.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let fullText = "";
+    let sawDone = false;
+    let refused = false;
+    const consumeLine = async (line) => {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) return;
+      const payload = trimmed.slice(5).trim();
+      if (payload === "[DONE]") { sawDone = true; return; }
+      const data = JSON.parse(payload);
+      if (data.error) throw new Error("Upstream stream error");
+      const choice = data?.choices?.[0];
+      if (data.usage) Object.assign(firstUsage, data.usage);
+      if (choice?.finish_reason != null) firstUsage.finish_reason = choice.finish_reason;
+      if (choice?.delta?.refusal || choice?.message?.refusal || data.refusal) refused = true;
+      const rawDelta = choice?.delta?.content ?? choice?.delta ?? data.response ?? data.text ?? "";
+      const delta = typeof rawDelta === "object" ? (rawDelta.content || "") : String(rawDelta);
+      if (delta) {
+        clearTimeout(timer);
+        fullText += delta;
+        if (opts.onDelta) await abortable(() => opts.onDelta(delta, fullText), first.signal);
+      }
+    };
+    while (!sawDone) {
+      const { value, done } = await abortable(() => reader.read(), first.signal);
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) await consumeLine(line);
+      if (done) {
+        if (buffer.trim()) await consumeLine(buffer);
+        break;
+      }
+    }
+    first.signal.throwIfAborted();
+    const generated = { ...initialRes, raw: fullText, usage: firstUsage, finish_reason: firstUsage.finish_reason };
+    const translation = translationText(generated);
+    complete = (sawDone || Boolean(firstUsage.finish_reason)) && !refused
+      && !["length", "max_tokens", "content_filter"].includes(firstUsage.finish_reason)
+      && Boolean(translation) && !translationLooksTruncated(input.paragraph, translation, firstUsage);
+    // Streaming never retries a truncated draft internally: return an error and leave the existing user retry a cold miss.
+    if (!complete) throw new Error("Incomplete, truncated or refused translation stream");
+    return { translation, generated, complete };
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", abort);
+    first.abort();
+    if (reader) {
+      void reader.cancel().catch(() => {});
+      reader.releaseLock();
+    }
+  }
+}
+
 async function handleTranslate(request, env, ctx = {}) {
   const parsed = await readJson(request);
   if (parsed.error) return error(parsed.error, parsed.error === "payload_too_large" ? 413 : 400, "请求格式无效");
   const input = parsed.data;
-  const batch = Array.isArray(input?.paragraphs);
+  if (!input || typeof input !== "object" || Array.isArray(input)) return error("invalid_request", 400, "翻译请求格式无效");
+  const batch = Array.isArray(input.paragraphs);
+  const isStream = request.headers.get("Accept")?.includes("text/event-stream") || input.stream === true;
+
   if (batch) {
     if (!validTranslateBatch(input)) return error("invalid_request", 400, "翻译请求格式无效");
-  } else if (!input || typeof input !== "object" || Array.isArray(input)
-    || typeof input.paragraph !== "string" || input.paragraph.length < 1 || input.paragraph.length > 1200
-    || typeof input.lang !== "string" || input.lang.length > 24 || typeof input.target !== "string" || input.target.length > 24
-    || (input.tokens !== undefined && !validAlignInput(input))) return error("invalid_request", 400, "翻译请求格式无效");
+  } else {
+    if (typeof input.paragraph !== "string" || input.paragraph.length < 1 || input.paragraph.length > 1200
+      || typeof input.lang !== "string" || input.lang.length > 24 || typeof input.target !== "string" || input.target.length > 24
+      || (input.tokens !== undefined && !validAlignInput(input))) {
+      return error("invalid_request", 400, "翻译请求格式无效");
+    }
+  }
+
+  if (!batch && isStream) {
+    const cacheKey = await translateCacheKey(env, input.lang, input.target, input.paragraph);
+    const cached = await env.CACHE?.get(cacheKey, "json");
+    if (cached) return json({ ...cached, cached: true });
+    const now = Date.now();
+    const budget = await budgetState(env, now);
+    if (!budget.ok) return budgetFailureResponse(budget, now);
+
+    const encoder = new TextEncoder();
+    const { readable, writable } = new TransformStream();
+    const writer = writable.getWriter();
+    const client = new AbortController();
+    const abortClient = () => client.abort(request.signal.reason || new Error("Client aborted"));
+    if (request.signal.aborted) abortClient();
+    else request.signal.addEventListener("abort", abortClient, { once: true });
+    void writer.closed.catch(err => client.abort(err));
+
+    const task = (async () => {
+      try {
+        const result = await translateStreamSingle(env, input, 0, {
+          signal: client.signal,
+          onDelta: async (delta) => {
+            await writer.write(encoder.encode(`event: delta\ndata: ${JSON.stringify({ text: delta })}\n\n`));
+          }
+        }, ctx);
+
+        if (result.generated?.mode === "error") {
+          if (result.generated.neurons && result.generated.neurons > 0) {
+            await chargeBudget(env, now, result.generated.neurons);
+          }
+          await writer.write(encoder.encode(`event: error\ndata: ${JSON.stringify({ error: { code: result.generated.errorCode || "upstream_error", message: result.generated.error || "翻译失败" } })}\n\n`));
+          await writer.close();
+          return;
+        }
+
+        const translation = translationText(result.generated) || result.translation || "待确认";
+        client.signal.throwIfAborted();
+        if (!result.complete || !translation.trim() || translation === "待确认"
+          || translationLooksTruncated(input.paragraph, translation, result.generated.usage)) {
+          throw new Error("Incomplete translation stream");
+        }
+        const mode = result.generated.mode;
+        const provider = result.generated.provider;
+        const neurons = result.generated.neurons ?? ESTIMATE_NEURONS.translate;
+
+        if (mode === "live") await chargeBudget(env, now, neurons);
+        const responseObj = { translation, mode, provider, cached: false };
+        client.signal.throwIfAborted();
+        await kvPut(env, cacheKey, JSON.stringify(responseObj), { expirationTtl: 86400 });
+        client.signal.throwIfAborted();
+
+        await writer.write(encoder.encode(`event: done\ndata: ${JSON.stringify(responseObj)}\n\n`));
+        await writer.close();
+      } catch (err) {
+        try {
+          await writer.write(encoder.encode(`event: error\ndata: ${JSON.stringify({ error: { code: "upstream_error", message: err.message || "翻译失败" } })}\n\n`));
+        } catch {}
+        try { await writer.close(); } catch {}
+      } finally {
+        request.signal.removeEventListener("abort", abortClient);
+      }
+    })();
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+    else void task;
+
+    const cors = allowedOrigin(request.headers.get("Origin"), env) ? corsHeaders(request.headers.get("Origin")) : {};
+    return new Response(readable, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache",
+        "Connection": "keep-alive",
+        ...cors
+      }
+    });
+  }
 
   const local = env.LOCAL_DEV === "1" || env.LOCAL_DEV === "true";
   const match = env.FAULT_STALL_MATCH, envStall = Number(env.FAULT_STALL_MS);
@@ -566,7 +758,8 @@ async function handleTranslate(request, env, ctx = {}) {
     const cached = await env.CACHE?.get(cacheKey, "json");
     if (cached) return json({ ...cached, cached: true });
     const now = Date.now();
-    if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
+    const budget = await budgetState(env, now);
+    if (!budget.ok) return budgetFailureResponse(budget, now);
     const fault = Number(input.faultStallMs);
     let stall = local && Number.isFinite(fault) ? Math.min(60000, Math.max(0, fault)) : 0;
     if (local && match && Number.isFinite(envStall) && envStall > 0 && input.paragraph.includes(match) && !envStalled.has(input.paragraph)) {
@@ -606,7 +799,8 @@ async function handleTranslate(request, env, ctx = {}) {
     return json({ translations, mode: "live", provider: env.PROVIDER || "mock", cached: true, cachedFlags });
   }
   const now = Date.now();
-  if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
+  const budget = await budgetState(env, now);
+  if (!budget.ok) return budgetFailureResponse(budget, now);
 
   let stall = 0;
   const fault = Number(input.faultStallMs);
@@ -738,7 +932,8 @@ async function handleAlign(request, env, installId) {
   const cached = await env.CACHE?.get(cacheKey, "json");
   if (cached) return json({ ...cached, cached: true });
   const now = Date.now();
-  if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
+  const budget = await budgetState(env, now);
+  if (!budget.ok) return budgetFailureResponse(budget, now);
 
   const modes = new Set();
   const providers = new Set();
@@ -894,7 +1089,8 @@ async function handleAi(request, env, installId, now) {
   if (!validAiInput(input)) return error("invalid_request", 400, "AI 请求格式无效");
   const quota = await quotaFor(env, installId, now, false);
   if (quota.denied) return json({ code: "quota_exhausted", quota: quota.quota }, 429, { "Retry-After": "60" });
-  if (!(await budgetState(env, now)).ok) return dailyCapResponse(now);
+  const budget = await budgetState(env, now);
+  if (!budget.ok) return budgetFailureResponse(budget, now);
   const aiOpts = { maxTokens: 400, temperature: 0.3, frequencyPenalty: 0.5 };
   let generated = await modelResult(env, aiSystem(input.preset), input, aiOpts);
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ""}`;

@@ -1,12 +1,12 @@
 # Chrome Web Store Listing — Contextual 语境通
 
-Last updated: 2026-10-31. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry; P1-D linked bold-word lookup fix. This description supersedes earlier design-only listings. Not submitted or published.
+Last updated: 2026-11-07. Version 5.0.0, P1-A/B floating ball v1.2.1 and explicit side panel entry; P1-D linked bold-word lookup fix. This description supersedes earlier design-only listings. Not submitted or published.
 
 ## Store listing
 
 Name: Contextual 语境通
 Short description: 在网页上显示中文段落的英文对照，并提供本地词典查词。
-Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动显示英文对照；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。右缘悬浮球可单击切换双语对照，悬停展开单词本、AI 解释、整页翻译及设置菜单。侧栏默认关闭；从扇形菜单或工具栏图标打开后，点击中文词语可查看拼音和词典释义，标记认识、在学或忽略。悬浮球支持键盘、触屏长按及本次、网站、永久三级隐藏，隐藏后可撤销或通过网页右键菜单恢复。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
+Detailed description: 阅读和滚动时只显示英文译文；首次点击段落中的中文词语后，才补充整段词语对齐高亮，同段再次点词会复用正在进行或已完成的对齐。等待对齐时，词卡先显示本地拼音、释义和「还没好」，未点词的段落不显示等待对齐状态。后台预取只翻译；点词后若对齐额度紧张，则保留译文并延后对齐，已显示的译文不会被对齐结果改写。打开有较多中文的网页，无需点击，可见中文段落会自动流式增量上屏英文对照，兼具无障碍屏幕阅读支持；滚动进入视口的待译正文会优先处理，预取仅覆盖下一屏；快速跳转会取消远离当前阅读区域的待译请求。排队和翻译状态显示在对应正文段落内。右缘悬浮球可单击切换双语对照，悬停展开单词本、AI 解释、整页翻译及设置菜单。侧栏默认关闭；从扇形菜单或工具栏图标打开后，点击中文词语可查看拼音和词典释义，标记认识、在学或忽略。悬浮球支持键盘、触屏长按及本次、网站、永久三级隐藏，隐藏后可撤销或通过网页右键菜单恢复。翻译服务暂时超时或网络中断时会自动重试，恢复后自动清除错误提示，并保留本地查词；未完成的译文会先自动重试一次，仍未完成时会标记并提供重试。首次安装提供固定工具栏图标的说明。设置中可更改支持的代理地址、管理「不翻译的网站」列表、清除本地状态。
 Category: closest supported education category to be confirmed before submission.
 Single purpose: 帮助学习者通过英文对照和查词阅读中文网页。
 Primary language: 简体中文。
@@ -52,6 +52,7 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
+| 5.0.0 | 2026-11-07 | 流式代理审计修复：不完整、截断或中止译文不缓存；长时间无译文返回失败，可使用已有「重试」。权限与数据用途不变。 | 本地测试；代理未部署，真机验收及截图待补 |
 | 5.0.0 / P1-C | 2026-11-01 | 修复点词对齐「部分未译」（align_partial）：`alignWindowForClick` 改用整段全局位置比例估算英文句窗并在句尾跨句时纳入相邻句，长中文句不再按顿号切碎；`repairLinksWithGloss` 对短语级合并 span 收紧词典锚点以精确定位焦点词高亮；代理放宽紧凑映射短语跨度与句内语序倒装过滤，且 `reanchorTranslation` 后仅按实词核算完整度。权限与隐私披露不变。 | Node 单元与 8787 实测通过（align_partial 30%→0%，errorHighlights 0），未发布 |
 | 5.0.0 / P1-D | 2026-10-31 | 修复链接内加粗整词悬停有高亮、点击不查词：普通点击查词并阻止链接跳转；修饰键点击保留原行为。词卡发送至已打开的侧栏并保存最近点词，不自动打开侧栏。权限与隐私披露不变。 | 点击、正文及后台 harness 通过；e2e-click-highlight 因本地 8797 未启动而连接失败；AC-6 真机与截图待 PM/executor，未发布 |
 | 5.0.0 / 回归测试维护 | 2026-10-31 | 补齐内容脚本测试环境的词语状态依赖；不更改产品行为、权限或隐私披露。 | 本地回归验证，未发布 |
@@ -71,3 +72,29 @@ Public policy URL, publisher identity, contact/support URL, distribution regions
 ## Readiness and limitations
 
 Not ready for public submission: policy/contact details, store-sized screenshots and license review remain. Translation is machine generated; paragraphs up to approximately one viewport below the visible area may be prefetched; each paragraph first uses an individual translate request; background prefetch and viewport promotion never start alignment. Pending alignment is kept with the document as status `translated`, with empty links/groups; only a word click starts it, and subsequent clicks reuse the pending or ready result. Clicked alignment delayed by the window resumes through the same scheduler. The client keeps the first displayed translation verbatim when merging alignment.
+
+## Isolated streaming QA integration (2026-11-07)
+
+EOF completion requires a valid final translation, including a final buffered data line without newline. Incomplete streams are rejected instead of saved as successful translations. QA only; real Chrome acceptance remains pending and staging remains paused on 429. Permissions, hosts and CSP unchanged.
+
+Existing STOP/pagehide, tab removal/navigation and bilingual-off now abort matching in-flight work and clear queued/backoff state. Cancellation uses tab/document scope; enabling bilingual translation and restarting use fresh requests. No new control or permission. Offline mocks only; GUI cancellation and retry still require separate acceptance.
+
+The initial streamed-failure retry button records one redacted retry_click event on an accepted manual click, matching existing retry controls. Automatic recovery is not a click; retry scheduling and quota policy are unchanged.
+Paragraph admission slot acquisition (activeRequests >= 48 or per-tab >= 44) is now cancellation-aware: STOP, navigation, tab removal, and bilingual-off immediately abort waiting admission promises, end polling timers, and clear keepAlive intervals without counter or cross-tab leakage.
+Content script paragraph processing tracks lifecycle generation across bilingual toggle and document termination: suspended digest hashing resolves safely without issuing obsolete requests, enqueuing stale jobs, or restoring cancelled UI state.
+
+## Unit 3a Step 1: Side Panel Narrow Card Inline Expansion (2026-11-08)
+
+Clicking a narrow card in the default side panel browse list now expands the card in place at its original list position, revealing an expanded details area showing the existing word head, pinyin, and local gloss. Clicking the same card collapses it; clicking another card collapses any previously expanded card so that only a single card is expanded at any time across the entire list. Permissions, hosts, and CSP remain unchanged.
+
+## Unit 4b: Sentence-Pair Bilingual Rendering in Content Script (2026-11-08)
+
+Integrated `lib/sentence-pairs.js` into final paragraph translation rendering within the content script. When paragraph translation completes, text is split and paired 1:1 into `.zhext-sentence-pair` blocks containing the Chinese sentence (`.zh-sent`) followed immediately by its English translation (`.zhext-sentence-translation`). If sentence counts mismatch or splitting is not possible, rendering silently falls back to the existing whole-paragraph translation block without user-facing errors. Streaming partial incremental rendering, retries, 8787 local fallback, and cancellation logic remain untouched. Permissions, network hosts, and CSP remain unchanged.
+
+## Display Slice r6: `/v1/translate` Token Filtering and Stamped-Length Safety (2026-11-11)
+
+Filtered `/v1/translate` single-request `tokens` in `v5/background.js` so whitespace tokens stripped by `stampZh` (e.g. trailing `\n` and inter-sentence spaces) and invalid/overlong (`>64`-char) tokens are omitted from the translate request while retaining full raw `msg.paragraph` and `tokenPayload` for click-time `/v1/align`. Background batch packing and near-1200-char single-paragraph chunking now measure stamped length (`<= 1200`) while preserving `【n】` sentence markers. Permissions, network hosts, CSP, and user-facing privacy behavior remain unchanged.
+
+## Display Slice r7: Immersive Continuous Translation Layout (2026-11-11)
+
+Replaced the `.sentence-pair` / `.zh-sent` / `.en-sent` sentence-duplication DOM layout in `v5/content.js` and `v5/demo.css` with an immersive single-block English translation layout rendered directly below each original paragraph without duplicating or altering the Chinese source text. Sentence markers (`【n】`, `[Sn]`, and sentence-boundary `[n]` within `1..expectedCount`) are retained internally for sentence-pair extraction (wide card and `final_paint` telemetry) and stripped from all user-visible partial, error-residual, and final translations without stripping Wikipedia citations such as `[23]`. Error states keep any already-streamed English (marker-stripped) alongside a compact `"翻译失败，稍后重试"` status notice. Permissions, network hosts, CSP, and privacy behavior remain unchanged.

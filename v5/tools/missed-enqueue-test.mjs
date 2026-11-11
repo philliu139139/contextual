@@ -17,9 +17,10 @@ const has = (s, label) => assert.ok(source.includes(s), 'missing: ' + (label || 
 const lacks = (s, label) => assert.ok(!source.includes(s), 'must not have: ' + (label || s));
 
 await test('enqueue returns bool (false on reject)', () => {
-  has("function enqueue(el){if(stopped||!eligible(el)||queued.has(el))return false;", 'enqueue early false');
+  // enqueue added bilingual-off guard and elParts.set tracking, preserving boolean return contract.
+  has("function enqueue(el){if(stopped||document.documentElement?.dataset?.zhextBilingual==='off'||!eligible(el)||queued.has(el))return false;", 'enqueue early false');
   has('waiting.push(el);return true;', 'enqueue short true');
-  has('offset+=chunk.length;}return true;', 'enqueue split true');
+  has('offset+=chunk.length;}elParts.set(el,parts);return true;', 'enqueue split true');
 });
 
 await test('IO unobserves only after successful enqueue', () => {
@@ -36,7 +37,8 @@ await test('ensureNearViewportQueued exists and is bounded to ~2 viewports', () 
 
 await test('scroll and viewportRef call ensureNearViewportQueued before drain', () => {
   has('ensureNearViewportQueued();drain();', 'scroll path');
-  has('viewportRef=new IntersectionObserver(()=>{ensureNearViewportQueued();promotePending();drain();}', 'viewportRef');
+  // viewportRef also schedules viewport snapshot after ensureNearViewportQueued + promotePending + drain.
+  has('viewportRef=new IntersectionObserver(()=>{ensureNearViewportQueued();promotePending();drain();scheduleViewportSnapshot();}', 'viewportRef');
 });
 
 await test('scroll over never-admitted eligible paragraph must enqueue (behavioral)', async () => {

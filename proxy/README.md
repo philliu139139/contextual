@@ -46,3 +46,18 @@ A24 通过 Context7 查询 Workers SDK 文档；部署范围限定为现有 cont
 块缓存将对齐 Map 存为条目数组，命中时恢复 Map；旧版丢失条目的对象会被忽略并重新生成，避免部分重试返回服务器错误。扩展对部分结果先进行一次自动恢复，仍未完成则如实标记并提供重试。
 
 完整原句若得到以逗号、冒号、分号或破折号结尾的明显未完英文，会被拒绝并重试；原文标题或无终止符的片段不会因此被误拒绝。
+
+### Streaming measurement evidence
+
+Recompute existing evidence without network calls:
+`node proxy/test/measure-streaming.mjs --from-jsonl` (from the repository root).
+The JSONL `ttfv` field measures request start to the first proxy SSE delta received
+by a Node fetch client on the box (`proxy_first_delta_ms (node client)`). It excludes
+extension messaging and content.js paint. Chrome first visible text is **not measured**.
+For nonstream responses, `ttfv` is the complete response time.
+
+Completion requires p50 ≤ 3920ms **and** p90 ≤ 6345ms in **both** rounds.
+The retained 2026-11-06 evidence gives R1 3247/12096ms (**FAIL**) and R2
+3795/5331ms (PASS); overall completion gate: **NOT PASSED**.
+R1 remains part of the gate evaluation. Offline regeneration does not validate
+new code on a Worker or establish real-browser acceptance.

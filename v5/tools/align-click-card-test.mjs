@@ -18,9 +18,35 @@ function textOf(n){
   return n.textContent||'';
 }
 
-function node(tag='div'){
+function makeClassList(node) {
   return {
-    tag, children:[], dataset:{}, handlers:{}, className:'', textContent:'',
+    add(...cls) {
+      const set = new Set(String(node.className || '').split(/\s+/).filter(Boolean));
+      cls.forEach(c => set.add(c));
+      node.className = [...set].join(' ');
+    },
+    remove(...cls) {
+      const set = new Set(String(node.className || '').split(/\s+/).filter(Boolean));
+      cls.forEach(c => set.delete(c));
+      node.className = [...set].join(' ');
+    },
+    contains(c) {
+      return String(node.className || '').split(/\s+/).filter(Boolean).includes(c);
+    },
+    toggle(c, force) {
+      const set = new Set(String(node.className || '').split(/\s+/).filter(Boolean));
+      const has = set.has(c);
+      const shouldHave = force !== undefined ? Boolean(force) : !has;
+      if (shouldHave) set.add(c); else set.delete(c);
+      node.className = [...set].join(' ');
+      return shouldHave;
+    }
+  };
+}
+
+function node(tag='div'){
+  const n = {
+    tag, tagName: String(tag).toUpperCase(), children:[], dataset:{}, handlers:{}, className:'', textContent:'',
     append(...items){
       for(const it of items){
         if(it==null) continue;
@@ -31,41 +57,70 @@ function node(tag='div'){
     },
     replaceChildren(...items){ this.children=[]; this.textContent=''; this.append(...items); },
     setAttribute(){},
-    addEventListener(type,fn){ this.handlers[type]=fn; },
+    addEventListener(type,fn){ (this.handlers[type]||=[]).push(fn); },
     querySelector(sel){
+      if(sel==='.card-expanded-area'||sel==='.expanded-area'){
+        const walk=(x)=>{for(const c of x.children||[]){if(String(c.className||'').split(/\s+/).includes('card-expanded-area')||String(c.className||'').split(/\s+/).includes('expanded-area'))return c;const h=walk(c);if(h)return h;}return null;};
+        return walk(this);
+      }
       if(sel==='.sentence-en') return this.children.find(c=>c.className==='sentence-en')||null;
       if(sel==='.sentence-en-hit') return this.children.find(c=>c.className==='sentence-en-hit')||null;
       if(sel==='.local-align-label') return this.children.find(c=>c.className==='local-align-label')||null;
       if(sel==='.align-note') return this.children.find(c=>c.className==='align-note')||null;
       return null;
     },
+    querySelectorAll(sel){
+      const out=[];
+      const walk=(parent)=>{for(const c of parent.children||[]){if(sel.startsWith('.')&&String(c.className||'').split(/\s+/).includes(sel.slice(1)))out.push(c);walk(c);}};
+      walk(this);
+      return out;
+    }
   };
+  n.classList = makeClassList(n);
+  return n;
 }
 
 function loadPanel(){
   const elements=new Map();
+  const listeners={};
   const ctx=vm.createContext({
     location:{search:'?tabId=1'}, URLSearchParams,
     document:{
       querySelector(selector){ if(!elements.has(selector)) elements.set(selector, node()); return elements.get(selector); },
+      querySelectorAll(){ return []; },
       createElement:node,
       createTextNode(text){ return {tag:'#text', textContent:String(text), children:[]}; },
     },
-    chrome:{ runtime:{ getURL:(p)=>'chrome-extension://test/'+p, sendMessage:async()=>({ok:true,data:{text:'Answer'}}) } },
+    chrome:{
+      runtime:{
+        getURL:(p)=>'chrome-extension://test/'+p,
+        sendMessage:async()=>({ok:true,data:{text:'Answer'}}),
+        onMessage:{ addListener(fn){ listeners.message = fn; } }
+      },
+      tabs:{ query:async()=>[{id:1,url:'https://zh.wikipedia.org/wiki/茶',status:'complete'}], onActivated:{addListener(){}}, onUpdated:{addListener(){}} },
+      storage:{ local:{get:async()=>({})}, onChanged:{addListener(){}} }
+    },
     fetch:async()=>({ok:true, json:async()=>({})}),
     CSS:{ escape:s=>String(s) },
+    console, setTimeout, clearTimeout, setImmediate
   });
+  ctx._listeners = listeners;
   const source=fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
-  vm.runInContext(source.slice(0, source.indexOf('function resetPage(')), ctx);
+  vm.runInContext(source, ctx);
   return { ctx, elements };
 }
 
 function render(ctx, item){
-  vm.runInContext(`active=${JSON.stringify(item)};queue=[active];renderCards()`, ctx);
+  if(ctx._listeners?.message){
+    ctx._listeners.message({ type:'PANEL_WORD', tabId:1, item });
+  } else {
+    vm.runInContext(`active=${JSON.stringify(item)};queue=[active];renderCards()`, ctx);
+  }
 }
 
 function cardOf(elements){
-  return elements.get('#large-card-host').children[0];
+  const list = elements.get('#display-word-list');
+  return list?.querySelector?.('.card-expanded-area') || list?.querySelector?.('.expanded-area') || elements.get('.card-expanded-area') || null;
 }
 
 function sentenceInfo(card){

@@ -66,7 +66,9 @@ function setup() {
     processed: new Set(), paragraphs: new Map(), partialRequests: new Map(),
     pendingHosts: new Map([[el, host]]), initialRetry: new Map(), pendingRetry: new Set(),
     retryWaits: new Map(), eventController: { signal: undefined },
+   activeParagraphRequests: new Set(),
     crypto: { randomUUID: () => 'p' }, digest: async () => 'h',
+    watched: new WeakSet(), watchedList: [], watchedCount: 0, owned: (n) => Boolean(n?.closest?.('[data-zhext-owned]')),
     eligible: (e) => !ctx.processed.has(e), ensureNearViewportQueued() {}, stampTiming() {},
     cleanText: () => ({ text: '这是需要翻译的中文正文段落。', nodes: [] }),
     excludedBlock: () => false,
@@ -98,7 +100,7 @@ function setup() {
   );
   h.ctx.chrome.tabs.sendMessage = async (_, m) => { ctx.partialRequests.get(m.paragraphId)?.receive(m); };
   vm.runInContext(
-    source.slice(source.indexOf(' const workEl='), source.indexOf(' const statusHost=')) +
+    source.slice(source.indexOf(' const workEl='), source.search(/ ?const statusHost=/)) +
       source.match(/ const inView=el=>.*?;\};/)[0] +
       source.slice(source.indexOf(' const pendingPromotions='), source.indexOf(' const watched=')) +
       source.slice(source.indexOf(' async function requestParagraph('), source.indexOf(' async function digest(')),

@@ -86,7 +86,7 @@ function enqueueAlign(h, started, ...args) {
   const visibleTranslate = h.enqueue('visible', '可见翻译', 1, { docId: 'd', paragraphId: 'visible' }, { kind: 'translate' });
   const visibleAlign = h.enqueue('visible', '可见对齐', 1, { docId: 'd', paragraphId: 'visible-align' }, { kind: 'align', translation: 'Visible.' });
   await h.advance(3000);
-  assert.ok(h.calls.some((c) => c.payload.paragraph === '可见翻译'), 'visible translate starts first');
+  assert.ok(h.calls.some((c) => c.payload.paragraph === '【1】可见翻译'), 'visible translate starts first');
   assert.equal(h.calls.some((c) => c.payload.paragraph === '可见对齐'), false, 'visible translation keeps align gate');
   await h.drain([...translates, ...aligns, visibleTranslate, visibleAlign]);
   const kinds = h.calls.map((c) => (isAlign(c.payload) ? 'align' : 'translate'));

@@ -17,7 +17,8 @@ import {
 
 const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
 const bgSource = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-const drainSrc = source.slice(source.indexOf(' function drain()'), source.indexOf(' const queuePart='));
+// function drain() sits at column 0 in content.js (no leading space).
+const drainSrc = source.slice(source.indexOf('function drain()'), source.indexOf(' const queuePart='));
 const inViewSrc = source.match(/ const inView=el=>.*?;\};/)[0];
 
 const N = 144;
@@ -44,6 +45,18 @@ const OLD_COLD_TRANSLATED_MAX = 65;
 const ALIGN_TIMEOUT_MS = 35000; // product background.js ALIGN_TIMEOUT_MS
 const POST_READ_MS = 5 * 60 * 1000;
 const SLOT_EVIDENCE_PATH = '/workspace/p0-dev/logs/d3c-cold-bench1028-slot-occupancy.json';
+// Fallback to /tmp when external /workspace/p0-dev/logs is read-only under workspace-write sandbox.
+function writeEvidence(targetPath, data) {
+  try {
+    fs.writeFileSync(targetPath, data);
+    return targetPath;
+  } catch (err) {
+    if (err?.code !== 'EROFS' && err?.code !== 'EACCES' && err?.code !== 'EPERM') throw err;
+    const fallback = '/tmp/' + targetPath.split('/').pop();
+    fs.writeFileSync(fallback, data);
+    return fallback;
+  }
+}
 
 const awaitsAlignInReply = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';await completeAlignment\(pending\)/.test(bgSource);
 const autoAlignsAfterTranslate = /msg\.priority!=='background'\|\|msg\.promoted\)\{msg\.priority='visible';void completeAlignment\(pending\)/.test(bgSource);
@@ -609,8 +622,8 @@ await test('d3c jump~59% then home then paced read: 144/144 translated at end-of
     stallExcerpt: stall,
     snaps: h.snaps,
   };
-  fs.writeFileSync(EVIDENCE_PATH, JSON.stringify(evidence, null, 2));
-  console.log('D3C_EVIDENCE', EVIDENCE_PATH);
+  const evidenceOut = writeEvidence(EVIDENCE_PATH, JSON.stringify(evidence, null, 2));
+  console.log('D3C_EVIDENCE', evidenceOut);
   console.log('D3C_STALL_EXCERPT', JSON.stringify({
     endTranslated: endRead.translated,
     endRunning: endRead.running,
@@ -707,8 +720,8 @@ await test('cold paced read bench-1028: old ~53/144 slot-pin; r13 144/144', asyn
       band: [OLD_COLD_TRANSLATED_MIN, OLD_COLD_TRANSLATED_MAX],
     },
   };
-  fs.writeFileSync(COLD_EVIDENCE_PATH, JSON.stringify(report, null, 2));
-  console.log('COLD_BENCH1028_OLD_VS_R13', COLD_EVIDENCE_PATH);
+  const coldOut = writeEvidence(COLD_EVIDENCE_PATH, JSON.stringify(report, null, 2));
+  console.log('COLD_BENCH1028_OLD_VS_R13', coldOut);
   console.log('COLD_NUMBERS', JSON.stringify({
     oldTranslated: old.endRead.translated,
     newTranslated: neu.endRead.translated,
@@ -816,8 +829,8 @@ await test('bench1028+stalls +5min: old still untranslated; r13 0 untranslated &
       plus5min: { translated: neu.final.translated, untranslated: N - neu.final.translated, slots: neu.slotsAtFinal },
     },
   };
-  fs.writeFileSync(SLOT_EVIDENCE_PATH, JSON.stringify(evidence, null, 2));
-  console.log('SLOT_OCCUPANCY_EVIDENCE', SLOT_EVIDENCE_PATH);
+  const slotOut = writeEvidence(SLOT_EVIDENCE_PATH, JSON.stringify(evidence, null, 2));
+  console.log('SLOT_OCCUPANCY_EVIDENCE', slotOut);
   console.log('SLOT_OCCUPANCY_NUMBERS', JSON.stringify({
     oldEnd: old.endRead.translated,
     oldPlus5: old.final.translated,
