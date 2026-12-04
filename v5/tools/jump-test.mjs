@@ -12,7 +12,7 @@ await test('a prefetch batches and cancel frees room for visible',async()=>{
  assert.ok(h.calls.every(c=>Array.isArray(c.payload.paragraphs)&&c.payload.paragraphs.length===2));
  const at=h.now;await h.send({type:'PREFETCH_CANCEL',docId:'d'});
  const visible=Array.from({length:8},(_,i)=>h.enqueue('visible','visible'+i));await h.advance(2000);
- assert.equal(h.calls.filter(c=>c.at>=at&&typeof c.payload.paragraph==='string'&&c.payload.paragraph.startsWith('visible')).length,8);
+ assert.equal(h.calls.filter(c=>c.at>=at&&typeof c.payload.paragraph==='string'&&c.payload.paragraph.startsWith('【1】visible')).length,8);
  await h.drain([...jobs,...visible]);check(h);
 });
 await test('b repeated jumps stay prompt under the 56-start window',async()=>{
@@ -26,7 +26,7 @@ await test('b repeated jumps stay prompt under the 56-start window',async()=>{
  }
  await h.drain(jobs);check(h);
  const delays=[17000,29000,40000].map(t=>{
-  const starts=h.calls.filter(c=>typeof c.payload.paragraph==='string'&&c.payload.paragraph.startsWith(`jump${t}:`));
+  const starts=h.calls.filter(c=>typeof c.payload.paragraph==='string'&&c.payload.paragraph.startsWith(`【1】jump${t}:`));
   assert.equal(starts.length,6);return Math.max(...starts.map(c=>c.at-origin-t));
  });
  console.log('jump max start delays ms='+delays.join(','));
@@ -112,7 +112,7 @@ await test('i shared 56 window binds visible and background together',async()=>{
  assert.equal(h.calls.length,55,'40 visible + 15 background batches within 56');
  const visible=Array.from({length:8},(_,i)=>h.enqueue('visible','reserved'+i));await h.advance(2000);
  assert.equal(h.calls.length,56,'one more visible fills the remaining window slot');
- assert.equal(h.calls.filter(c=>typeof c.payload.paragraph==='string'&&c.payload.paragraph.startsWith('reserved')).length,1);
+ assert.equal(h.calls.filter(c=>typeof c.payload.paragraph==='string'&&c.payload.paragraph.startsWith('【1】reserved')).length,1);
  await h.send({type:'PREFETCH_CANCEL'});await h.drain([...jobs,...visible]);check(h);
 });
 await test('j keep-set retains near packs; in-flight promoted single survives cancellation',async()=>{

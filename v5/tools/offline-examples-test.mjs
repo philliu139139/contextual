@@ -36,8 +36,44 @@ await test('side panel renders attributed example + 参考 badge', async () => {
       append(...items) { this.children.push(...items); },
       addEventListener() {},
       setAttribute() {},
-      querySelector() { return null; },
+      querySelector(sel) {
+        if (sel === '.card-expanded-area' || sel === '.expanded-area') {
+          const walk = (x) => {
+            for (const c of x.children || []) {
+              if (String(c.className || '').split(/\s+/).includes('card-expanded-area') || String(c.className || '').split(/\s+/).includes('expanded-area')) return c;
+              const h = walk(c);
+              if (h) return h;
+            }
+            return null;
+          };
+          return walk(this);
+        }
+        return null;
+      },
       querySelectorAll() { return []; },
+    };
+    n.classList = {
+      add(...cls) {
+        const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.add(c));
+        n.className = [...set].join(' ');
+      },
+      remove(...cls) {
+        const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.delete(c));
+        n.className = [...set].join(' ');
+      },
+      contains(c) {
+        return String(n.className || '').split(/\s+/).filter(Boolean).includes(c);
+      },
+      toggle(c, force) {
+        const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+        const has = set.has(c);
+        const shouldHave = force !== undefined ? Boolean(force) : !has;
+        if (shouldHave) set.add(c); else set.delete(c);
+        n.className = [...set].join(' ');
+        return shouldHave;
+      },
     };
     return n;
   };
@@ -46,11 +82,14 @@ await test('side panel renders attributed example + 参考 badge', async () => {
   const chrome = {
     runtime: {
       getURL: (p) => 'chrome-extension://test/' + p,
-      sendMessage: (m) => new Promise((resolve) => requests.push({ m, resolve })),
+      sendMessage: (m) => (m?.type === 'PANEL_HOVER' ? Promise.resolve({ ok: true }) : new Promise((resolve) => requests.push({ m, resolve }))),
       onMessage: event('message'),
     },
     tabs: { query: async () => [{ id: 1, url: 'https://zh.wikipedia.org/wiki/躺平', status: 'complete' }], onActivated: event('activated'), onUpdated: event('updated') },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   const fetched = [];
   const ctx = vm.createContext({
@@ -115,7 +154,6 @@ await test('side panel renders attributed example + 参考 badge', async () => {
   // Allow async offline load
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 
-  const large = $('#large-card-host');
   const allText = (node, acc = []) => {
     if (!node || typeof node === 'string') { if (typeof node === 'string') acc.push(node); return acc; }
     if (node._text) acc.push(node._text);
@@ -135,9 +173,10 @@ await test('side panel renders attributed example + 参考 badge', async () => {
   for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r));
   await new Promise((r) => setTimeout(r, 30));
 
+  const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
   assert.ok(fetched.some((u) => u.includes('offline-examples')) || fetched.some((u) => u.includes('zh-tags')), 'lazy fetch');
   // Walk card for badge / attribution
-  const texts = allText(large).join('\n');
+  const texts = allText(card).join('\n');
   // tags badge
   assert.match(texts, /参考/, 'expected 参考 badge text, got: ' + texts.slice(0, 500));
   // If 躺平 has examples in pack — may not (slang often absent from HSK1-3). Check a known HSK word path separately below.

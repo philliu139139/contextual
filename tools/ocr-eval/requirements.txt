@@ -1,5 +1,0 @@
-paddlepaddle==3.3.1
-paddleocr==3.3.2
-pillow>=10.0
-jiwer>=3.0
-numpy>=1.26

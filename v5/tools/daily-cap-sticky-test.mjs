@@ -57,13 +57,19 @@ await test('header prefers daily_cap over later align_failed; align_failed alone
   const event = (name) => ({ addListener: (f) => { listeners[name] = f; } });
   let current = { id: 1, url: 'https://fixture.test/wiki', status: 'complete' };
   const chrome = {
-    runtime: { sendMessage: (m) => new Promise((resolve) => requests.push({ m, resolve })), onMessage: event('message') },
+    runtime: {
+      sendMessage: (m) => (m?.type === 'PANEL_HOVER' ? Promise.resolve({ ok: true }) : new Promise((resolve) => requests.push({ m, resolve }))),
+      onMessage: event('message'),
+    },
     tabs: {
       query: async () => [current],
       onActivated: event('activated'),
       onUpdated: event('updated'),
     },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   const ctx = vm.createContext({
     chrome,

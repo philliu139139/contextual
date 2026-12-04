@@ -18,14 +18,63 @@ const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
 
 await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async () => {
   const listeners = {}, nodes = new Map(), requests = [];
-  const element = () => ({ textContent: '', hidden: false, dataset: {}, children: [], replaceChildren(...c) { this.children = [...c]; this.textContent = ''; }, addEventListener() {}, append(...c){ this.children=(this.children||[]).concat(c); this._ch=(this._ch||[]).concat(c);} });
+  const element = () => {
+    const el = {
+      textContent: '', hidden: false, dataset: {}, children: [], className: '',
+      replaceChildren(...c) { this.children = [...c]; this.textContent = ''; },
+      addEventListener() {},
+      append(...c) { this.children = (this.children || []).concat(c); this._ch = (this._ch || []).concat(c); },
+      querySelector(sel) {
+        if (sel === '.card-expanded-area' || sel === '.expanded-area') {
+          const walk = (x) => {
+            for (const c of x.children || []) {
+              if (String(c.className || '').split(/\s+/).includes('card-expanded-area') || String(c.className || '').split(/\s+/).includes('expanded-area')) return c;
+              const h = walk(c);
+              if (h) return h;
+            }
+            return null;
+          };
+          return walk(this);
+        }
+        return null;
+      },
+      querySelectorAll() { return []; },
+    };
+    el.classList = {
+      add(...cls) {
+        const set = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.add(c));
+        el.className = [...set].join(' ');
+      },
+      remove(...cls) {
+        const set = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        cls.forEach((c) => set.delete(c));
+        el.className = [...set].join(' ');
+      },
+      contains(c) {
+        return String(el.className || '').split(/\s+/).filter(Boolean).includes(c);
+      },
+      toggle(c, force) {
+        const set = new Set(String(el.className || '').split(/\s+/).filter(Boolean));
+        const has = set.has(c);
+        const shouldHave = force !== undefined ? Boolean(force) : !has;
+        if (shouldHave) set.add(c); else set.delete(c);
+        el.className = [...set].join(' ');
+        return shouldHave;
+      },
+    };
+    return el;
+  };
   const $ = (s) => { if (!nodes.has(s)) nodes.set(s, element()); return nodes.get(s); };
   const event = (name) => ({ addListener: (f) => { listeners[name] = f; } });
   let current = { id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' };
   const chrome = {
-    runtime: { getURL: (p) => 'chrome-extension://test/' + p, sendMessage: (m) => new Promise((resolve) => requests.push({ m, resolve })), onMessage: event('message'), openOptionsPage: async () => {} },
+    runtime: { getURL: (p) => 'chrome-extension://test/' + p, sendMessage: (m) => (m?.type === 'PANEL_HOVER' ? Promise.resolve({ ok: true }) : new Promise((resolve) => requests.push({ m, resolve }))), onMessage: event('message'), openOptionsPage: async () => {} },
     tabs: { query: async () => [current], onActivated: event('activated'), onUpdated: event('updated') },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   // Minimal DOM for renderCards
   const fakeDoc = {
@@ -40,6 +89,29 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
         setAttribute() {},
         querySelector() { return null; },
         querySelectorAll() { return []; },
+      };
+      n.classList = {
+        add(...cls) {
+          const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+          cls.forEach((c) => set.add(c));
+          n.className = [...set].join(' ');
+        },
+        remove(...cls) {
+          const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+          cls.forEach((c) => set.delete(c));
+          n.className = [...set].join(' ');
+        },
+        contains(c) {
+          return String(n.className || '').split(/\s+/).filter(Boolean).includes(c);
+        },
+        toggle(c, force) {
+          const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+          const has = set.has(c);
+          const shouldHave = force !== undefined ? Boolean(force) : !has;
+          if (shouldHave) set.add(c); else set.delete(c);
+          n.className = [...set].join(' ');
+          return shouldHave;
+        },
       };
       return n;
     },
@@ -87,8 +159,8 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
   });
   await tick();
   assert.match($('#page-status').textContent, new RegExp(QUOTA), 'PANEL_WORD must not clear quota header');
-  const large = $('#large-card-host');
-  // renderCards appends to large-card-host — our fake only tracks via $ cache if querySelector used.
+  const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
+  // in-place card expands into display-word-list
   // Walk via vm: check buttons disabled by re-querying through render side effects on createElement.
   // Instead assert via a second render path: call renderCards logic by reading ai-box from createElement history.
   // Simpler: inspect that status stayed and itemQuota path set ai-status text via document.createElement tracking.
@@ -111,17 +183,9 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
 await test('C: lookup/segment resolve traditional via simplify map', async () => {
   // Load simplify + emulate lookup/segment from background source
   const simp = fs.readFileSync(new URL('../lib/zh-simplify.js', import.meta.url), 'utf8');
-  const bg = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const dict = JSON.parse(fs.readFileSync(new URL('../data/zh-dict.json', import.meta.url), 'utf8'));
   const ctx = { ZX_CEDICT: { cleanGloss: (g) => [String(g).split('/')[0] || g] }, console };
   vm.runInContext(simp, vm.createContext(ctx));
-  // Eval just segment+lookup by extracting from background — run simplify already done.
-  // Pull function bodies via new Function after importing helpers from a mini harness.
-  const h = harness({ latency: 1 });
-  // harness already loads background; ZX_SIMPLIFY must be available — scheduler-test loads bg without zh-simplify!
-  // Manually inject:
-  vm.runInContext(simp + '\n' + bg.match(/function segment[\s\S]*?return pieces\.map\(\(x,i\)=>\(\{\.\.\.x,i\}\)\);\}/)[0] + '\n' + bg.match(/function lookup[\s\S]*?entries\};\}/)[0], h.ctx);
-  // Actually harness ctx may already have segment/lookup from bg without simplify. Overwrite:
   const code = simp + `
     function segment(text,dict){const seg=new Intl.Segmenter('zh',{granularity:'word'});const inDict=w=>dict[w]||dict[ZX_SIMPLIFY.toSimplified(w)];const pieces=[];for(const part of seg.segment(text)){if(!part.isWordLike){pieces.push({w:part.segment,s:part.index,e:part.index+part.segment.length});continue;}let i=0;while(i<part.segment.length){let found='';for(let n=Math.min(6,part.segment.length-i);n>0;n--){const w=part.segment.slice(i,i+n);if(inDict(w)){found=w;break;}}if(!found)found=Array.from(part.segment.slice(i))[0];pieces.push({w:found,s:part.index+i,e:part.index+i+found.length});i+=found.length;}}return pieces.map((x,i)=>({...x,i}));}
     function lookup(word,dict){const row=dict[word]||dict[ZX_SIMPLIFY.toSimplified(word)];if(!row)return {word,pinyin:'',gloss:'释义待确认',hsk:0,measure:''};const entries=row.slice(2,5).map(x=>({pinyin:x[0]||'',gloss:String(x[1]||''),measure:x[2]||''}));return {word,hsk:row[0]||0,freqRank:row[1]||0,...(entries[0]||{pinyin:'',gloss:'释义待确认',measure:''}),entries};}

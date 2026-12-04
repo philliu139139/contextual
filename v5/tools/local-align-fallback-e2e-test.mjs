@@ -14,6 +14,17 @@ function fakeNode(tag = 'div') {
     append(...items) { for (const i of items) { this.children.push(i); if (typeof i === 'string') this.textContent += i; else if (i?.textContent) this.textContent += i.textContent; } },
     replaceChildren(...items) { this.children = [...items]; this.textContent = items.map((i) => (typeof i === 'string' ? i : i?.textContent || '')).join(''); },
     querySelector(sel) {
+      if (sel === '.card-expanded-area' || sel === '.expanded-area') {
+        const walk = (x) => {
+          for (const c of x.children || []) {
+            if (String(c.className || '').split(/\s+/).includes('card-expanded-area') || String(c.className || '').split(/\s+/).includes('expanded-area')) return c;
+            const h = walk(c);
+            if (h) return h;
+          }
+          return null;
+        };
+        return walk(this);
+      }
       if (sel === '.status') return this.children.find((c) => c.className === 'status') || null;
       if (sel === '.translation') return this.children.find((c) => c.className === 'translation') || null;
       if (sel === '.local-align-label') return this.children.find((c) => c.className === 'local-align-label') || null;
@@ -28,6 +39,29 @@ function fakeNode(tag = 'div') {
     },
     addEventListener() {}, setAttribute(k, v) { this.attributes[k] = v; },
     closest() { return null; },
+  };
+  n.classList = {
+    add(...cls) {
+      const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+      cls.forEach((c) => set.add(c));
+      n.className = [...set].join(' ');
+    },
+    remove(...cls) {
+      const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+      cls.forEach((c) => set.delete(c));
+      n.className = [...set].join(' ');
+    },
+    contains(c) {
+      return String(n.className || '').split(/\s+/).filter(Boolean).includes(c);
+    },
+    toggle(c, force) {
+      const set = new Set(String(n.className || '').split(/\s+/).filter(Boolean));
+      const has = set.has(c);
+      const shouldHave = force !== undefined ? Boolean(force) : !has;
+      if (shouldHave) set.add(c); else set.delete(c);
+      n.className = [...set].join(' ');
+      return shouldHave;
+    },
   };
   return n;
 }
@@ -234,7 +268,10 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
       onMessage: event('message'),
     },
     tabs: { query: async () => [{ id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' }], onActivated: event('activated'), onUpdated: event('updated') },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   const ctx = vm.createContext({
     chrome, location: { search: '?tabId=1' }, URLSearchParams,
@@ -254,8 +291,7 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
       dailyCap: true, local: true, localAlignLabel: '本地对齐（参考）',
     },
   });
-  const large = $('#large-card-host');
-  const card = large.children[0];
+  const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
   assert.ok(card, 'card rendered');
   const texts = [];
   const walk = (n) => { if (!n) return; if (n.textContent) texts.push(n.textContent); for (const c of n.children || []) walk(c); };
@@ -287,7 +323,10 @@ await test('side panel: 的 (unlinked) PANEL_WORD must NOT show 本地对齐（�
       onMessage: event('message'),
     },
     tabs: { query: async () => [{ id: 1, url: 'https://zh.wikipedia.org/wiki/茶', status: 'complete' }], onActivated: event('activated'), onUpdated: event('updated') },
-    storage: { onChanged: event('storage') },
+    storage: {
+      local: { get: async (d) => ({ ...(typeof d === 'object' && d ? d : {}), 'v5.bilingualOn': true }) },
+      onChanged: event('storage'),
+    },
   };
   const ctx = vm.createContext({
     chrome, location: { search: '?tabId=1' }, URLSearchParams,
@@ -306,8 +345,7 @@ await test('side panel: 的 (unlinked) PANEL_WORD must NOT show 本地对齐（�
       dailyCap: true, local: true, localAlignLabel: '',
     },
   });
-  const large = $('#large-card-host');
-  const card = large.children[0];
+  const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
   assert.ok(card, 'card rendered');
   const texts = [];
   const walk = (n) => { if (!n) return; if (n.textContent) texts.push(n.textContent); for (const c of n.children || []) walk(c); };

@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8'),drain=source.slice(source.indexOf(' function drain()'),source.indexOf(' const queuePart=')),inView=source.match(/ const inView=el=>.*?;\};/)[0];
+// function drain() sits at line start in content.js (no leading space); keep exact bounds.
+const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8'),drain=source.slice(source.indexOf('function drain()'),source.indexOf(' const queuePart=')),inView=source.match(/ const inView=el=>.*?;\};/)[0];
 assert.ok(!source.includes('pendingAligns'),'content must not promote translated paragraphs for alignment');
 function setup(){const calls=[],done=[],waiting=[],document={visibilityState:'visible'},ctx=vm.createContext({waiting,document,innerHeight:600,stopped:false,running:0,runningBackground:0,queued:new Set(),excludedBlock:()=>false,statusHost(){},partStatus(){},workEl:job=>job.el||job,setTimeout:(f,ms)=>0,clearTimeout(){}});vm.runInContext(inView+drain,ctx);const job=(id,top,height=40)=>{const el={isConnected:true,getBoundingClientRect:()=>({width:100,height,top:el.top,bottom:el.top+height}),top};const j={el,run:priority=>{calls.push({id,priority});return new Promise(r=>done.push(r));}};waiting.push(j);return j;};return {calls,done,waiting,ctx,document,job,drain:()=>vm.runInContext('drain()',ctx)};}
 let h=setup();h.job('above',-100);h.job('belowFar',1100);h.job('visibleLow',200);h.job('belowNear',700);h.job('visibleTop',-10);h.drain();assert.deepEqual(h.calls.map(c=>c.id),['visibleTop','visibleLow']);assert.deepEqual(h.calls.map(c=>c.priority),['visible','visible']);
@@ -13,9 +14,10 @@ console.log('PASS page drain: geometry order, partial overlap, 20/6 limits, disp
 
 h=setup();h.job('prefetch',700);h.job('bottom 60%',540,100);h.job('tall top',300,900);h.job('bottom sliver',599,100);h.drain();assert.deepEqual(h.calls.map(c=>c.id),['tall top','bottom 60%','bottom sliver']);assert.ok(h.calls.slice(0,3).every(c=>c.priority==='visible'));
 // Run the real request lifecycle and promotion checks with unresolved worker replies.
+// requestParagraph now tracks activeParagraphRequests; scroll/IO callbacks also call scheduleViewportSnapshot.
 const messages=[],replies=[],timers=[],listeners={};let pageNow=1000;
-const page=vm.createContext({stopped:false,Date:class extends Date{static now(){return pageNow}},scrollY:0,docId:'d',innerHeight:600,document:{visibilityState:'visible',addEventListener:(name,f)=>listeners[name]=f},eventController:{signal:{}},drain(){},ensureNearViewportQueued(){},chrome:{runtime:{sendMessage:m=>{messages.push({...m});return m.type==='PARAGRAPH_REQUEST'?new Promise(r=>replies.push(r)):Promise.resolve({ok:true});}}},setTimeout:f=>{timers.push(f);return timers.length;},clearTimeout(){},retryWaits:new Map()});
-vm.runInContext(inView+source.slice(source.indexOf(' const pendingPromotions='),source.indexOf(' function drain()'))+source.slice(source.indexOf(' async function requestParagraph('),source.indexOf(' async function process(')),page);
+const page=vm.createContext({stopped:false,Date:class extends Date{static now(){return pageNow}},scrollY:0,docId:'d',innerHeight:600,document:{visibilityState:'visible',addEventListener:(name,f)=>listeners[name]=f},eventController:{signal:{}},drain(){},ensureNearViewportQueued(){},scheduleViewportSnapshot(){},activeParagraphRequests:new Set(),chrome:{runtime:{sendMessage:m=>{messages.push({...m});return m.type==='PARAGRAPH_REQUEST'?new Promise(r=>replies.push(r)):Promise.resolve({ok:true});}}},setTimeout:f=>{timers.push(f);return timers.length;},clearTimeout(){},retryWaits:new Map()});
+vm.runInContext(inView+source.slice(source.indexOf(' const pendingPromotions='),source.indexOf('function drain()'))+source.slice(source.indexOf(' async function requestParagraph('),source.indexOf(' async function process(')),page);
 vm.runInContext(source.slice(source.indexOf(" document.addEventListener('scroll'"),source.indexOf(" document.addEventListener('scroll'")+source.slice(source.indexOf(" document.addEventListener('scroll'")).indexOf('\n')),page);
 vm.runInContext(source.slice(source.indexOf(' let lastY='),source.indexOf(" document.addEventListener('scroll'")),page);
 page.el={isConnected:true,top:800,getBoundingClientRect(){return {width:100,height:100,top:this.top,bottom:this.top+100};}};

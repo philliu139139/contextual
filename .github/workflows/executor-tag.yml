@@ -27,24 +27,22 @@ jobs:
               COMMITS=$(git rev-list "$BASE_SHA..$HEAD_SHA")
           fi
           
+          TAG_REGEX='(^|[^a-zA-Z0-9_-])(codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok|antigravity)($|[^a-zA-Z0-9_-])'
           FAILED=0
           for commit in $COMMITS; do
               SUBJECT=$(git log --format="%s" -n 1 "$commit")
               BODY=$(git log --format="%b" -n 1 "$commit")
               FULL_MSG="$SUBJECT"$'\n'$BODY
               
-              if echo "$SUBJECT" | grep -qE '^Merge '; then
-                  echo "Commit $commit is a merge commit. Skipping."
-                  continue
-              fi
-              
+              # Multi-parent merge commits are exempt
               PARENTS=$(git rev-parse --verify "$commit^2" 2>/dev/null && echo "2" || echo "1")
               if [ "$PARENTS" = "2" ]; then
-                  echo "Commit $commit has multiple parents. Skipping."
+                  echo "Commit $commit has multiple parents (merge commit). Skipping."
                   continue
               fi
               
-              if echo "$FULL_MSG" | grep -qE 'codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok'; then
+              # Single-parent commits (including squash merges and pseudo-merges) MUST have a valid tag
+              if echo "$FULL_MSG" | grep -qE "$TAG_REGEX"; then
                   echo "PASS: Commit $commit has valid executor tag."
               else
                   echo "FAIL: Commit $commit ($SUBJECT) lacks required executor tag." >&2

@@ -1,3 +1,4 @@
+import { selfCheck as measureSelfCheck } from "./measure-streaming.mjs";
 import assert from "node:assert/strict";
 import { fetchHandler, resetBudgetTripForTests, chargeBudget, DEFAULTS } from "../src/index.js";
 
@@ -26,7 +27,7 @@ const baseEnv = {
       if (args.messages[0].content.includes("\"translation\"")) {
         return { response: `<think>aligning</think>\n\n\`\`\`json\n{"translation":"Friends are kind.","pairs":[["朋友","Friends"],["友善","iends"]],"groups":[]}\n\`\`\`` };
       }
-      return { response: "朋友在本句中指友善的人。" };
+      return { response: "Friends are nice." };
     }
   }
 };
@@ -117,7 +118,7 @@ const alignInput = {
   const { fetchHandler: fh } = await import("../src/index.js");
   const store = new Map();
   const env = {
-    PROVIDER: "workers-ai", PROMPT_VERSION: "t", MODEL_VERSION: "m",
+    PROVIDER: "workers-ai", PROMPT_VERSION: "t", MODEL_VERSION: "@cf/zai-org/glm-4.7-flash",
     CACHE: { async get(k, t) { const v = store.get(k); return v == null ? null : t === "json" ? JSON.parse(v) : v; }, async put(k, v) { store.set(k, v); } },
     AI: { async run() { return { choices: [{ message: { content: '{"translation":"A few foreign friends and I took a walk.","pairs":[["和","oreig"],["几位","A few"],["外国","foreign"],["朋友","friends"],["散步","took a walk"]],"groups":[["外国朋友","foreign friends"]]}' } }], usage: { neurons: 2.5 } }; } }
   };
@@ -157,7 +158,8 @@ const alignInput = {
   const env3 = { ...baseEnv, CACHE: brokenKv, DAILY_NEURON_CAP: "8000" };
   await call(env3, "/v1/ai", { body: aiBody });
   const after = await call(env3, "/v1/ai", { body: aiBody });
-  assert.equal(after.body.code, "daily_cap");
+  assert.equal(after.response.status, 503);
+  assert.equal(after.body.code, "budget_store_error");
   resetBudgetTripForTests();
   console.log("ok global daily cap: blocks at cap, charges per call, trips on KV write failure");
 }
@@ -1181,3 +1183,58 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
   assert.equal([...badEnv.CACHE.values.keys()].filter((k) => k.startsWith("align:")).length, 0);
   console.log("ok P1-C phrase spans, intra-sentence inversion, and content-word reanchor completeness");
 }
+
+{
+  const env = {
+    ...baseEnv,
+    CACHE: new MemoryKV(),
+    AI: {
+      async run(_model, args) {
+        if (args.stream) {
+          const encoder = new TextEncoder();
+          return new ReadableStream({
+            async start(controller) {
+              controller.enqueue(encoder.encode("data: " + JSON.stringify({ choices: [{ delta: { content: "Streaming " } }] }) + "\n\n"));
+              await new Promise(r => setTimeout(r, 10));
+              controller.enqueue(encoder.encode("data: " + JSON.stringify({ choices: [{ delta: { content: "works." } }] }) + "\n\n"));
+              controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              controller.close();
+            }
+          });
+        }
+        return { response: "Streaming works." };
+      }
+    }
+  };
+  const tasks = [];
+  const req = request("/v1/translate", { body: { paragraph: "流式测试。", lang: "zh", target: "en", stream: true }, headers: { Accept: "text/event-stream" } });
+  const res = await fetchHandler(req, env, { waitUntil: (p) => tasks.push(p) });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type"), /text/);
+  const text = await res.text();
+  await Promise.all(tasks);
+  assert.match(text, /event: delta/);
+  assert.match(text, /event: done/);
+  assert.match(text, /Streaming works/);
+  console.log("ok translation streaming SSE protocol (delta + done)");
+}
+
+{
+  const env = { ...baseEnv, CACHE: new MemoryKV() };
+  const firstRes = await call(env, "/v1/translate", { body: { paragraph: "缓存测试。", lang: "zh", target: "en" } });
+  assert.equal(firstRes.response.status, 200);
+
+  const streamReq = request("/v1/translate", { body: { paragraph: "缓存测试。", lang: "zh", target: "en", stream: true }, headers: { Accept: "text/event-stream" } });
+  const streamRes = await fetchHandler(streamReq, env);
+  assert.equal(streamRes.headers.get("content-type"), "application/json; charset=utf-8");
+  const jsonBody = await streamRes.json();
+  assert.equal(jsonBody.cached, true);
+  console.log("ok cache hit ignores stream request and returns application/json at once");
+}
+
+{
+  measureSelfCheck();
+  console.log("ok measure-streaming percentile nearest-rank self-check");
+}
+
+await import("./stream-test.mjs");

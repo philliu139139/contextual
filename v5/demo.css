@@ -320,3 +320,12 @@ html,body{height:100%;overflow:clip}
 @keyframes blob-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.blob-layer .blob{animation:none}}
 @media(forced-colors:active){.blob-layer{display:none}}
+
+/* 沉浸式译文呈现 */
+.translation {
+  display:block; margin-top:2px; font-size:.95em; line-height:1.55;
+  color:#555; text-align:left; padding:.1em .5em;
+  border-left:2px solid rgba(120,120,120,.22); background:transparent;
+  white-space:normal; overflow-wrap:anywhere;
+}
+body.bilingual-off .translation { display:none; }

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contextual 语境通 · QA Trace</title>
+  <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="qa-trace.css">
+  <script type="module" src="qa-trace.js"></script>
+</head>
+<body>
+  <main class="qa-trace-container">
+    <header class="qa-header">
+      <div class="qa-title-row">
+        <h1>Contextual 语境通 · QA Trace</h1>
+        <a href="options.html" class="qa-back-link">返回设置</a>
+      </div>
+      <p class="qa-disclaimer">
+        ⚠️ <strong>客户端时间戳记录（Date.now / performance.now）</strong>：所有数据均为浏览器客户端采集的端到端时序，<strong>并非上游服务端耗时或模型计费（neurons/usage）统计</strong>。
+      </p>
+      <div class="qa-actions">
+        <button id="btn-refresh" type="button">刷新</button>
+        <button id="btn-copy" type="button">Copy summary</button>
+        <button id="btn-download" type="button">Download JSON</button>
+        <button id="btn-clear" type="button" class="btn-danger">Clear</button>
+        <span id="qa-status" role="status" class="qa-status-text"></span>
+      </div>
+    </header>
+
+    <section class="qa-section qa-totals-section" aria-labelledby="totals-heading">
+      <h2 id="totals-heading">页面级别汇总 (Page-level Totals)</h2>
+      <div class="qa-cards-grid">
+        <div class="qa-card">
+          <div class="qa-card-label">HTTP POST 请求数</div>
+          <div id="stat-http-total" class="qa-card-value">0</div>
+          <div id="stat-http-endpoints" class="qa-card-sub">/v1/translate: 0, /v1/align: 0</div>
+        </div>
+        <div class="qa-card">
+          <div class="qa-card-label">自动重试数 (Retries)</div>
+          <div id="stat-retries" class="qa-card-value">0</div>
+          <div class="qa-card-sub">retryAlign / recovery</div>
+        </div>
+        <div class="qa-card">
+          <div class="qa-card-label">取消 / 中断 (Aborts)</div>
+          <div id="stat-aborts" class="qa-card-value">0</div>
+          <div class="qa-card-sub">timeout / cancelled</div>
+        </div>
+        <div class="qa-card">
+          <div class="qa-card-label">错误数 (Errors)</div>
+          <div id="stat-errors" class="qa-card-value">0</div>
+          <div class="qa-card-sub">proxy / upstream / UI</div>
+        </div>
+        <div class="qa-card">
+          <div class="qa-card-label">环形缓冲区 (Ring Buffer)</div>
+          <div id="stat-ring-size" class="qa-card-value">0 / 2000</div>
+          <div class="qa-card-sub">chrome.storage.session</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="qa-section" aria-labelledby="paragraphs-heading">
+      <h2 id="paragraphs-heading">分段时序明细 (Per-paragraph Summary)</h2>
+      <div class="qa-table-wrapper">
+        <table id="qa-table" class="qa-table">
+          <thead>
+            <tr>
+              <th>段落标识 (Doc/Para/Hash)</th>
+              <th>字数</th>
+              <th>状态</th>
+              <th>传输</th>
+              <th>命中缓存</th>
+              <th>HTTP 请求</th>
+              <th>req→首包 (ms)</th>
+              <th>首包→首渲染 (ms)</th>
+              <th>req→首渲染 (ms)</th>
+              <th>部分渲染次数及长度序列</th>
+              <th>最终 DOM 长度</th>
+            </tr>
+          </thead>
+          <tbody id="qa-tbody">
+            <tr><td colspan="11" class="qa-empty">暂无事件记录</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

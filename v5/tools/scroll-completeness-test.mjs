@@ -6,7 +6,8 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
-const drainSrc = source.slice(source.indexOf(' function drain()'), source.indexOf(' const queuePart='));
+// function drain() sits at column 0 in content.js (no leading space).
+const drainSrc = source.slice(source.indexOf('function drain()'), source.indexOf(' const queuePart='));
 const inViewSrc = source.match(/ const inView=el=>.*?;\};/)[0];
 
 const N = 145;
@@ -216,7 +217,7 @@ await test('d3b fast scroll eventually requests every admitted paragraph', async
 
 await test('admitted above-viewport waiting jobs are still drainable when idle', async () => {
   // Narrow unit: after jobs leave the selectable zone with empty running, drain must still move them.
-  const sourceDrain = source.slice(source.indexOf(' function drain()'), source.indexOf(' const queuePart='));
+  const sourceDrain = source.slice(source.indexOf('function drain()'), source.indexOf(' const queuePart='));
   const waiting = [], calls = [];
   let running = 0, runningBackground = 0;
   const el = {

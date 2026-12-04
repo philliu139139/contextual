@@ -1,0 +1,24 @@
+{
+  "description": "Real translation reproduction fixtures from gui-r3 Wikipedia Tea article screenshots",
+  "source": "/workspace/zh-ext-design/logs/display-reconciliation-20261108/unit5-20261110/gui-r3/",
+  "paragraphA": {
+    "name": "先秦两汉段（20261110-1653-beijing-paragraph-zoom.png）",
+    "zh": "在先秦两汉文献中，茶尚未成为独立字汇，其名多借荼表示。《尔雅·释木》载：“槚，苦荼。”郭璞注：“树小如栀子，冬生叶，可煮作羹饮。今呼早采者为荼，晚取者为茗，一名荈，蜀人名之苦荼。”[11]此处的荼被明确指向一种“味苦、可煮饮”的木本植物叶，与后世茶的特征相符。",
+    "en": "In pre-Qin and Han dynasty literature, tea had not yet become a standalone term, and its name was mostly expressed using the loanword 荼 (). The *Erya: Shi Mu* records: \"槚 (), Kǔ Tú.\" Guo Pu comments: \"The tree is small like a gardenia, its leaves appear in winter and can be boiled into a soup to drink. Those harvested early are called Tú, those harvested late are called Míng, and one of its names is Chǔn (). The people of Shu call it Kǔ Tú.\" [11] Here, 荼 is clearly pointing to the leaf of a woody plant that is \"bitter in taste and can be boiled for drinking,\" matching the characteristics of herbal tea in later generations.",
+    "expectedZhCount": 5,
+    "expectedEnCount": 6,
+    "expectedPairOk": false,
+    "fallbackReason": "count_mismatch",
+    "notes": "引号内“可煮作羹饮。”被切开；郭璞注文中的“一名荈，蜀人名之苦荼”在中文为逗号未切，英文在 Chǔn (). The people of Shu 被 (). 切开；[11] 在中文附于前句末，在英文因 .\" [11] 与点号隔着引号空格被甩到下一句开头。"
+  },
+  "paragraphB": {
+    "name": "产量/宽卡「世界」段（20261110-1654-beijing-card-world-open.webp）",
+    "zh": "据国际茶叶委员会统计，2022年全球茶叶产量达657万吨，消费覆盖160余个国家和地区，其中中国（产量335万吨）、印度（产量139万吨）为两大主产国，而英国、土耳其、摩洛哥等国人均年消费量超2公斤。[10]",
+    "en": "As a global beverage, tea has spread worldwide through the Silk Road, the Tea Horse Ancient Road, and maritime trade networks. According to statistics from the International Tea Committee, global tea production reached 6.57 million metric tons in 2022, with consumption covering more than 160 countries and regions. China (3.35 million tons) and India (1.39 million tons) are the two major producing countries, while the per capita annual consumption in countries such as the United Kingdom, Turkey, and Morocco exceeds 2 kilograms.",
+    "expectedZhCount": 1,
+    "expectedEnCount": 3,
+    "expectedPairOk": false,
+    "fallbackReason": "count_mismatch",
+    "notes": "中文为单句（句末 [10]）；英文多出了中文未包含的前置句 As a global beverage... 且将其中中国/印度两大主产国拆成独立句 China...，总计 3 句。句数 1≠3 触发整段静默回退。"
+  }
+}

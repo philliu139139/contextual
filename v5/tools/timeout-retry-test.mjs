@@ -25,7 +25,7 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
 }
 {
  const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),visible=h.enqueue();await h.advance(2);
- const background=h.enqueue('background','后台');const [v,b]=await h.drain([visible,background]);assert.ok(v.translation);assert.ok(b.translation);assert.equal(h.calls[0].payload.paragraph,'中文段落');checkGates(h);
+ const background=h.enqueue('background','后台');const [v,b]=await h.drain([visible,background]);assert.ok(v.translation);assert.ok(b.translation);assert.equal(h.calls[0].payload.paragraph,'【1】中文段落');checkGates(h);
 }
 {
  const h=harness({latency:1,mode:'timeout'}),job=h.enqueue('background','取消').catch(e=>e);await h.advance(50);await h.send({type:'PREFETCH_CANCEL'});assert.equal((await job).code,'cancelled');await h.advance(10000);assert.equal(h.calls.length,1);
@@ -48,7 +48,7 @@ for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
 }
 // Other visible work continues while one job waits in timeout backoff.
 {
- const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),first=h.enqueue();await h.advance(2);const later=h.enqueue('visible','后来段落');await h.drain([first,later]);assert.equal(h.calls[1].payload.paragraph,'后来段落');assert.equal(h.calls[2].payload.paragraph,'中文段落');
+ const h=harness({latency:1,mode:(_,n)=>n===1?'timeout':'ok'}),first=h.enqueue();await h.advance(2);const later=h.enqueue('visible','后来段落');await h.drain([first,later]);assert.equal(h.calls[1].payload.paragraph,'【1】后来段落');assert.equal(h.calls[2].payload.paragraph,'【1】中文段落');
 }
 // Viewport promotion cannot clone an alignment pack or grant it another retry budget.
 {
