@@ -312,9 +312,7 @@
       }
     }
 
-    const combinedRaw = primary
-      .concat(rawSecondary)
-      .sort((a, b) => a.index - b.index);
+    const combinedRaw = primary.concat(rawSecondary).sort((a, b) => a.index - b.index);
 
     let hasLeadingContext = primary.length > 0;
     const combined = [];
@@ -409,10 +407,7 @@
       const zhSentences = splitZh(zhParagraph, options);
       const enSentences = splitEn(enTranslation, options);
 
-      if (
-        zhSentences.length > 0 &&
-        zhSentences.length === enSentences.length
-      ) {
+      if (zhSentences.length > 0 && zhSentences.length === enSentences.length) {
         return {
           ok: true,
           pairs: zhSentences.map((zh, i) => ({
@@ -431,14 +426,11 @@
   function resolveZhSentences(zhParagraph, zhRaw, options) {
     const zhSentences = splitZh(zhParagraph, options);
     const isStamped =
-      zhSentences.length > 0 &&
-      zhSentences.every((sent, idx) => sent.startsWith(`【${idx + 1}】`));
+      zhSentences.length > 0 && zhSentences.every((sent, idx) => sent.startsWith(`【${idx + 1}】`));
     if (!isStamped) {
       return { zhSentences, cleanZhRaw: zhRaw };
     }
-    const cleanSentences = zhSentences.map((sent, idx) =>
-      sent.slice(`【${idx + 1}】`.length)
-    );
+    const cleanSentences = zhSentences.map((sent, idx) => sent.slice(`【${idx + 1}】`.length));
     let cleanZhRaw = zhRaw;
     for (let idx = 0; idx < zhSentences.length; idx++) {
       cleanZhRaw = cleanZhRaw.replace(`【${idx + 1}】`, '');

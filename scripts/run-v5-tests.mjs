@@ -92,7 +92,9 @@ async function worker() {
     results.push(result);
     if (!result.ok) {
       const tail = result.output.split('\n').slice(-6).join('\n  ');
-      console.error(`FAIL ${result.name} (${result.timedOut ? 'TIMEOUT' : `exit ${result.code}`}, ${result.ms}ms)\n  ${tail}`);
+      console.error(
+        `FAIL ${result.name} (${result.timedOut ? 'TIMEOUT' : `exit ${result.code}`}, ${result.ms}ms)\n  ${tail}`
+      );
     }
   }
 }

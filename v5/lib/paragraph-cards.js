@@ -6,10 +6,40 @@
   // Embedded fallback copy of v5/data/function-word-stoplist.json for non-Node environments
   // (e.g. Chrome Extension importScripts / VM without require). Node reads the JSON directly.
   const DEFAULT_FUNCTION_WORD_LIST = [
-    '是', '的', '了', '在', '和', '以', '及', '也', '都', '就', '而',
-    '与', '或', '之', '其', '为', '被', '把', '对', '从', '得', '地',
-    '于', '则', '给', '等',
-    '與', '為', '爲', '從', '對', '於', '則', '給',
+    '是',
+    '的',
+    '了',
+    '在',
+    '和',
+    '以',
+    '及',
+    '也',
+    '都',
+    '就',
+    '而',
+    '与',
+    '或',
+    '之',
+    '其',
+    '为',
+    '被',
+    '把',
+    '对',
+    '从',
+    '得',
+    '地',
+    '于',
+    '则',
+    '给',
+    '等',
+    '與',
+    '為',
+    '爲',
+    '從',
+    '對',
+    '於',
+    '則',
+    '給',
   ];
 
   function extractStoplistWords(source) {
@@ -276,9 +306,7 @@
   }
 
   function mergeSnapshot(prev, para, options) {
-    const list = Array.isArray(prev?.paragraphs)
-      ? prev.paragraphs.map(normalizeParagraph)
-      : [];
+    const list = Array.isArray(prev?.paragraphs) ? prev.paragraphs.map(normalizeParagraph) : [];
     if (para && typeof para === 'object') {
       const next = normalizeParagraph(para);
       const existingIdx = list.findIndex((p) => p.paragraphId === next.paragraphId);
@@ -292,10 +320,7 @@
     );
 
     const processed = list.reduce((sum, p) => sum + (p.status === 'ready' ? 1 : 0), 0);
-    const found = list.reduce(
-      (sum, p) => sum + (p.status === 'ready' ? p.words.length : 0),
-      0
-    );
+    const found = list.reduce((sum, p) => sum + (p.status === 'ready' ? p.words.length : 0), 0);
 
     let rawTotal;
     if (typeof options === 'number') {
@@ -317,10 +342,7 @@
       : paragraphs.reduce((sum, p) => sum + (p.status === 'ready' ? 1 : 0), 0);
     const found = Number.isInteger(snapshot?.found)
       ? snapshot.found
-      : paragraphs.reduce(
-          (sum, p) => sum + (p.status === 'ready' ? (p.words?.length || 0) : 0),
-          0
-        );
+      : paragraphs.reduce((sum, p) => sum + (p.status === 'ready' ? p.words?.length || 0 : 0), 0);
     const hskFound = paragraphs.reduce(
       (sum, p) =>
         sum +

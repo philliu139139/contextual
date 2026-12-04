@@ -20,7 +20,7 @@ export function computeSummaries(events) {
     retries: 0,
     aborts: 0,
     errors: 0,
-    ringSize: events.length
+    ringSize: events.length,
   };
 
   const paragraphsMap = new Map();
@@ -58,7 +58,7 @@ export function computeSummaries(events) {
         firstPaintAt: null,
         partialPaints: [],
         status: 'in_progress',
-        finalDomLen: null
+        finalDomLen: null,
       };
       paragraphsMap.set(key, p);
     }
@@ -103,15 +103,20 @@ export function computeSummaries(events) {
     }
   }
 
-  const paragraphList = Array.from(paragraphsMap.values()).map(p => {
-    const t_req_to_chunk = (p.reqStartAt !== null && p.firstChunkAt !== null) ? (p.firstChunkAt - p.reqStartAt) : null;
-    const t_chunk_to_paint = (p.firstChunkAt !== null && p.firstPartialPaintAt !== null) ? (p.firstPartialPaintAt - p.firstChunkAt) : null;
-    const t_req_to_paint = (p.reqStartAt !== null && p.firstPaintAt !== null) ? (p.firstPaintAt - p.reqStartAt) : null;
+  const paragraphList = Array.from(paragraphsMap.values()).map((p) => {
+    const t_req_to_chunk =
+      p.reqStartAt !== null && p.firstChunkAt !== null ? p.firstChunkAt - p.reqStartAt : null;
+    const t_chunk_to_paint =
+      p.firstChunkAt !== null && p.firstPartialPaintAt !== null
+        ? p.firstPartialPaintAt - p.firstChunkAt
+        : null;
+    const t_req_to_paint =
+      p.reqStartAt !== null && p.firstPaintAt !== null ? p.firstPaintAt - p.reqStartAt : null;
     return {
       ...p,
       t_req_to_chunk,
       t_chunk_to_paint,
-      t_req_to_paint
+      t_req_to_paint,
     };
   });
 
@@ -124,8 +129,9 @@ export function renderUI(data) {
   // Render totals
   document.getElementById('stat-http-total').textContent = totals.httpTotal;
   const epEntries = Object.entries(totals.httpEndpoints);
-  document.getElementById('stat-http-endpoints').textContent = epEntries.length ?
-    epEntries.map(([k, v]) => `${k}: ${v}`).join(', ') : '无请求';
+  document.getElementById('stat-http-endpoints').textContent = epEntries.length
+    ? epEntries.map(([k, v]) => `${k}: ${v}`).join(', ')
+    : '无请求';
   document.getElementById('stat-retries').textContent = totals.retries;
   document.getElementById('stat-aborts').textContent = totals.aborts;
   document.getElementById('stat-errors').textContent = totals.errors;
@@ -143,13 +149,25 @@ export function renderUI(data) {
   for (const p of paragraphs) {
     const tr = document.createElement('tr');
 
-    const idLabel = p.paragraphId ? p.paragraphId.slice(0, 10) : (p.hash ? `#${p.hash}` : (p.docId ? p.docId.slice(0, 8) : 'anon'));
-    const fullId = [p.docId, p.paragraphId, p.hash ? `#${p.hash}` : null].filter(Boolean).join(' / ');
-    const attemptsStr = Object.entries(p.httpAttempts).map(([k, v]) => `${k}:${v}`).join(' ') || '-';
+    const idLabel = p.paragraphId
+      ? p.paragraphId.slice(0, 10)
+      : p.hash
+        ? `#${p.hash}`
+        : p.docId
+          ? p.docId.slice(0, 8)
+          : 'anon';
+    const fullId = [p.docId, p.paragraphId, p.hash ? `#${p.hash}` : null]
+      .filter(Boolean)
+      .join(' / ');
+    const attemptsStr =
+      Object.entries(p.httpAttempts)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(' ') || '-';
 
     const statusClass = `status-${p.status}`;
-    const partialsStr = p.partialPaints.length ?
-      `${p.partialPaints.length}次 [${p.partialPaints.slice(0, 6).join('→')}${p.partialPaints.length > 6 ? '…' : ''}]` : '-';
+    const partialsStr = p.partialPaints.length
+      ? `${p.partialPaints.length}次 [${p.partialPaints.slice(0, 6).join('→')}${p.partialPaints.length > 6 ? '…' : ''}]`
+      : '-';
 
     tr.innerHTML = `
       <td title="${fullId}">${escapeHtml(idLabel)}</td>
@@ -170,7 +188,10 @@ export function renderUI(data) {
 
 export function escapeHtml(str) {
   if (str == null) return '';
-  return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  return String(str).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
 }
 
 let latestData = null;
@@ -183,7 +204,9 @@ export async function refresh() {
   renderUI(latestData);
   if (statusEl) {
     statusEl.textContent = `已刷新 (${new Date().toLocaleTimeString()})`;
-    setTimeout(() => { if (statusEl.textContent.startsWith('已刷新')) statusEl.textContent = ''; }, 3000);
+    setTimeout(() => {
+      if (statusEl.textContent.startsWith('已刷新')) statusEl.textContent = '';
+    }, 3000);
   }
 }
 
@@ -205,24 +228,35 @@ function setupEventListeners() {
     if (!latestData) return;
     const { totals, paragraphs } = latestData;
     let md = '# Contextual QA Trace Summary\n\n';
-    md += '> **注意**：以下所有时序均为客户端本地时间戳（Date.now），不代表上游服务端耗时或云端计费。\n\n';
+    md +=
+      '> **注意**：以下所有时序均为客户端本地时间戳（Date.now），不代表上游服务端耗时或云端计费。\n\n';
     md += '## 总体统计 (Totals)\n';
-    md += `- HTTP POST 请求总数: ${totals.httpTotal} (${Object.entries(totals.httpEndpoints).map(([k, v]) => `${k}: ${v}`).join(', ') || '无'})\n`;
+    md += `- HTTP POST 请求总数: ${totals.httpTotal} (${
+      Object.entries(totals.httpEndpoints)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(', ') || '无'
+    })\n`;
     md += `- 自动重试数 (Retries): ${totals.retries}\n`;
     md += `- 取消/中断数 (Aborts): ${totals.aborts}\n`;
     md += `- 错误数 (Errors): ${totals.errors}\n`;
     md += `- 环形缓冲区事件数: ${totals.ringSize} / 2000\n\n`;
 
     md += '## 分段时序明细 (Paragraphs)\n';
-    md += '| 段落标识 | 字数 | 状态 | 传输 | 命中缓存 | HTTP 请求 | req→首包 | 首包→首渲染 | req→首渲染 | 部分渲染序列 | 最终 DOM 长度 |\n';
+    md +=
+      '| 段落标识 | 字数 | 状态 | 传输 | 命中缓存 | HTTP 请求 | req→首包 | 首包→首渲染 | req→首渲染 | 部分渲染序列 | 最终 DOM 长度 |\n';
     md += '|---|---|---|---|---|---|---|---|---|---|---|\n';
     for (const p of paragraphs) {
-      const id = p.paragraphId ? p.paragraphId.slice(0, 10) : (p.hash ? `#${p.hash}` : '-');
+      const id = p.paragraphId ? p.paragraphId.slice(0, 10) : p.hash ? `#${p.hash}` : '-';
       const reqChunk = p.t_req_to_chunk !== null ? `${p.t_req_to_chunk}ms` : '-';
       const chunkPaint = p.t_chunk_to_paint !== null ? `${p.t_chunk_to_paint}ms` : '-';
       const reqPaint = p.t_req_to_paint !== null ? `${p.t_req_to_paint}ms` : '-';
-      const partials = p.partialPaints.length ? `${p.partialPaints.length}次 [${p.partialPaints.join('→')}]` : '-';
-      const attempts = Object.entries(p.httpAttempts).map(([k, v]) => `${k}:${v}`).join(' ') || '-';
+      const partials = p.partialPaints.length
+        ? `${p.partialPaints.length}次 [${p.partialPaints.join('→')}]`
+        : '-';
+      const attempts =
+        Object.entries(p.httpAttempts)
+          .map(([k, v]) => `${k}:${v}`)
+          .join(' ') || '-';
       md += `| ${id} | ${p.len ?? '-'} | ${p.status} | ${p.transport ?? '-'} | ${p.cached ? 'true' : 'false'} | ${attempts} | ${reqChunk} | ${chunkPaint} | ${reqPaint} | ${partials} | ${p.finalDomLen ?? '-'} |\n`;
     }
 
@@ -231,7 +265,9 @@ function setupEventListeners() {
       const statusEl = document.getElementById('qa-status');
       if (statusEl) {
         statusEl.textContent = '已复制 Summary 到剪贴板！';
-        setTimeout(() => { if (statusEl.textContent.includes('剪贴板')) statusEl.textContent = ''; }, 3000);
+        setTimeout(() => {
+          if (statusEl.textContent.includes('剪贴板')) statusEl.textContent = '';
+        }, 3000);
       }
     } catch {
       alert('复制失败，请检查浏览器剪贴板权限');
@@ -240,13 +276,23 @@ function setupEventListeners() {
 
   document.getElementById('btn-download')?.addEventListener('click', () => {
     if (!latestData) return;
-    const blob = new Blob([JSON.stringify({
-      disclaimer: 'Client-side timestamps only (Date.now / performance.now). Not upstream usage.',
-      exportedAt: new Date().toISOString(),
-      totals: latestData.totals,
-      paragraphs: latestData.paragraphs,
-      events: latestData.events
-    }, null, 2)], { type: 'application/json' });
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            disclaimer:
+              'Client-side timestamps only (Date.now / performance.now). Not upstream usage.',
+            exportedAt: new Date().toISOString(),
+            totals: latestData.totals,
+            paragraphs: latestData.paragraphs,
+            events: latestData.events,
+          },
+          null,
+          2
+        ),
+      ],
+      { type: 'application/json' }
+    );
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
