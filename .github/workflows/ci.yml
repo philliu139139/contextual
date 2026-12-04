@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  proxy-tests:
+    name: Proxy Offline & Stream Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run proxy test suite
+        run: npm run test:proxy
+
+  v5-tests-and-package:
+    name: v5 Pure-Node Tests & Packaging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify commit-msg hook script
+        run: npm run verify:hooks
+
+      - name: Run v5 pure-Node tests
+        run: npm run test:v5
+
+      - name: Build and verify v5 extension ZIP
+        run: |
+          npm run pack:v5
+          python3 - <<'PY'
+          import json, zipfile
+          with zipfile.ZipFile('zh-ext-v5-preview.zip') as z:
+              names = z.namelist()
+              bad = [
+                  n for n in names
+                  if n.startswith('tools/')
+                  or n in ('demo.html', 'demo.js', 'CHROMEWEBSTORE.md', 'README.md')
+                  or n.startswith('data/demo-')
+              ]
+              assert not bad, f'Unexpected files in release ZIP: {bad}'
+              for required in ('manifest.json', 'background.js', 'content.js', 'side_panel.html', 'demo.css'):
+                  assert required in names, f'Missing required file in ZIP: {required}'
+              manifest = json.loads(z.read('manifest.json'))
+              assert manifest.get('manifest_version') == 3, 'Expected MV3 manifest'
+              print(f'Verified ZIP: {len(names)} files, version={manifest.get("version")}')
+          PY
+
+  server-tests:
+    name: Server Typecheck & Vitest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm --prefix server ci
+
+      - name: Typecheck & test server
+        run: npm run test:server
