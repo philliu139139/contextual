@@ -1,11 +1,6 @@
 node_modules/
 dist/
-public/dict/
+coverage/
+zh-ext-v5-preview.zip
 .DS_Store
-
-# Local OCR evaluation assets (models, venv, generated samples/results)
-tools/ocr-eval/.venv/
-tools/ocr-eval/samples/
-tools/ocr-eval/.paddle-cache/
-tools/ocr-eval/.paddlex/
 **/__pycache__/

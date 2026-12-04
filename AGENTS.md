@@ -3,48 +3,32 @@
 ## 项目与目录
 
 语境通（Contextual / zh-ext）是辅助中文学习的 Chrome Manifest V3 扩展，
-包含网页查词、翻译对照、侧栏等功能，以及代理和账户同步服务。
-根目录 TypeScript/Vite 扩展与 `v5/` 预览扩展有各自的入口与打包流程；修改前先确认目标。
+包含网页查词、流式翻译对照、侧栏词卡与悬浮球等功能，以及代理和账户同步服务。
+旧版 `src/` 扩展已于 2026-12-04 归档移除（见 `docs/legacy-removal.md`，Git Tag `archive/pre-consolidation-2026-12-04` / `legacy-src-final` 永久留痕）；`v5/` 是当前唯一扩展产品目录。
 
 | 路径 | 用途 |
 | --- | --- |
-| `src/` | TypeScript 扩展：background、content、popup、sidepanel、options、PDF 与 core；含 manifest |
-| `v5/` | 可加载的 v5 预览扩展，含 JS、HTML/CSS、manifest、词典数据与 tools |
-| `proxy/` | Cloudflare Worker 翻译、对齐、AI 讲解代理；含 Wrangler 配置与测试 |
-| `server/` | 账户、认证、同步服务；含 Worker 代码、D1 migrations 与测试 |
-| `public/` | Vite 静态资源；字典构建产物写入 `public/dict/` |
-| `data/` | 原始字典等数据 |
-| `_locales/` | 各语言 `messages.json`；`src/core/i18n.ts` 导入这些文案 |
-| `scripts/` | 字典、图标、离线数据构建，dist 校验与 Git hook 安装 |
-| `tests/` | 根项目单元测试和 `tests/e2e/` 浏览器冒烟测试 |
-| `docs/` | API、后端本地开发、开发计划、Git hooks 等文档 |
-| `tools/` | `ocr-eval/` OCR 评测工具 |
+| `v5/` | 当前 Chrome MV3 扩展产品，含 JS、HTML/CSS、manifest、`lib/`、词典数据与 `tools/` 测试 |
+| `proxy/` | Cloudflare Worker 翻译（含流式）、对齐、AI 讲解代理；含 Wrangler 配置与离线测试 |
+| `server/` | 账户、认证、同步服务；含 Worker 代码、D1 migrations 与 Vitest 测试 |
+| `data/` | 原始 CC-CEDICT 字典压缩包（供 `scripts/build-trad-index.mjs` 使用） |
+| `scripts/` | 统一测试入口、词典/bundle 构建脚本与 Git hook 安装 |
+| `docs/` | API、后端本地开发、开发计划、归档记录与 Git hooks 文档 |
 | `.githooks/` | 提交信息校验钩子 |
 
 ## 构建 / 测试 / 打包
 
-以下命令从仓库根目录执行。README 要求 Node.js 18+ 与 npm；以实际依赖要求为准。
+以下命令从仓库根目录执行（要求 Node.js 20+ 与 Python 3）：
 
 ```sh
-npm install
-npm run build:dict
-npm run build
-npm run typecheck
-npm test
-npm run e2e
+npm test            # 运行全部 proxy 测试 + v5 纯 Node 测试
+npm run test:proxy  # proxy 离线/流式/预算存储测试
+npm run test:v5     # v5 纯 Node 单元与 VM 回归测试
+npm run test:server # server TypeScript 检查与 Vitest 测试（需先 npm --prefix server ci）
+npm run pack:v5     # 打包 zh-ext-v5-preview.zip（自动排除 tools、demo 预览与商店文档）
 ```
 
-- `build` 运行两次 Vite 构建，产出 `dist/`；`prebuild` 生成图标并检查/补建字典，
-  `postbuild` 运行 `scripts/verify-dist.mjs`。可用 `npm run verify` 单独校验产物。
-- `e2e` 需先构建，运行 `tests/e2e/smoke.mjs` 和 `pdf-smoke.mjs`；
-  浏览器脚本使用 Puppeteer/Chrome，运行前检查脚本的环境要求。
-- v5 打包：`python3 v5/tools/build-zip.py`，输出仓库根目录的 `zh-ext-v5-preview.zip`。
-  脚本直接打包 `v5/`，排除 tools、logs、node_modules、隐藏文件、备份及商店准备文档；
-  它不调用根目录 Vite 构建。
-- v5 单元/harness 示例：`node v5/tools/background-test.mjs`、
-  `node v5/tools/content-test.mjs`。更多测试位于 `v5/tools/*-test.mjs`；
-  部分依赖本机 Chrome、预装 Puppeteer 或 8787 mock，不能视为全部纯 Node 测试。
-- 代理离线测试：`node proxy/test/run.mjs`。
+- v5 浏览器/真机脚本位于 `v5/tools/`，部分依赖本机 Chrome/Puppeteer 或 8787 mock，不包含在 `npm run test:v5` 中。
 - `server/` 是独立 npm 项目，其 `package.json` 定义了 dev、数据库迁移、test 与 typecheck。
 
 外部回归脚本 **不在本仓库内**。从当前 worktree 根目录运行：
@@ -70,8 +54,8 @@ TREE="$PWD" bash /workspace/p0-dev/regress.sh
 安装钩子：`bash scripts/install-git-hooks.sh`（设置 `core.hooksPath=.githooks`）。
 使用正常 `git commit`，不要绕过 `.githooks/commit-msg`。
 每次提交信息必须标明执行者，取值仅限：
-`codex-magpie`、`codex-dahl`、`codex-ifm`、`cursor-composer`、`cursor-grok`。
-推荐在正文末尾使用 trailer：`Executor: codex-magpie`。
+`codex-magpie`、`codex-dahl`、`codex-ifm`、`cursor-composer`、`cursor-grok`、`antigravity`。
+推荐在正文末尾使用 trailer：`Executor: antigravity`（或对应执行者标签）。
 钩子对 Merge 标题有豁免，但代理自行编写的提交仍应标明执行者。
 
 ## Secrets

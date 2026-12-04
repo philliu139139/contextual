@@ -51,7 +51,7 @@ function writeEvidence(targetPath, data) {
     fs.writeFileSync(targetPath, data);
     return targetPath;
   } catch (err) {
-    if (err?.code !== 'EROFS' && err?.code !== 'EACCES' && err?.code !== 'EPERM') throw err;
+    if (err?.code !== 'EROFS' && err?.code !== 'EACCES' && err?.code !== 'EPERM' && err?.code !== 'ENOENT') throw err;
     const fallback = '/tmp/' + targetPath.split('/').pop();
     fs.writeFileSync(fallback, data);
     return fallback;

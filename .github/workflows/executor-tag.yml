@@ -27,7 +27,7 @@ jobs:
               COMMITS=$(git rev-list "$BASE_SHA..$HEAD_SHA")
           fi
           
-          TAG_REGEX='(^|[^a-zA-Z0-9_-])(codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok)($|[^a-zA-Z0-9_-])'
+          TAG_REGEX='(^|[^a-zA-Z0-9_-])(codex-magpie|codex-dahl|codex-ifm|cursor-composer|cursor-grok|antigravity)($|[^a-zA-Z0-9_-])'
           FAILED=0
           for commit in $COMMITS; do
               SUBJECT=$(git log --format="%s" -n 1 "$commit")

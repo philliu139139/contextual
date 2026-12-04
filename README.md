@@ -1,51 +1,52 @@
-# zh-ext (Working Title)
+# Contextual 语境通
 
-Chinese learning browser extension (Manifest V3).
+Chinese reading-learning Chrome extension (Manifest V3) with inline English translations, click-to-lookup local dictionary cards, floating quick controls, a Cloudflare Worker AI proxy, and an account/sync backend.
+
+## Repository Layout
+
+| Directory | Role |
+| --- | --- |
+| `v5/` | Active Chrome MV3 extension (`manifest.json`, `background.js`, `content.js`, `content/ball.js`, `side_panel.*`, `options.*`, `lib/`, `data/`, `tools/`) |
+| `proxy/` | Cloudflare Worker proxy for streaming/batch translation, word alignment, and contextual AI explanations |
+| `server/` | Cloudflare Worker + D1 account authentication and vocabulary sync backend (ready for future v5 integration) |
+| `data/` | Raw CC-CEDICT source archive used to rebuild `v5/data/zh-trad-index.json` |
+| `scripts/` | Unified test runner, dictionary/bundle builders, and Git hook setup |
+| `docs/` | Architecture, API, local backend setup, pending product decisions, and archival records |
+
+> The legacy pre-v5 TypeScript extension (`src/`) was retired on 2026-12-04 and is permanently preserved in Git tags (`legacy-src-final`, `archive/pre-consolidation-2026-12-04`). See [docs/legacy-removal.md](docs/legacy-removal.md).
 
 ## Prerequisites
-- Node.js 18+ & npm
 
-## Development & Build
-- Install dependencies: `npm install`
-- Build dictionary data: `npm run build:dict`
-- Build extension: `npm run build`
-- Run tests: `npm test`
-- Type check: `npm run typecheck`
+- Node.js 20+ & npm
+- Python 3 (for extension ZIP packaging)
 
-## Loading into Chrome
+## Loading the Extension in Chrome
+
 1. Open `chrome://extensions/`
-2. Enable "Developer mode"
-3. Click "Load unpacked" and select the `dist/` directory.
+2. Enable **Developer mode**
+3. Click **Load unpacked** and select the `v5/` directory (or build a clean release ZIP with `npm run pack:v5` and unpack `zh-ext-v5-preview.zip`).
 
-## Permissions & Usage
-- `storage`: saves user settings and vocabulary book.
-- `sidePanel`: powers the study sidebar.
-- `activeTab`: inspects the current active tab when activated.
-- `alarms`: runs the periodic review check and schedules the next review reminder.
-- `notifications` (optional): requested at runtime only when you enable review reminders.
-- `<all_urls>` (content scripts): enables hover/click word lookup on web pages (skipped on restricted or sensitive pages).
-- `optional_host_permissions` (`http://*/*`, `https://*/*`): lets the built-in PDF reader fetch a remote PDF. Nothing is granted at install; access to one PDF origin is requested only when you click to open that PDF. (`chrome.permissions` itself needs no manifest permission.)
+## Development & Testing
 
-## 字幕查词的边界
+```bash
+# Run all proxy offline tests + all pure-Node v5 tests
+npm test
 
-视频字幕查词只读取 YouTube / Netflix 页面上已经渲染出来的字幕 DOM，用于悬停查词和可选的暂停/恢复播放。它不下载视频、不调用平台私有字幕接口、不拦截网络请求，也不绕过 DRM、登录或地区限制。页面结构变化时字幕匹配会降级为不工作，不影响普通网页查词。
+# Run individual suites
+npm run test:proxy
+npm run test:v5
+npm run test:server   # requires `npm --prefix server ci` once
 
-## PDF Reader
-- Open the extension popup and choose **Open PDF in zh-ext Reader**. A `.pdf` tab opens directly; otherwise the reader opens empty so you can choose a local PDF.
-- For a remote PDF, the popup requests host access for that PDF's origin. If you decline, the reader shows a permission message and you can still open a downloaded local file.
-- PDF.js and its worker, CMaps, standard fonts, and image decoder WebAssembly files are bundled locally. No CDN or remote code is used.
-- `wasm-unsafe-eval` is allowed in `content_security_policy.extension_pages` because PDF.js 6 uses bundled WebAssembly decoders for some embedded images. Only packaged extension code and assets are loaded; remote code is still prohibited.
-- Scanned pages show a no-selectable-text notice. OCR is not available yet.
-
-## Renaming Guide
-To rename `zh-ext`, update `PRODUCT_CODENAME` in `src/config/flags.ts`, manifest `__MSG_extName__`, and package name.
-
-## E2E Testing
-- Run end-to-end smoke tests: `npm run e2e` (requires `npm run build` first).
+# Build clean v5 extension package (excludes tools, docs, and demo preview files)
+npm run pack:v5
+```
 
 ## Git Hooks
-To set up commit message validation hooks (requiring executor tags like `codex-magpie`), run:
+
+Install the commit-message validation hook (requiring an approved executor tag):
+
 ```bash
 bash scripts/install-git-hooks.sh
 ```
-See [docs/git-hooks.md](docs/git-hooks.md) for details.
+
+See [docs/git-hooks.md](docs/git-hooks.md) and [AGENTS.md](AGENTS.md) for details.
