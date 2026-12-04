@@ -88,3 +88,22 @@ jobs:
 
       - name: Typecheck & test server
         run: npm run test:server
+
+  format-check:
+    name: Code Formatting Check (Prettier)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install root dev tools
+        run: npm ci
+
+      - name: Check Prettier formatting
+        run: npm run format:check

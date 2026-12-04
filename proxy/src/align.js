@@ -31,10 +31,14 @@ Rules:
 7. Never echo English. No pairs/groups/translation. Empty → {"a":""}.`;
 
 const HAS_LETTER = /[\p{L}\p{N}]/u;
-const FUNC_WORD = new Set("的了着过過在是和与與及或也都不就而被把从從对對向以于於等其这這那我你他她它们們之乎哉矣吗呢吧啊么同并並既已又还還很更最太不没无無非只才為为亦所自至起".split(""));
+const FUNC_WORD = new Set(
+  '的了着过過在是和与與及或也都不就而被把从從对對向以于於等其这這那我你他她它们們之乎哉矣吗呢吧啊么同并並既已又还還很更最太不没无無非只才為为亦所自至起'.split(
+    ''
+  )
+);
 function isContentToken(tok) {
   const t = tok?.t ?? tok;
-  return typeof t === "string" && HAS_LETTER.test(t) && !FUNC_WORD.has(t);
+  return typeof t === 'string' && HAS_LETTER.test(t) && !FUNC_WORD.has(t);
 }
 
 function tokenRanges(paragraph, tokens) {
@@ -51,7 +55,7 @@ function tokenRanges(paragraph, tokens) {
 const isWordChar = (ch) => !!ch && /[\p{L}\p{N}'’]/u.test(ch);
 
 export function locateEnglish(translation, phrase, from = 0) {
-  if (typeof phrase !== "string") return null;
+  if (typeof phrase !== 'string') return null;
   const needle = phrase.trim();
   if (!needle || needle.length > 400) return null;
   const find = (start) => {
@@ -68,8 +72,8 @@ export function locateEnglish(translation, phrase, from = 0) {
 }
 
 function locateChinese(text, zh, from) {
-  if (typeof zh !== "string") return null;
-  const needle = zh.replace(/\s+/g, "");
+  if (typeof zh !== 'string') return null;
+  const needle = zh.replace(/\s+/g, '');
   if (!needle) return null;
   let at = text.indexOf(needle, Math.max(0, from));
   if (at === -1) at = text.indexOf(needle);
@@ -77,7 +81,11 @@ function locateChinese(text, zh, from) {
 }
 
 function unescapeJsonString(m) {
-  try { return JSON.parse(`"${m}"`); } catch { return null; }
+  try {
+    return JSON.parse(`"${m}"`);
+  } catch {
+    return null;
+  }
 }
 
 // English whitespace-word spans: [[start,end), ...] into translation.
@@ -92,8 +100,8 @@ function englishWordSpans(translation) {
 // Parse compact a-entries: word form "i-j=p-q" / "i=p" (preferred) or legacy char form "i-j:s-e".
 function parseOffsetEntries(aField) {
   const blob = Array.isArray(aField)
-    ? aField.map((x) => (typeof x === "string" ? x : "")).join(";")
-    : String(aField ?? "");
+    ? aField.map((x) => (typeof x === 'string' ? x : '')).join(';')
+    : String(aField ?? '');
   const out = [];
   const re = /(\d+)(?:-(\d+))?([:=])(\d+)(?:-(\d+))?/g;
   let m;
@@ -105,7 +113,9 @@ function parseOffsetEntries(aField) {
     const b = m[5] == null ? a : Number(m[5]);
     if (![i0, i1, a, b].every(Number.isInteger)) continue;
     if (i1 < i0 || b < a || a < 0) continue;
-    out.push(sep === "=" ? { i0, i1, w0: a, w1: b, kind: "word" } : { i0, i1, s: a, e: b, kind: "char" });
+    out.push(
+      sep === '=' ? { i0, i1, w0: a, w1: b, kind: 'word' } : { i0, i1, s: a, e: b, kind: 'char' }
+    );
   }
   return out;
 }
@@ -113,23 +123,29 @@ function parseOffsetEntries(aField) {
 // Tolerant parse: strict JSON first, then pattern salvage of a / translation / pairs / groups.
 // Prefers compact offset form {"a":"i-j:s-e …"}; legacy index/text pairs still salvage.
 export function parseAlignOutput(raw) {
-  const text = String(raw ?? "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
+  const text = String(raw ?? '')
+    .replace(/^\s*```(?:json)?\s*/i, '')
+    .replace(/\s*```\s*$/, '')
+    .trim();
   try {
     const obj = JSON.parse(text);
     if (obj && (obj.a != null || Array.isArray(obj.pairs))) return obj;
-  } catch { /* salvage below */ }
+  } catch {
+    /* salvage below */
+  }
   const offsets = parseOffsetEntries(
     (() => {
       const am = text.match(/"a"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-      if (am) return unescapeJsonString(am[1]) ?? "";
+      if (am) return unescapeJsonString(am[1]) ?? '';
       // Bare truncated a-string without closing quote / braces
       const bare = text.match(/"a"\s*:\s*"([^"]*)/);
-      return bare ? bare[1] : "";
+      return bare ? bare[1] : '';
     })()
   );
   const pi = text.indexOf('"pairs"');
   const gi = text.indexOf('"groups"');
-  const section = (from, to) => (from === -1 ? "" : text.slice(from, to === -1 || to < from ? undefined : to));
+  const section = (from, to) =>
+    from === -1 ? '' : text.slice(from, to === -1 || to < from ? undefined : to);
   const pairs = [];
   const pairChunk = section(pi, gi);
   // Index form: [12,"Tea"] or [12, ""]
@@ -143,7 +159,8 @@ export function parseAlignOutput(raw) {
   if (!pairs.length) {
     const reTxt = /\[\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"/g;
     while ((m = reTxt.exec(pairChunk))) {
-      const a = unescapeJsonString(m[1]); const b = unescapeJsonString(m[2]);
+      const a = unescapeJsonString(m[1]);
+      const b = unescapeJsonString(m[2]);
       if (a != null && b != null) pairs.push([a, b]);
     }
   }
@@ -152,21 +169,31 @@ export function parseAlignOutput(raw) {
   // Index group: [[0,1,2],"phrase"]
   const reGrp = /\[\s*\[([0-9,\s]+)\]\s*,\s*"((?:[^"\\]|\\.)*)"/g;
   while ((m = reGrp.exec(groupChunk))) {
-    const idxs = m[1].split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n));
+    const idxs = m[1]
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n));
     const en = unescapeJsonString(m[2]);
     if (idxs.length >= 2 && en != null) groups.push([idxs, en]);
   }
   if (!groups.length) {
     const reTxt = /\[\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"/g;
     while ((m = reTxt.exec(groupChunk))) {
-      const a = unescapeJsonString(m[1]); const b = unescapeJsonString(m[2]);
+      const a = unescapeJsonString(m[1]);
+      const b = unescapeJsonString(m[2]);
       if (a != null && b != null) groups.push([a, b]);
     }
   }
   const tm = text.match(/"translation"\s*:\s*"((?:[^"\\]|\\.)*)"/);
   if (!tm) {
     if (!offsets.length && !pairs.length && !groups.length) return null;
-    return { translation: null, pairs, groups, a: offsets.length ? offsets : undefined, salvaged: true };
+    return {
+      translation: null,
+      pairs,
+      groups,
+      a: offsets.length ? offsets : undefined,
+      salvaged: true,
+    };
   }
   const translation = unescapeJsonString(tm[1]);
   if (translation == null) return null;
@@ -176,30 +203,42 @@ export function parseAlignOutput(raw) {
 function pairIndexes(pair) {
   // [i, "en"] or [i, j, ..., "en"] or legacy ["zh","en"]
   if (!Array.isArray(pair) || pair.length < 2) return null;
-  if (typeof pair[0] === "number" || (typeof pair[0] === "string" && /^\d+$/.test(pair[0]))) {
+  if (typeof pair[0] === 'number' || (typeof pair[0] === 'string' && /^\d+$/.test(pair[0]))) {
     const en = pair[pair.length - 1];
-    if (typeof en !== "string" && en !== "" && en != null) return null;
-    const idxs = pair.slice(0, -1).map(Number).filter((n) => Number.isInteger(n));
+    if (typeof en !== 'string' && en !== '' && en != null) return null;
+    const idxs = pair
+      .slice(0, -1)
+      .map(Number)
+      .filter((n) => Number.isInteger(n));
     if (!idxs.length) return null;
-    return { idxs, en: en == null ? "" : String(en), kind: "index" };
+    return { idxs, en: en == null ? '' : String(en), kind: 'index' };
   }
-  if (typeof pair[0] === "string") return { zh: pair[0], en: pair[1] == null ? "" : String(pair[1]), kind: "text" };
+  if (typeof pair[0] === 'string')
+    return { zh: pair[0], en: pair[1] == null ? '' : String(pair[1]), kind: 'text' };
   // [[i,j], "en"] nested form sometimes produced by models
-  if (Array.isArray(pair[0]) && typeof pair[1] === "string") {
+  if (Array.isArray(pair[0]) && typeof pair[1] === 'string') {
     const idxs = pair[0].map(Number).filter((n) => Number.isInteger(n));
     if (!idxs.length) return null;
-    return { idxs, en: pair[1], kind: "index" };
+    return { idxs, en: pair[1], kind: 'index' };
   }
   return null;
 }
 
 export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTranslation) {
   const result = parseAlignOutput(raw);
-  if (!result || (authoritativeTranslation === undefined && typeof result.translation !== "string")) return null;
-  const translation = authoritativeTranslation ?? String(result.translation || "").trim();
-  if (!translation || translation === "待确认" || translation.length > (authoritativeTranslation === undefined ? 6000 : 12000)) return null;
+  if (!result || (authoritativeTranslation === undefined && typeof result.translation !== 'string'))
+    return null;
+  const translation = authoritativeTranslation ?? String(result.translation || '').trim();
+  if (
+    !translation ||
+    translation === '待确认' ||
+    translation.length > (authoritativeTranslation === undefined ? 6000 : 12000)
+  )
+    return null;
   const offsetEntries = Array.isArray(result.a)
-    ? (result.a.length && typeof result.a[0] === "object" ? result.a : parseOffsetEntries(result.a))
+    ? result.a.length && typeof result.a[0] === 'object'
+      ? result.a
+      : parseOffsetEntries(result.a)
     : parseOffsetEntries(result.a);
   const hasPairsArray = Array.isArray(result.pairs);
   const hasPairs = hasPairsArray && result.pairs.length > 0;
@@ -211,11 +250,20 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
   // A full source sentence cannot faithfully end in an unfinished English clause.
   const sentenceEnd = /[。！？.!?][”’」』）)\]"']*$/u;
   const danglingEnd = /[,，:：;；\-–—][”’」』）)\]"']*$/u;
-  if (authoritativeTranslation === undefined && sentenceEnd.test(chunkText.trim()) && danglingEnd.test(translation)) return null;
+  if (
+    authoritativeTranslation === undefined &&
+    sentenceEnd.test(chunkText.trim()) &&
+    danglingEnd.test(translation)
+  )
+    return null;
   const ranges = tokenRanges(chunkText, chunkTokens);
   const covered = (span) => {
-    const hit = ranges.map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1)).filter((i) => i >= 0);
-    return hit.length && span[0] === ranges[hit[0]][0] && span[1] === ranges[hit.at(-1)][1] ? hit : [];
+    const hit = ranges
+      .map((r, i) => (r && r[0] < span[1] && span[0] < r[1] ? i : -1))
+      .filter((i) => i >= 0);
+    return hit.length && span[0] === ranges[hit[0]][0] && span[1] === ranges[hit.at(-1)][1]
+      ? hit
+      : [];
   };
   const links = new Map();
   // Compact a-form: word indexes (i-j=p-q) or legacy char spans (i-j:s-e).
@@ -230,12 +278,18 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
   for (const off of offsetEntries.slice(0, 800)) {
     let s;
     let e;
-    if (off.kind === "word") {
+    if (off.kind === 'word') {
       if (wordDesync) continue;
-      if (off.i0 >= tokN || off.w0 >= enN) { wordDesync = true; continue; }
+      if (off.i0 >= tokN || off.w0 >= enN) {
+        wordDesync = true;
+        continue;
+      }
       if (off.i1 < off.i0) continue;
       // Reject EN indexes that overshoot far past the translation (pre-clamp).
-      if (off.w1 >= enN + 8) { wordDesync = true; continue; }
+      if (off.w1 >= enN + 8) {
+        wordDesync = true;
+        continue;
+      }
       const w1 = Math.min(off.w1, enN - 1);
       const zhLen = Math.min(tokN - 1, off.i1) - off.i0 + 1;
       const enLen = w1 - off.w0 + 1;
@@ -264,11 +318,11 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
     if (!phrase) {
       for (let i = lo; i <= hi; i++) {
         if (!HAS_LETTER.test(chunkTokens[i].t)) continue;
-        if (!links.has(i)) links.set(i, { e: "", span: null, status: "implicit" });
+        if (!links.has(i)) links.set(i, { e: '', span: null, status: 'implicit' });
       }
       continue;
     }
-    const entry = { e: phrase, span: [s, e], status: "ok" };
+    const entry = { e: phrase, span: [s, e], status: 'ok' };
     for (let i = lo; i <= hi; i++) {
       if (!HAS_LETTER.test(chunkTokens[i].t)) continue;
       if (!links.has(i)) links.set(i, entry);
@@ -281,7 +335,7 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
     if (!parsed) continue;
     let hit;
     let en = parsed.en;
-    if (parsed.kind === "index") {
+    if (parsed.kind === 'index') {
       hit = parsed.idxs.filter((i) => i >= 0 && i < chunkTokens.length);
       if (!hit.length) continue;
     } else {
@@ -292,12 +346,12 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
       if (!hit.length) continue;
     }
     let entry;
-    if (en === "") entry = { e: "", span: null, status: "implicit" };
+    if (en === '') entry = { e: '', span: null, status: 'implicit' };
     else {
       const span = locateEnglish(translation, en, enCursor);
       if (!span) continue;
       enCursor = span[1];
-      entry = { e: translation.slice(span[0], span[1]), span, status: "ok" };
+      entry = { e: translation.slice(span[0], span[1]), span, status: 'ok' };
     }
     for (const i of hit) if (!links.has(i)) links.set(i, entry);
   }
@@ -310,21 +364,42 @@ export function normalizePairs(raw, chunkText, chunkTokens, authoritativeTransla
     let hit;
     let enPhrase;
     if (Array.isArray(g[0])) {
-      hit = g[0].map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < chunkTokens.length && HAS_LETTER.test(chunkTokens[i].t));
+      hit = g[0]
+        .map(Number)
+        .filter(
+          (i) =>
+            Number.isInteger(i) &&
+            i >= 0 &&
+            i < chunkTokens.length &&
+            HAS_LETTER.test(chunkTokens[i].t)
+        );
       enPhrase = g[1];
-    } else if (typeof g[0] === "number" || (typeof g[0] === "string" && /^\d+$/.test(g[0]))) {
+    } else if (typeof g[0] === 'number' || (typeof g[0] === 'string' && /^\d+$/.test(g[0]))) {
       // [i, j, ..., "phrase"]
       enPhrase = g[g.length - 1];
-      hit = g.slice(0, -1).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < chunkTokens.length && HAS_LETTER.test(chunkTokens[i].t));
-    } else if (typeof g[0] === "string") {
+      hit = g
+        .slice(0, -1)
+        .map(Number)
+        .filter(
+          (i) =>
+            Number.isInteger(i) &&
+            i >= 0 &&
+            i < chunkTokens.length &&
+            HAS_LETTER.test(chunkTokens[i].t)
+        );
+    } else if (typeof g[0] === 'string') {
       const zhSpan = locateChinese(chunkText, g[0], 0);
       if (!zhSpan) continue;
       hit = covered(zhSpan).filter((i) => HAS_LETTER.test(chunkTokens[i].t));
       enPhrase = g[1];
     } else continue;
-    if (typeof enPhrase !== "string" || hit.length < 2 || hit.some((i) => usedTok.has(i))) continue;
+    if (typeof enPhrase !== 'string' || hit.length < 2 || hit.some((i) => usedTok.has(i))) continue;
     const anchor = links.get(hit[0]);
-    const span = locateEnglish(translation, String(enPhrase), anchor?.span ? Math.max(0, anchor.span[0] - 40) : 0);
+    const span = locateEnglish(
+      translation,
+      String(enPhrase),
+      anchor?.span ? Math.max(0, anchor.span[0] - 40) : 0
+    );
     if (!span || usedSpans.some(([a, b]) => span[0] < b && a < span[1])) continue;
     hit.forEach((i) => usedTok.add(i));
     usedSpans.push(span);
@@ -343,7 +418,7 @@ function spanTextAndTokens(paragraph, tokens, spanIdx) {
     text: paragraph.slice(start, end),
     tokens: spanIdx.map((i) => tokens[i]),
     offset: start,
-    spanIdx
+    spanIdx,
   };
 }
 
@@ -371,27 +446,36 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
   const links = new Array(tokens.length).fill(null);
   const groups = [];
   const diag = [];
-  let translation = "";
+  let translation = '';
   let neurons = 0;
   let anyNeurons = false;
   let modelCalls = 0;
 
   if (!HAS_LETTER.test(paragraph)) {
     return {
-      translation: "",
-      links: tokens.map((tok) => ({ t: tok.id, e: "", span: null, status: "待确认" })),
+      translation: '',
+      links: tokens.map((tok) => ({ t: tok.id, e: '', span: null, status: '待确认' })),
       groups: [],
-      chunks: { total: 1, failed: 0, diag: [{ ok: true, attempts: 0, reason: null, ms: 0, cached: false, trivial: true }] },
+      chunks: {
+        total: 1,
+        failed: 0,
+        diag: [{ ok: true, attempts: 0, reason: null, ms: 0, cached: false, trivial: true }],
+      },
       missing: [],
       partial: false,
       neurons: null,
-      modelCalls: 0
+      modelCalls: 0,
     };
   }
 
   const apply = (norm, spanIdx, overwrite = false) => {
     if (!norm) return;
-    if (!translation && typeof norm.translation === "string" && norm.translation && norm.translation !== "待确认") {
+    if (
+      !translation &&
+      typeof norm.translation === 'string' &&
+      norm.translation &&
+      norm.translation !== '待确认'
+    ) {
       translation = norm.translation;
     }
     for (const [local, entry] of norm.links) {
@@ -410,17 +494,33 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
   const runSpan = async (spanIdx, attempt) => {
     const span = spanTextAndTokens(paragraph, tokens, spanIdx);
     if (!HAS_LETTER.test(span.text)) {
-      diag.push({ ok: true, attempts: attempt + 1, reason: null, ms: 0, cached: false, trivial: true });
+      diag.push({
+        ok: true,
+        attempts: attempt + 1,
+        reason: null,
+        ms: 0,
+        cached: false,
+        trivial: true,
+      });
       return true;
     }
     modelCalls++;
     const r = await callOnce(span, attempt).catch((err) => {
-      if (err && ["daily_cap", "rate_limit", "upstream_error"].includes(err.code)) throw err;
+      if (err && ['daily_cap', 'rate_limit', 'upstream_error'].includes(err.code)) throw err;
       return { norm: null, reason: String(err?.message || err).slice(0, 80), neurons: 0, ms: 0 };
     });
-    if (typeof r?.neurons === "number" && Number.isFinite(r.neurons)) { neurons += r.neurons; anyNeurons = true; }
+    if (typeof r?.neurons === 'number' && Number.isFinite(r.neurons)) {
+      neurons += r.neurons;
+      anyNeurons = true;
+    }
     const ok = Boolean(r?.norm);
-    diag.push({ ok, attempts: attempt + 1, reason: ok ? null : (r?.reason ?? "error"), ms: r?.ms ?? null, cached: Boolean(r?.cached) });
+    diag.push({
+      ok,
+      attempts: attempt + 1,
+      reason: ok ? null : (r?.reason ?? 'error'),
+      ms: r?.ms ?? null,
+      cached: Boolean(r?.cached),
+    });
     if (ok) apply(r.norm, spanIdx, attempt > 0);
     return ok;
   };
@@ -443,20 +543,30 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
   const baseTotal = contentIndexes(tokens).length || letterIndexes(tokens).length;
   const coveredLetters = baseTotal - stillMissing.length;
   // Near-complete after ≤1+1: treat tiny residue (<5% or ≤2 tokens) as complete so cards don't stick on 部分未译.
-  if (stillMissing.length && baseTotal > 0 && coveredLetters > 0 && (stillMissing.length <= 2 || coveredLetters / baseTotal >= 0.95)) {
+  if (
+    stillMissing.length &&
+    baseTotal > 0 &&
+    coveredLetters > 0 &&
+    (stillMissing.length <= 2 || coveredLetters / baseTotal >= 0.95)
+  ) {
     stillMissing = [];
   }
   const missingRanges = [];
   if (stillMissing.length) {
     const ranges = tokenRanges(paragraph, tokens);
-    let a = stillMissing[0], prev = stillMissing[0];
+    let a = stillMissing[0],
+      prev = stillMissing[0];
     for (let k = 1; k <= stillMissing.length; k++) {
       const cur = stillMissing[k];
-      if (cur === prev + 1) { prev = cur; continue; }
+      if (cur === prev + 1) {
+        prev = cur;
+        continue;
+      }
       const start = ranges[a]?.[0] ?? 0;
       const end = ranges[prev]?.[1] ?? paragraph.length;
       missingRanges.push([start, end]);
-      a = cur; prev = cur;
+      a = cur;
+      prev = cur;
     }
   }
 
@@ -464,17 +574,28 @@ export async function alignParagraph({ paragraph, tokens, callOnce, retries = 1 
   // Keep chunks shape for alignAllFailed client detection: one logical unit, attempts = modelCalls.
   const attempts = diag.reduce((m, d) => Math.max(m, d.attempts || 0), 0);
   return {
-    translation: translation || "",
-    links: tokens.map((tok, i) => (links[i] ? { t: tok.id, ...links[i] } : { t: tok.id, e: "", span: null, status: "待确认" })),
+    translation: translation || '',
+    links: tokens.map((tok, i) =>
+      links[i] ? { t: tok.id, ...links[i] } : { t: tok.id, e: '', span: null, status: '待确认' }
+    ),
     groups,
     chunks: {
       total: 1,
       failed,
-      diag: [{ ok: failed === 0, attempts: Math.max(attempts, modelCalls), reason: failed ? (diag.find((d) => !d.ok)?.reason ?? "incomplete") : null, ms: diag.reduce((s, d) => s + (d.ms || 0), 0), cached: diag.some((d) => d.cached), calls: modelCalls }]
+      diag: [
+        {
+          ok: failed === 0,
+          attempts: Math.max(attempts, modelCalls),
+          reason: failed ? (diag.find((d) => !d.ok)?.reason ?? 'incomplete') : null,
+          ms: diag.reduce((s, d) => s + (d.ms || 0), 0),
+          cached: diag.some((d) => d.cached),
+          calls: modelCalls,
+        },
+      ],
     },
     missing: missingRanges,
     partial: failed > 0,
     neurons: anyNeurons ? Math.round(neurons * 1000) / 1000 : null,
-    modelCalls
+    modelCalls,
   };
 }

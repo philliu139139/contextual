@@ -1,13 +1,13 @@
-import { ApiError, json } from "../http";
-import type { Env } from "../types";
+import { ApiError, json } from '../http';
+import type { Env } from '../types';
 
 export async function getOutbox(request: Request, env: Env): Promise<Response> {
-  if (env.DEV_MODE !== "true") {
-    throw new ApiError(404, "not_found", "Not found");
+  if (env.DEV_MODE !== 'true') {
+    throw new ApiError(404, 'not_found', 'Not found');
   }
-  const to = new URL(request.url).searchParams.get("to");
+  const to = new URL(request.url).searchParams.get('to');
   if (!to) {
-    throw new ApiError(400, "invalid_request", "to is required");
+    throw new ApiError(400, 'invalid_request', 'to is required');
   }
   const rows = await env.DB.prepare(
     `SELECT id, to_email, subject, body, created_at
@@ -28,7 +28,7 @@ export async function getOutbox(request: Request, env: Env): Promise<Response> {
       toEmail: row.to_email,
       subject: row.subject,
       body: row.body,
-      createdAt: new Date(row.created_at).toISOString()
-    }))
+      createdAt: new Date(row.created_at).toISOString(),
+    })),
   });
 }

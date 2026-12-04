@@ -22,11 +22,19 @@ const HSK_CSV = process.env.HSK_CSV || '';
 
 function parseCsvLine(line) {
   const cols = [];
-  let cur = '', inQ = false;
+  let cur = '',
+    inQ = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (c === '"') { inQ = !inQ; continue; }
-    if (c === ',' && !inQ) { cols.push(cur); cur = ''; continue; }
+    if (c === '"') {
+      inQ = !inQ;
+      continue;
+    }
+    if (c === ',' && !inQ) {
+      cols.push(cur);
+      cur = '';
+      continue;
+    }
     cur += c;
   }
   cols.push(cur);
@@ -108,9 +116,7 @@ function buildTags(zhPath) {
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 let examples;
-const slimCandidate = SPIKE_OUT
-  ? path.join(SPIKE_OUT, 'sentences-hsk13-slim.json')
-  : '';
+const slimCandidate = SPIKE_OUT ? path.join(SPIKE_OUT, 'sentences-hsk13-slim.json') : '';
 if (slimCandidate && fs.existsSync(slimCandidate)) {
   examples = buildExamplesFromSlim(slimCandidate);
 } else if (ZH_DATA && HSK_CSV && fs.existsSync(path.join(ZH_DATA, 'sentences', 'shards'))) {
@@ -124,7 +130,9 @@ let tags;
 const zhCandidate = [
   SPIKE_OUT && path.join(SPIKE_OUT, 'zh-dictionary.json.gz'),
   ZH_DATA && path.join(ZH_DATA, 'zh', 'dictionary.json'),
-].filter(Boolean).find(p => fs.existsSync(p));
+]
+  .filter(Boolean)
+  .find((p) => fs.existsSync(p));
 if (!zhCandidate) {
   console.error('Need zh dictionary JSON (gz or plain)');
   process.exit(1);
@@ -135,26 +143,40 @@ const examplesPath = path.join(OUT_DIR, 'offline-examples.json');
 const tagsPath = path.join(OUT_DIR, 'zh-tags.json');
 fs.writeFileSync(examplesPath, JSON.stringify(examples));
 fs.writeFileSync(tagsPath, JSON.stringify(tags));
-fs.writeFileSync(path.join(OUT_DIR, 'offline-examples.meta.json'), JSON.stringify({
-  source: 'https://github.com/fbngrm/zh-dictionary',
-  scope: 'HSK1-3 Tatoeba example sentences with English (max 3 per word)',
-  licenses: {
-    code: 'MIT',
-    'data/zh tags': 'CC0 1.0',
-    tatoeba: 'CC BY 2.0 FR',
-    aishell: 'Apache-2.0 (not bundled)',
-  },
-  attribution: 'Example sentences from Tatoeba (https://tatoeba.org). Each sentence shows 「Tatoeba #<id> · @<author>」 with a link to https://tatoeba.org/sentences/show/<id>.',
-  generatedAt: new Date().toISOString(),
-  wordCount: Object.keys(examples).length,
-  tagWordCount: Object.keys(tags).length,
-}, null, 2));
+fs.writeFileSync(
+  path.join(OUT_DIR, 'offline-examples.meta.json'),
+  JSON.stringify(
+    {
+      source: 'https://github.com/fbngrm/zh-dictionary',
+      scope: 'HSK1-3 Tatoeba example sentences with English (max 3 per word)',
+      licenses: {
+        code: 'MIT',
+        'data/zh tags': 'CC0 1.0',
+        tatoeba: 'CC BY 2.0 FR',
+        aishell: 'Apache-2.0 (not bundled)',
+      },
+      attribution:
+        'Example sentences from Tatoeba (https://tatoeba.org). Each sentence shows 「Tatoeba #<id> · @<author>」 with a link to https://tatoeba.org/sentences/show/<id>.',
+      generatedAt: new Date().toISOString(),
+      wordCount: Object.keys(examples).length,
+      tagWordCount: Object.keys(tags).length,
+    },
+    null,
+    2
+  )
+);
 
-console.log(JSON.stringify({
-  examplesPath,
-  tagsPath,
-  words: Object.keys(examples).length,
-  tagged: Object.keys(tags).length,
-  examplesBytes: fs.statSync(examplesPath).size,
-  tagsBytes: fs.statSync(tagsPath).size,
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      examplesPath,
+      tagsPath,
+      words: Object.keys(examples).length,
+      tagged: Object.keys(tags).length,
+      examplesBytes: fs.statSync(examplesPath).size,
+      tagsBytes: fs.statSync(tagsPath).size,
+    },
+    null,
+    2
+  )
+);

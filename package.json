@@ -9,10 +9,13 @@
     "test:proxy": "node proxy/test/run.mjs && node proxy/test/stream-test.mjs && node proxy/test/budget-store-error-test.mjs",
     "test:v5": "node scripts/run-v5-tests.mjs",
     "test:server": "npm --prefix server run typecheck && npm --prefix server test",
+    "format": "prettier --write \"v5/**/*.js\" \"proxy/src/**/*.js\" \"server/src/**/*.ts\" \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"v5/**/*.js\" \"proxy/src/**/*.js\" \"server/src/**/*.ts\" \"scripts/**/*.mjs\"",
     "pack:v5": "python3 v5/tools/build-zip.py",
     "verify:hooks": "bash scripts/verify-executor-tag.sh"
   },
   "devDependencies": {
+    "prettier": "3.5.3",
     "puppeteer-core": "^25.15.0"
   }
 }

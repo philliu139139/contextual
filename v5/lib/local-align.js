@@ -8,8 +8,30 @@
   const DEFAULT_THRESHOLD = 1.4;
   // Particles / function words: never show in local-align fallback (or localAlignOnly links).
   const FUNCTION_WORD_STOPLIST = new Set([
-    '的', '了', '着', '过', '地', '得', '之', '于', '和', '与', '及', '而', '也', '都', '就',
-    '在', '把', '被', '对', '是', '吗', '呢', '吧', '啊',
+    '的',
+    '了',
+    '着',
+    '过',
+    '地',
+    '得',
+    '之',
+    '于',
+    '和',
+    '与',
+    '及',
+    '而',
+    '也',
+    '都',
+    '就',
+    '在',
+    '把',
+    '被',
+    '对',
+    '是',
+    '吗',
+    '呢',
+    '吧',
+    '啊',
   ]);
   const hasHan = (s) => /[\u4e00-\u9fff]/.test(String(s || ''));
   const isFunctionWord = (w) => FUNCTION_WORD_STOPLIST.has(String(w || ''));
@@ -71,7 +93,11 @@
       const key = w + '||' + gloss;
       if (seen.has(key)) continue;
       seen.add(key);
-      try { map.appendAlignmentMemoryString(w, gloss); } catch { /* ignore */ }
+      try {
+        map.appendAlignmentMemoryString(w, gloss);
+      } catch {
+        /* ignore */
+      }
     }
     const sourceStr = content.map((t) => t.w).join(' ');
     let preds = [];
@@ -86,8 +112,14 @@
     for (const p of preds) {
       const conf = Number(p.confidence) || 0;
       if (conf < threshold) continue;
-      const src = p.source.getTokens().map((t) => t.text).join('');
-      const tgt = p.target.getTokens().map((t) => t.text).join(' ');
+      const src = p.source
+        .getTokens()
+        .map((t) => t.text)
+        .join('');
+      const tgt = p.target
+        .getTokens()
+        .map((t) => t.text)
+        .join(' ');
       if (!src || !tgt) continue;
       if (isFunctionWord(src)) continue; // stoplist: never surface 的/了/…
       const match = content.find((t) => t.w === src && !usedIds.has(t.id));
@@ -95,7 +127,14 @@
       const span = locateSpan(translation, tgt);
       if (!span) continue;
       usedIds.add(match.id);
-      links.push({ t: match.id, e: translation.slice(span[0], span[1]), span, status: 'ok', confidence: conf, local: true });
+      links.push({
+        t: match.id,
+        e: translation.slice(span[0], span[1]),
+        span,
+        status: 'ok',
+        confidence: conf,
+        local: true,
+      });
     }
     const missing = content.filter((t) => !usedIds.has(t.id)).map((t) => t.id);
     return {
