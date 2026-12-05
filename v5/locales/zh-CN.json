@@ -93,6 +93,8 @@
   "card.pronounceWord": "发音 {word}",
   "card.collapseWord": "收起 {word}",
   "card.offlineExamples": "离线例句",
+  "card.tabExamples": "例句",
+  "card.tabAi": "AI 精讲",
   "card.noOfflineExamples": "暂无离线例句",
   "card.tagRef": "{tag} · 参考",
   "card.tagRefTitle": "来自开放词典标签，未经人工核对",

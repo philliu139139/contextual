@@ -3470,7 +3470,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
     void chrome.storage.session.remove(`doc:${tabId}`);
     void chrome.storage.session.remove(`started:${tabId}`);
   }
-  if (change.status === 'complete' || change.frozen === false) {
+  if (change.status === 'complete' || change.frozen === false || typeof change.url === 'string') {
     void retryInstallTab(tabId);
     checkTabStartup(tabId);
     void refreshBallMenu();
