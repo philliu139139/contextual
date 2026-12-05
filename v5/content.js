@@ -460,6 +460,18 @@
     )
       return false;
     queued.add(el);
+    const rootNode = el.getRootNode?.();
+    if (
+      rootNode &&
+      rootNode !== document &&
+      rootNode.host &&
+      typeof rootNode.querySelector === 'function' &&
+      !rootNode.querySelector('style[data-zhext-owned]')
+    ) {
+      try {
+        rootNode.append(style.cloneNode(true));
+      } catch {}
+    }
     const queuedLabel =
       typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
         ? globalThis.ZX_I18N.t('status.queued')
@@ -659,6 +671,9 @@
     let candidates = [
       ...new Set((outer.length ? outer : [document.body]).flatMap((r) => findBlocks(r))),
     ].filter(eligible);
+    if (!candidates.length && outer.length && !preferred.length && document.body) {
+      candidates = [...new Set(findBlocks(document.body))].filter(eligible);
+    }
     if (candidates.length > 1 && typeof candidates[0]?.compareDocumentPosition === 'function')
       candidates.sort((a, b) => (a === b ? 0 : a.compareDocumentPosition(b) & 4 ? -1 : 1));
     if (!ioRef)
@@ -790,6 +805,18 @@
     const generation = typeof bilingualGeneration !== 'undefined' ? bilingualGeneration : 0;
     const docOrder = typeof unitDocOrder === 'function' ? unitDocOrder(el, part, id) : undefined;
     queued.add(el);
+    const rootNode = el.getRootNode?.();
+    if (
+      rootNode &&
+      rootNode !== document &&
+      rootNode.host &&
+      typeof rootNode.querySelector === 'function' &&
+      !rootNode.querySelector('style[data-zhext-owned]')
+    ) {
+      try {
+        rootNode.append(style.cloneNode(true));
+      } catch {}
+    }
     const setStatus = (message) => {
       if (part) {
         part.host.shadowRoot.querySelector('.status').textContent = message;
@@ -1781,7 +1808,8 @@
   document.addEventListener(
     'pointerover',
     (e) => {
-      const t = e.target.closest?.('.zhext-v5-token');
+      const raw = e.composedPath?.()[0] || e.target;
+      const t = raw?.closest?.('.zhext-v5-token');
       if (!t) return;
       const p = paragraphs.get(t.dataset.paragraphId),
         token = p?.data.tokens.find((x) => String(x.i) === t.dataset.tokenId),
@@ -1797,7 +1825,8 @@
   document.addEventListener(
     'pointerout',
     (e) => {
-      if (e.target.closest?.('.zhext-v5-token')) active(null);
+      const raw = e.composedPath?.()[0] || e.target;
+      if (raw?.closest?.('.zhext-v5-token')) active(null);
     },
     { signal: eventController.signal }
   );
@@ -1845,7 +1874,8 @@
     'click',
     (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const t = e.target.closest?.('.zhext-v5-token');
+      const raw = e.composedPath?.()[0] || e.target;
+      const t = raw?.closest?.('.zhext-v5-token');
       if (t) {
         const p = paragraphs.get(t.dataset.paragraphId),
           token = p?.data.tokens.find((x) => String(x.i) === t.dataset.tokenId);
@@ -1873,8 +1903,27 @@
     },
     { signal: eventController.signal }
   );
+  const hasVisiblePasswordInput = () => {
+    const inputs =
+      typeof document.querySelectorAll === 'function'
+        ? document.querySelectorAll('input[type="password"]')
+        : [document.querySelector?.('input[type="password"]')].filter(Boolean);
+    for (const el of inputs) {
+      if (el.closest?.('[hidden],[aria-hidden="true"],template')) continue;
+      if (typeof getComputedStyle === 'function') {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      }
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+      }
+      return true;
+    }
+    return false;
+  };
   const mo = new MutationObserver((records) => {
-    if (document.querySelector('input[type="password"]')) {
+    if (hasVisiblePasswordInput()) {
       stop();
       return;
     }

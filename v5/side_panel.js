@@ -19,6 +19,7 @@ let tabId = tabId0,
   panelBilingualOn = true,
   panelBilingualSynced = false;
 const aiStates = new Map(),
+  drillTabs = new Map(),
   browseCardCache = new Map(),
   insertedCards = new Map(),
   panelAlignClicks = new Map();
@@ -822,6 +823,56 @@ function renderWordCardInto(host, item, cardKey) {
     host.append(note);
   }
 
+  const controls = document.createElement('div');
+  controls.className = 'word-state-controls';
+  for (const [state, label] of [
+    ['known', tr('card.stateKnown', 'Known')],
+    ['learning', tr('card.stateLearning', 'Learning')],
+    ['ignored', tr('card.stateIgnored', 'Ignore')],
+  ]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'word-state-button';
+    b.dataset.state = state;
+    b.setAttribute(
+      'aria-pressed',
+      String(states[keyFor({ word: wWord, pinyin })]?.state === state)
+    );
+    b.textContent = label;
+    b.addEventListener('click', async () => {
+      const k = keyFor({ word: wWord, pinyin });
+      const current = states[k]?.state;
+      await send({ type: 'WORD_STATE_SET', key: k, state: current === state ? 'new' : state });
+    });
+    controls.append(b);
+  }
+  host.append(controls);
+
+  const requestKey = aiKey(item),
+    aiState = aiStates.get(requestKey);
+  const drillKey = cardKey || `${item.paragraphId || ''}::${wWord}`;
+  const defaultDrill =
+    panelView === 'ai' || Boolean(aiState?.pending || aiState?.text) ? 'ai' : 'examples';
+  let activeDrill = drillTabs.get(drillKey) || defaultDrill;
+
+  const drillBar = document.createElement('div');
+  drillBar.className = 'card-drill-tabs';
+  drillBar.setAttribute('role', 'tablist');
+  const exTabBtn = document.createElement('button');
+  exTabBtn.type = 'button';
+  exTabBtn.className = 'card-drill-tab';
+  exTabBtn.dataset.drill = 'examples';
+  exTabBtn.setAttribute('role', 'tab');
+  exTabBtn.textContent = tr('card.tabExamples', 'Examples');
+  const aiTabBtn = document.createElement('button');
+  aiTabBtn.type = 'button';
+  aiTabBtn.className = 'card-drill-tab';
+  aiTabBtn.dataset.drill = 'ai';
+  aiTabBtn.setAttribute('role', 'tab');
+  aiTabBtn.textContent = tr('card.tabAi', 'AI Tutor');
+  drillBar.append(exTabBtn, aiTabBtn);
+  host.append(drillBar);
+
   const exHost = document.createElement('section');
   exHost.className = 'offline-examples';
   exHost.innerHTML = `<h3>${tr('card.offlineExamples', 'Offline examples')}</h3>`;
@@ -886,31 +937,6 @@ function renderWordCardInto(host, item, cardKey) {
       }
   })();
 
-  const controls = document.createElement('div');
-  controls.className = 'word-state-controls';
-  for (const [state, label] of [
-    ['known', tr('card.stateKnown', 'Known')],
-    ['learning', tr('card.stateLearning', 'Learning')],
-    ['ignored', tr('card.stateIgnored', 'Ignore')],
-  ]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'word-state-button';
-    b.dataset.state = state;
-    b.setAttribute(
-      'aria-pressed',
-      String(states[keyFor({ word: wWord, pinyin })]?.state === state)
-    );
-    b.textContent = label;
-    b.addEventListener('click', async () => {
-      const k = keyFor({ word: wWord, pinyin });
-      const current = states[k]?.state;
-      await send({ type: 'WORD_STATE_SET', key: k, state: current === state ? 'new' : state });
-    });
-    controls.append(b);
-  }
-  host.append(controls);
-
   const ai = document.createElement('section');
   ai.className = 'ai-box';
   const h = document.createElement('h3');
@@ -918,14 +944,23 @@ function renderWordCardInto(host, item, cardKey) {
   ai.append(h);
   const text = document.createElement('p');
   text.className = 'ai-status';
-  const requestKey = aiKey(item),
-    aiState = aiStates.get(requestKey);
   text.setAttribute('aria-live', 'polite');
   text.textContent = itemQuota
     ? quotaMsg
     : aiState?.text ||
       tr('card.aiHint', 'Choose a prompt below. Answers are labeled "AI-generated · unverified".');
   ai.append(text);
+  const syncDrillPane = (nextTab) => {
+    activeDrill = nextTab;
+    drillTabs.set(drillKey, nextTab);
+    exTabBtn.setAttribute('aria-selected', String(nextTab === 'examples'));
+    aiTabBtn.setAttribute('aria-selected', String(nextTab === 'ai'));
+    if (exHost.dataset) exHost.dataset.tabInactive = nextTab === 'examples' ? 'false' : 'true';
+    if (ai.dataset) ai.dataset.tabInactive = nextTab === 'ai' ? 'false' : 'true';
+  };
+  exTabBtn.addEventListener('click', () => syncDrillPane('examples'));
+  aiTabBtn.addEventListener('click', () => syncDrillPane('ai'));
+  syncDrillPane(activeDrill);
   for (const [preset, label] of [
     ['explain', tr('card.aiExplain', 'Explain')],
     ['examples', tr('card.aiExamples', 'Examples')],
@@ -938,6 +973,7 @@ function renderWordCardInto(host, item, cardKey) {
     b.title = itemQuota ? quotaMsg : '';
     b.addEventListener('click', async () => {
       if (itemQuota || aiStates.get(requestKey)?.pending) return;
+      syncDrillPane('ai');
       const result = { pending: true, text: tr('card.aiLoading', 'Asking AI…') };
       aiStates.set(requestKey, result);
       renderCards();

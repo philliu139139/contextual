@@ -21,19 +21,52 @@
     if (manual) await send({ type: 'START_CONTENT' });
     return true;
   }
-  // Give slowly populated pages up to ten seconds to reach the automatic Han threshold.
+  const hasVisiblePassword = () => {
+    const inputs =
+      typeof document.querySelectorAll === 'function'
+        ? document.querySelectorAll('input[type="password"]')
+        : [document.querySelector?.('input[type="password"]')].filter(Boolean);
+    for (const el of inputs) {
+      if (el.closest?.('[hidden],[aria-hidden="true"],template')) continue;
+      if (typeof getComputedStyle === 'function') {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      }
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+      }
+      return true;
+    }
+    return false;
+  };
+  const countHanInRoot = (root, budget) => {
+    let total = 0;
+    const text = (root.innerText || root.textContent || '').slice(0, budget);
+    total += (text.match(/\p{Script=Han}/gu) || []).length;
+    if (total >= 24 || typeof root.querySelectorAll !== 'function') return total;
+    for (const el of root.querySelectorAll('*')) {
+      if (el.dataset?.zhextOwned !== undefined) continue;
+      if (el.shadowRoot) {
+        total += countHanInRoot(el.shadowRoot, Math.max(2000, budget - 8000));
+        if (total >= 24) return total;
+      }
+    }
+    return total;
+  };
+  // Give slowly populated pages / SPAs up to ten seconds to reach the automatic Han threshold.
   const hanCount = () => {
-    const t = (document.body?.innerText || '').slice(0, 40000);
-    return (t.match(/\p{Script=Han}/gu) || []).length;
+    if (!document.body) return 0;
+    return countHanInRoot(document.body, 40000);
   };
   if (!manual) {
-    for (let i = 0; i < 4 && hanCount() < 80; i++) await wait(2500);
-    if (hanCount() < 80) {
+    for (let i = 0; i < 4 && hanCount() < 24; i++) await wait(2500);
+    if (hanCount() < 24) {
       window.__zhextBootstrap = false;
       return true;
     }
   }
-  const password = !!document.querySelector('input[type="password"]');
+  const password = hasVisiblePassword();
   const state = await send({ type: 'BOOTSTRAP_STATE', password, manual });
   if (!state?.ok) {
     window.__zhextBootstrap = false;

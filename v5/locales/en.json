@@ -93,6 +93,8 @@
   "card.pronounceWord": "Listen to {word}",
   "card.collapseWord": "Collapse {word}",
   "card.offlineExamples": "Offline examples",
+  "card.tabExamples": "Examples",
+  "card.tabAi": "AI Tutor",
   "card.noOfflineExamples": "No offline examples yet",
   "card.tagRef": "{tag} · Ref",
   "card.tagRefTitle": "From open dictionary tags; not manually verified",

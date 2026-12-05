@@ -62,19 +62,31 @@
   // Parent prose and child prose are disjoint, so neither needs to be discarded.
   const findBlocks = (container) => {
     const out = new Set();
-    const w = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) =>
-        /\p{Script=Han}/u.test(n.nodeValue) &&
-        !n.parentElement?.closest('script,style,noscript,textarea,code,pre,[data-zhext-owned]') &&
-        !n.parentElement?.closest(SKIP_SEL)
-          ? NodeFilter.FILTER_ACCEPT
-          : NodeFilter.FILTER_REJECT,
-    });
-    let n;
-    while ((n = w.nextNode())) {
-      const b = paragraphBlock(n);
-      if (b && b !== document.body) out.add(b);
-    }
+    const visited = new Set();
+    const walk = (root) => {
+      if (!root || visited.has(root)) return;
+      visited.add(root);
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) =>
+          /\p{Script=Han}/u.test(n.nodeValue) &&
+          !n.parentElement?.closest('script,style,noscript,textarea,code,pre,[data-zhext-owned]') &&
+          !n.parentElement?.closest(SKIP_SEL)
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT,
+      });
+      let n;
+      while ((n = w.nextNode())) {
+        const b = paragraphBlock(n);
+        if (b && b !== document.body) out.add(b);
+      }
+      if (typeof root.querySelectorAll === 'function') {
+        for (const el of root.querySelectorAll('*')) {
+          if (el.dataset?.zhextOwned !== undefined) continue;
+          if (el.shadowRoot && !el.closest?.(SKIP_SEL)) walk(el.shadowRoot);
+        }
+      }
+    };
+    walk(container);
     return [...out];
   };
 
