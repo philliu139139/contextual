@@ -31,7 +31,7 @@ async function scenario(mode,nested=false){
   alignCalls++;
   if(mode==='partial'){if(alignCalls<=1)return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:true}),{status:200});return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[],groups:[],partial:false}),{status:200});}
   return new Response(JSON.stringify({translation:'Tea is a traditional drink.',links:[{t:'0',e:'Tea',span:[0,3]}],groups:[]}),{status:200});};
- const ctx=vm.createContext({chrome,fetch,importScripts(){},crypto:webcrypto,URL,Intl,console:{warn(){}},setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController});vm.runInContext(source('background.js'),ctx);
+ const ctx=vm.createContext({chrome,fetch,importScripts(...paths){for(const p of paths)vm.runInContext(source(p),ctx);},crypto:webcrypto,URL,Intl,console:{warn(){}},setTimeout,clearTimeout,setInterval,clearInterval,AbortSignal,AbortController});vm.runInContext(source('background.js'),ctx);
  const send=msg=>new Promise(r=>listeners.message(msg,{tab:{id:7},frameId:0,url:origin+'/article'},r));
  const page=await browser.newPage();await page.setRequestInterception(true);page.on('request',r=>r.respond({status:200,contentType:'text/html; charset=utf-8',body:'<main><p>茶是中国传统饮料，这一段用于测试代理限流后自动恢复翻译。</p></main>'}));await page.goto(origin);
  // Compress content's waiting-loop timers (≥50s → 80ms) so the 60s floor does not wall-clock the suite.

@@ -62,7 +62,11 @@ jobs:
                   or n.startswith('data/demo-')
               ]
               assert not bad, f'Unexpected files in release ZIP: {bad}'
-              for required in ('manifest.json', 'background.js', 'content.js', 'side_panel.html', 'tokens.css', 'lib/en-markers.js'):
+              for required in (
+                  'manifest.json', 'background.js', 'content.js', 'side_panel.html', 'tokens.css',
+                  'lib/en-markers.js', 'lib/url-policy.js', 'lib/dictionary.js',
+                  'lib/proxy-errors.js', 'lib/gloss-repair.js',
+              ):
                   assert required in names, f'Missing required file in ZIP: {required}'
               manifest = json.loads(z.read('manifest.json'))
               assert manifest.get('manifest_version') == 3, 'Expected MV3 manifest'

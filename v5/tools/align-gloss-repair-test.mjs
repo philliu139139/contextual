@@ -6,23 +6,9 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const bg = fs.readFileSync(path.join(root, 'background.js'), 'utf8');
-function extract(name) {
-  const m = bg.match(new RegExp(`function ${name}\\([^{]*\\)\\{`));
-  assert.ok(m, name);
-  let i = m.index + m[0].length - 1, d = 0;
-  for (; i < bg.length; i++) {
-    if (bg[i] === '{') d++;
-    else if (bg[i] === '}') { d--; if (!d) return bg.slice(m.index, i + 1); }
-  }
-  throw new Error('unclosed ' + name);
-}
 const ctx = {};
-vm.runInNewContext(
-  ['enSentenceBounds', 'highlightUseful', 'glossAnchors', 'locateGlossSpan', 'trimEnHighlight', 'repairLinksWithGloss'].map(extract).join('\n')
-  + ';Object.assign(this,{enSentenceBounds,highlightUseful,glossAnchors,locateGlossSpan,trimEnHighlight,repairLinksWithGloss});',
-  ctx
-);
+vm.runInNewContext(fs.readFileSync(path.join(root, 'lib', 'gloss-repair.js'), 'utf8'), ctx);
+Object.assign(ctx, ctx.ZX_GLOSS_REPAIR);
 
 const en = 'By the Qing dynasty, teahouses received patrons from all strata. The Qianlong Emperor held the Three Purities banquet.';
 const aligned = {

@@ -8,37 +8,12 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bg = fs.readFileSync(path.join(root, 'background.js'), 'utf8');
 
-function extract(name) {
-  const m = bg.match(new RegExp(`function ${name}\\([^{]*\\)\\{`));
-  assert.ok(m, name);
-  let i = m.index + m[0].length - 1, d = 0;
-  for (; i < bg.length; i++) {
-    if (bg[i] === '{') d++;
-    else if (bg[i] === '}') { d--; if (!d) return bg.slice(m.index, i + 1); }
-  }
-  throw new Error('unclosed ' + name);
-}
+assert.match(bg, /partial:\s*Boolean\(aligned\.partial\),/);
+assert.doesNotMatch(bg, /partial:\s*Boolean\(aligned\.partial\)\s*&&\s*!mergedLinks\.some/);
 
-assert.match(bg, /partial:Boolean\(aligned\.partial\),/);
-assert.doesNotMatch(bg, /partial:Boolean\(aligned\.partial\)&&!mergedLinks\.some/);
-
-const gateStart = bg.indexOf('const FUNC_ZH_GATE');
-const gateEnd = bg.indexOf('function glossOverlapHighlight');
-assert.ok(gateStart >= 0 && gateEnd > gateStart, 'FUNC_ZH_GATE must precede glossOverlapHighlight');
-const gateConsts = bg.slice(gateStart, gateEnd);
-
-const names = [
-  'enSentenceBounds', 'highlightUseful', 'lightStem', 'glossContentSenses', 'glossAnchors',
-  'locateGlossSpan', 'collectGlossHits', 'trimEnHighlight', 'glossOverlapHighlight', 'locateGlossHighlight',
-  'hasLongerCompoundNeighbor', 'locateUniqueShortGloss',
-  'sanitizeFocusLink', 'wordHighlight', 'wordAlignNote', 'repairLinksWithGloss',
-];
 const ctx = {};
-vm.runInNewContext(
-  gateConsts + names.map(extract).join('\n')
-  + ';Object.assign(this,{' + names.join(',') + '});',
-  ctx
-);
+vm.runInNewContext(fs.readFileSync(path.join(root, 'lib', 'gloss-repair.js'), 'utf8'), ctx);
+Object.assign(ctx, ctx.ZX_GLOSS_REPAIR);
 
 let failures = 0;
 function test(name, fn) {

@@ -103,30 +103,31 @@ export function summarizeCapture(capture) {
 }
 
 export function clientHelpers() {
-  const background = readFileSync(`${root}background.js`, 'utf8');
-  const segmentSource = background.slice(background.indexOf('function headKey('), background.indexOf('\n', background.indexOf('function lookup(')));
-  const gateSource = background.slice(background.indexOf('function lightStem('), background.indexOf('function retryAlign('));
-  if (!segmentSource || !gateSource) throw new Error('Background helper boundaries changed');
-  const context = vm.createContext({ Intl, tradIndexCache: JSON.parse(readFileSync(`${root}data/zh-trad-index.json`, 'utf8')) });
+  const tradIndexCache = JSON.parse(readFileSync(`${root}data/zh-trad-index.json`, 'utf8'));
+  const context = vm.createContext({ Intl });
   vm.runInContext(readFileSync(`${root}lib/zh-simplify.js`, 'utf8'), context);
-  vm.runInContext(`${segmentSource}\n${gateSource}`, context);
+  vm.runInContext(readFileSync(`${root}lib/dictionary.js`, 'utf8'), context);
+  vm.runInContext(readFileSync(`${root}lib/gloss-repair.js`, 'utf8'), context);
+  Object.assign(context, context.ZX_GLOSS_REPAIR);
   const dictionary = JSON.parse(readFileSync(`${root}data/zh-dict.json`, 'utf8'));
   const extra = JSON.parse(readFileSync(`${root}data/zh-extra.json`, 'utf8'));
   for (const [word, item] of Object.entries(extra)) {
     if (!dictionary[word]) dictionary[word] = [0, 0, [item.pinyin || '', item.gloss || '参考释义', '']];
   }
+  const segment = text => context.ZX_DICT.segment(text, dictionary, tradIndexCache);
+  const lookup = word => context.ZX_DICT.lookup(word, dictionary, tradIndexCache);
   return {
-    segment: text => context.segment(text, dictionary),
+    segment,
     window: context.alignWindowForClick,
     evaluateClick(paragraph, translation, clickWord, alignInput, alignResponse) {
-      const tokens = context.segment(paragraph, dictionary);
+      const tokens = segment(paragraph);
       const pos = paragraph.indexOf(clickWord);
       const focus = tokens.find(token => token.s <= pos && token.e > pos);
       if (!focus) return { highlightEn: '', valid: true };
       const enOffset = alignInput?.translation && alignInput.translation !== translation ? Math.max(0, translation.indexOf(alignInput.translation)) : 0;
       const alignTokens = alignInput?.tokens || tokens.map(token => ({ id: String(token.i), t: token.w }));
       const lexicon = {};
-      for (const token of alignTokens) lexicon[token.t] = context.lookup(token.t, dictionary);
+      for (const token of alignTokens) lexicon[token.t] = lookup(token.t);
       let aligned = {
         ...alignResponse,
         links: (alignResponse?.links || []).map(link => ({

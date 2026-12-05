@@ -3,15 +3,16 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
-const source = fs.readFileSync(new URL('background.js', root), 'utf8');
-const functions = ['dictionary', 'headKey', 'segment', 'lookup'].map(name => source.split('\n').find(line => line.startsWith(`function ${name}(`) || line.startsWith(`async function ${name}(`))).join('\n');
-const context = vm.createContext({
-  Intl,
-  fetch: async file => ({ json: async () => JSON.parse(fs.readFileSync(file, 'utf8')) }),
-  chrome: { runtime: { getURL: path => new URL(path, root) } },
-});
+const context = vm.createContext({ Intl });
 vm.runInContext(fs.readFileSync(new URL('lib/zh-simplify.js', root), 'utf8'), context);
-vm.runInContext(`let dictPromise,tradIndexCache=null;${functions}\nthis.run=async text=>segment(text,await dictionary());`, context);
+vm.runInContext(fs.readFileSync(new URL('lib/dictionary.js', root), 'utf8'), context);
+const dict = JSON.parse(fs.readFileSync(new URL('data/zh-dict.json', root), 'utf8'));
+const extra = JSON.parse(fs.readFileSync(new URL('data/zh-extra.json', root), 'utf8'));
+for (const [k, v] of Object.entries(extra)) {
+  if (!dict[k]) dict[k] = [0, 0, [v.pinyin || '', v.gloss || '参考释义', '']];
+}
+const tradIndex = JSON.parse(fs.readFileSync(new URL('data/zh-trad-index.json', root), 'utf8'));
+context.run = async text => context.ZX_DICT.segment(text, dict, tradIndex);
 const fixture = JSON.parse(fs.readFileSync(new URL('fixtures/seg-web-ambiguity.json', import.meta.url), 'utf8'));
 let failed = 0;
 for (const gold of fixture.sentences) {
@@ -43,7 +44,7 @@ for (const text of ['', ' \t\n', 'ＡＩ１２３，１２.５０元', 'e\u0301�
   });
   assert.equal(offset, text.length);
 }
-const traditional = await vm.runInContext(`(async()=>lookup('學習',await dictionary()))()`, context);
+const traditional = context.ZX_DICT.lookup('學習', dict, tradIndex);
 assert.equal(traditional.word, '學習');
 assert.ok(traditional.pinyin);
 assert.notEqual(traditional.gloss, '释义待确认');

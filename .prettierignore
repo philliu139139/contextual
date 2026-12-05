@@ -18,9 +18,8 @@ proxy/test/
 server/test/
 
 # Tracked technical debt:
-# ~50 VM tests in v5/tools/*-test.mjs slice raw source strings from these 3 files
+# Remaining VM tests in v5/tools/*-test.mjs slice raw source strings from these 2 files
 # using source.indexOf(...) / single-line regexes. Reformat each file as its
 # logic is extracted into v5/lib/*.js modules and test harnesses migrate to imports.
-v5/background.js
 v5/content.js
 v5/side_panel.js

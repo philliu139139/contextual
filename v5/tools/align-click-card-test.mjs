@@ -205,23 +205,13 @@ function sentenceInfo(card){
 
 {
   const bg=fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  assert.match(bg, /function wordHighlight\(p,tokenId/);
-  assert.match(bg, /function wordAlignNote\(p,tokenId\)/);
-
-  assert.match(bg, /wordHighlight\(p,clickTok\.i,entry,clickTok\.w\)/);
-  const start=bg.indexOf('function wordHighlight(p,tokenId');
-  let i=bg.indexOf('{', start), depth=0, end=-1;
-
-  for(; i<bg.length; i++){ if(bg[i]==='{') depth++; else if(bg[i]==='}'){ depth--; if(depth===0){ end=i+1; break; } } }
-  // wordHighlight now depends on helpers; without entry it returns the raw link (gate skipped).
-  const wordHighlight=vm.runInNewContext('('+bg.slice(start,end)+')');
+  assert.match(bg, /lib\/gloss-repair\.js/);
+  assert.match(bg, /wordHighlight\(\s*p,\s*clickTok\.i,\s*entry,\s*clickTok\.w\s*\)/);
+  const grCtx = {};
+  vm.runInNewContext(fs.readFileSync(new URL('../lib/gloss-repair.js', import.meta.url), 'utf8'), grCtx);
+  const { wordHighlight, wordAlignNote } = grCtx.ZX_GLOSS_REPAIR;
   const hl=wordHighlight({ links: fixture.links }, firstTok.i);
   assert.equal(hl.highlightEn, firstLink.e);
-  // wordAlignNote
-  const a0=bg.indexOf('function wordAlignNote(p,tokenId){');
-  i=a0+('function wordAlignNote(p,tokenId)').length; depth=0; end=-1;
-  for(; i<bg.length; i++){ if(bg[i]==='{') depth++; else if(bg[i]==='}'){ depth--; if(depth===0){ end=i+1; break; } } }
-  const wordAlignNote=vm.runInNewContext('('+bg.slice(a0,end)+')');
   const unTok = longFixture.tokens.find(t => !longFixture.links.some(l => String(l.t)===String(t.i) && l.e) && /[\u4e00-\u9fff]/.test(t.w));
   assert.equal(wordAlignNote({ status:'ok', alignmentReady:true, partial:true, links: longFixture.links }, unTok.i), '部分未译');
   assert.equal(wordAlignNote({ status:'ok', alignmentReady:true, partial:false, links: fixture.links }, firstTok.i), '');
