@@ -66,6 +66,7 @@ jobs:
                   'manifest.json', 'background.js', 'content.js', 'side_panel.html', 'tokens.css',
                   'lib/en-markers.js', 'lib/url-policy.js', 'lib/dictionary.js',
                   'lib/proxy-errors.js', 'lib/gloss-repair.js',
+                  'lib/dom-extract.js', 'lib/panel-helpers.js',
               ):
                   assert required in names, f'Missing required file in ZIP: {required}'
               manifest = json.loads(z.read('manifest.json'))

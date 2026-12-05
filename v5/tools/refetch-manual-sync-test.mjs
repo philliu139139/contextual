@@ -3,22 +3,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { sliceBetween } from './slice-helper.mjs';
 const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+const compact = source.replace(/\s+/g, '');
 assert.ok(
-  source.includes("if(data.status==='align_failed'||data.error?.code==='align_failed'){data.status='translated'"),
+  compact.includes("if(data.status==='align_failed'||data.error?.code==='align_failed'){data.status='translated'"),
   'manual refetch must clear align_failed terminal before re-request'
 );
 assert.ok(
   !/if\(!automatic\)\{clearRecovery[^}]*daily_cap/.test(
-    source.slice(source.indexOf('const refetch=async'), source.indexOf('const refetch=async') + 350)
+    compact.slice(compact.indexOf('constrefetch=async'), compact.indexOf('constrefetch=async') + 350)
   ),
   'manual refetch must not clear daily_cap'
 );
 
-const processCode = source.slice(source.indexOf(' async function process('), source.indexOf(' async function digest('));
-const listenerCode = source.slice(
-  source.indexOf('function onRuntimeMessage('),
-  source.indexOf('chrome.storage.onChanged.addListener(onStorageChange)')
+const processCode = sliceBetween(source, /^[ \t]*async function process\(/m, /^[ \t]*async function digest\(/m);
+const listenerCode = sliceBetween(
+  source,
+  /^[ \t]*function onRuntimeMessage\(/m,
+  /^[ \t]*chrome\.storage\.onChanged\.addListener\(onStorageChange\)/m
 );
 
 function fakeNode(tagName = 'div') {

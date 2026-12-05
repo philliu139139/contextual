@@ -409,7 +409,7 @@ await test('1. SSE PARAGRAPH_PARTIAL without tokens still wraps tokens on final 
   cCtx.globalThis = cCtx;
   cCtx.window.globalThis = cCtx;
   vm.runInContext(fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8'), cCtx);
-  vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), cCtx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), cCtx); vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), cCtx);
 
   // Mount side_panel.js
   const spDom = makeDomEnv();
@@ -461,7 +461,7 @@ await test('1. SSE PARAGRAPH_PARTIAL without tokens still wraps tokens on final 
   spCtx.globalThis = spCtx;
   vm.runInContext(fs.readFileSync(new URL('../lib/paragraph-cards.js', import.meta.url), 'utf8'), spCtx);
   vm.runInContext(fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8'), spCtx);
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), spCtx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), spCtx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), spCtx);
 
   // Trigger IO on content.js -> starts PARAGRAPH_REQUEST -> SSE stream starts
   ioCb([{
@@ -607,7 +607,7 @@ await test('2. content.js token .is-active CSS overrides [data-word-state=known|
   });
   cCtx.globalThis = cCtx;
   cCtx.window.globalThis = cCtx;
-  vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), cCtx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), cCtx); vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), cCtx);
 
   const styleEl = cDom.rootDoc.children.find((n) => n.tagName === 'STYLE' && n.dataset?.zhextOwned !== undefined);
   assert.ok(styleEl, 'content.js must inject owned <style> element');

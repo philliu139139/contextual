@@ -15,11 +15,11 @@ import {
   BENCH1028_STALL_IDS,
 } from './bench1028-latency.mjs';
 
+import { sliceBetween, extractBalanced } from './slice-helper.mjs';
 const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
 const bgSource = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-// function drain() sits at column 0 in content.js (no leading space).
-const drainSrc = source.slice(source.indexOf('function drain()'), source.indexOf(' const queuePart='));
-const inViewSrc = source.match(/ const inView=el=>.*?;\};/)[0];
+const drainSrc = sliceBetween(source, /^[ \t]*function drain\(\)/m, /^[ \t]*const queuePart\s*=/m);
+const inViewSrc = extractBalanced(source, /^[ \t]*const inView\s*=/m);
 
 const N = 144;
 const VIEW = 600;

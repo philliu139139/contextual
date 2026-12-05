@@ -2,6 +2,7 @@
 // Back into view stays translate-only; a word click then starts exactly one align.
 // Never returns (jump-cancel) → no align / deferred cleared / no stuck leak.
 import assert from 'node:assert/strict';
+import { sliceBetween, extractBalanced } from './slice-helper.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { harness } from './scheduler-test.mjs';
@@ -89,21 +90,18 @@ function setup() {
     },
     setTimeout: h.ctx.setTimeout, clearTimeout: h.ctx.clearTimeout,
   });
-  vm.runInContext(source.slice(source.indexOf(' const viewportRef='), source.indexOf(' // Waiting keeps')), ctx);
+  vm.runInContext(sliceBetween(source, /^[ \t]*const viewportRef\s*=/m, /^[ \t]*\/\/ Waiting keeps/m), ctx);
   ctx.ioRef = null;
-  ctx.ioRef = vm.runInContext(
-    source.slice(
-      source.indexOf('new IntersectionObserver'),
-      source.indexOf(';for(const el of candidates)', source.indexOf('new IntersectionObserver'))
-    ),
-    ctx
-  );
+  const ioStart = source.indexOf('new IntersectionObserver');
+  const ioEnd = source.indexOf('for (const el of candidates)', ioStart);
+  const ioExpr = source.slice(ioStart, ioEnd).replace(/;\s*$/, '').replace(/\}\s*$/, '');
+  ctx.ioRef = vm.runInContext(ioExpr, ctx);
   h.ctx.chrome.tabs.sendMessage = async (_, m) => { ctx.partialRequests.get(m.paragraphId)?.receive(m); };
   vm.runInContext(
-    source.slice(source.indexOf(' const workEl='), source.search(/ ?const statusHost=/)) +
-      source.match(/ const inView=el=>.*?;\};/)[0] +
-      source.slice(source.indexOf(' const pendingPromotions='), source.indexOf(' const watched=')) +
-      source.slice(source.indexOf(' async function requestParagraph('), source.indexOf(' async function digest(')),
+    sliceBetween(source, /^[ \t]*const workEl\s*=/m, /^[ \t]*const statusHost\s*=/m) + '\n' +
+      extractBalanced(source, /^[ \t]*const inView\s*=/m) + '\n' +
+      sliceBetween(source, /^[ \t]*const pendingPromotions\s*=/m, /^[ \t]*const watched\s*=/m) + '\n' +
+      sliceBetween(source, /^[ \t]*async function requestParagraph\(/m, /^[ \t]*async function digest\(/m),
     ctx
   );
   const enter = () => {

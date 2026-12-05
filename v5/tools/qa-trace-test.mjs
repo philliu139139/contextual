@@ -356,12 +356,13 @@ await test('proxy() return values and exceptions are identical with tracing on v
 // Test 5: Content Partial Paint Event (reusing content test harness)
 // ---------------------------------------------------------------------------
 await test('content partial paint records partial_paint event without text', async () => {
+  const { sliceBetween } = await import('./slice-helper.mjs');
   const contentSrc = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
 
   // Extract process and message handling logic
-  const processCode = contentSrc.slice(contentSrc.indexOf(' async function process('), contentSrc.indexOf(' async function digest('));
-  const listenerCode = contentSrc.slice(contentSrc.indexOf('function onRuntimeMessage('), contentSrc.indexOf('chrome.storage.onChanged.addListener(onStorageChange)'));
-  const recordTraceCode = contentSrc.slice(contentSrc.indexOf('function recordTraceEvent('), contentSrc.indexOf('let debugTiming=false;'));
+  const processCode = sliceBetween(contentSrc, /^[ \t]*async function process\(/m, /^[ \t]*async function digest\(/m);
+  const listenerCode = sliceBetween(contentSrc, /^[ \t]*function onRuntimeMessage\(/m, /^[ \t]*chrome\.storage\.onChanged\.addListener\(onStorageChange\)/m);
+  const recordTraceCode = sliceBetween(contentSrc, /^[ \t]*function recordTraceEvent\(/m, /^[ \t]*let debugTiming\s*=\s*false;/m);
 
   function makeNode() {
     return {
@@ -573,8 +574,9 @@ await test('every buffered event hash is <= 8 chars when 64-char hash is supplie
   }
 
   // (4) Assert content-side recordTraceEvent directly
+  const { sliceBetween } = await import('./slice-helper.mjs');
   const contentSrc = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
-  const recordTraceCode = contentSrc.slice(contentSrc.indexOf('function recordTraceEvent('), contentSrc.indexOf('let debugTiming=false;'));
+  const recordTraceCode = sliceBetween(contentSrc, /^[ \t]*function recordTraceEvent\(/m, /^[ \t]*let debugTiming\s*=\s*false;/m);
   const contentSent = [];
   const testContentCtx = vm.createContext({
     docId: 'doc-cnt-hash',

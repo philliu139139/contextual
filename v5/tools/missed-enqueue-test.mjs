@@ -13,8 +13,9 @@ async function test(name, fn) {
   catch (e) { failures++; console.error('FAIL ' + name + ': ' + (e.stack || e)); }
 }
 
-const has = (s, label) => assert.ok(source.includes(s), 'missing: ' + (label || s));
-const lacks = (s, label) => assert.ok(!source.includes(s), 'must not have: ' + (label || s));
+const compact = source.replace(/\s+/g, '');
+const has = (s, label) => assert.ok(compact.includes(s.replace(/\s+/g, '')), 'missing: ' + (label || s));
+const lacks = (s, label) => assert.ok(!compact.includes(s.replace(/\s+/g, '')), 'must not have: ' + (label || s));
 
 await test('enqueue returns bool (false on reject)', () => {
   // enqueue added bilingual-off guard and elParts.set tracking, preserving boolean return contract.

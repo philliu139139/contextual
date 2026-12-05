@@ -79,7 +79,7 @@ await test('header prefers daily_cap over later align_failed; align_failed alone
     console,
   });
   const tick = () => new Promise((r) => setImmediate(r));
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
   await tick();
   // Consume initial GET_PANEL_STATE
   const boot = requests.shift();

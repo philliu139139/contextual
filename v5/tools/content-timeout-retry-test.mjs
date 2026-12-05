@@ -3,8 +3,9 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8');
-const slice=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b));
+import { sliceBetween } from './slice-helper.mjs';
+const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+const domExtractSrc = fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8');
 function fixture({envelope=false,persistent=false,code='timeout',errorStatus,failureStatus='error',cancelOnce=false}={}){
  let now=100000,seq=0;const timers=new Map(),roots=[],sent=[];
  class Element{
@@ -23,8 +24,15 @@ function fixture({envelope=false,persistent=false,code='timeout',errorStatus,fai
  const document={visibilityState:'visible',createElement:tag=>new Element(tag),createTextNode:text=>text,querySelector:sel=>sel==='#zhext-proxy-issue'?roots.find(e=>e.id===sel.slice(1))||null:null,querySelectorAll:sel=>sel==='[data-zhext-owned]'?[...roots]:[],documentElement:{append:e=>roots.push(e)}};
  // requestParagraph tracks activeParagraphRequests; function drain() starts at column 0 and ends before elOrders (VIEWPORT_SNAPSHOT block).
  const ctx=vm.createContext({document,window:{},console,innerHeight:600,stopped:false,docId:'d',eventController:{abort(){}},activeParagraphRequests:new Set(),partialRequests:new Map(),pendingPromotions:new Map(),pendingAligns:new Map(),promotionTimer:null,scanTimer:0,ioRef:null,viewportRef:{disconnect(){}},chrome:{runtime:{sendMessage:async msg=>{sent.push({...msg,at:now});const failed=msg.paragraph==='first'&&(ctx.persistent||sent.filter(m=>m.paragraph==='first').length===1),error={code,status:errorStatus,message:'翻译请求超时，正在自动重试'};if(cancelOnce&&msg.paragraph==='first'&&sent.filter(m=>m.paragraph==='first').length===2)return {ok:true,data:{paragraphId:msg.paragraphId,status:'cancelled'}};if(failed&&envelope)return {ok:false,error};return {ok:true,data:{translation:failed?'':'Recovered',status:failed?failureStatus:'ok',error:failed?error:null,tokens:[],lexicon:{},links:[],groups:[]}};},onMessage:{removeListener(){}}},storage:{onChanged:{removeListener(){}}}},mo:{disconnect(){}},onStorageChange(){},onRuntimeMessage(){},promotePending(){},crypto:{randomUUID:()=>String(++seq)},digest:async()=> 'hash',pendingHosts:new WeakMap(),processed:new WeakSet(),queued:new Set(),paragraphs:new Map(),waiting:[],running:0,runningBackground:0,workEl:job=>job.el||job,excludedBlock:()=>false,eligible:()=>true,inView:()=>true,cleanText:el=>({text:el.text,nodes:[]}),partStatus(){},applyWordStates(){},wordStates:{},stampTiming(){},statusHost:(el,text)=>{if(!el.host){el.host=new Element();el.host.attachShadow().innerHTML='<span class="status"></span>';el.after(el.host);}el.host.shadowRoot.querySelector('.status').textContent=text;return el.host;},setTimeout:(f,ms)=>{const id=++seq;timers.set(id,{at:now+ms,f});return id},clearTimeout:id=>timers.delete(id),persistent});
- // const retryWaits= follows activeParagraphRequests=new Set(); without a leading space.
- vm.runInContext(slice('const retryWaits=',' const paragraphBlock=')+slice('function drain()',' const elOrders=')+slice(' async function requestParagraph(',' async function digest(')+source.slice(source.indexOf('function stop(){'),source.indexOf('mo.observe(document.documentElement')),ctx);
+ vm.runInContext(domExtractSrc, ctx);
+ ctx.transientFailure = ctx.ZX_DOM_EXTRACT.transientFailure;
+ vm.runInContext(
+  sliceBetween(source, /^[ \t]*const retryWaits\s*=/m, /^[ \t]*let wikiCuts\s*=/m) + '\n' +
+  sliceBetween(source, /^[ \t]*function drain\(\)/m, /^[ \t]*const elOrders\s*=/m) + '\n' +
+  sliceBetween(source, /^[ \t]*async function requestParagraph\(/m, /^[ \t]*async function digest\(/m) + '\n' +
+  sliceBetween(source, /^[ \t]*function stop\(\)/m, /^[ \t]*mo\.observe\(document\.documentElement/m),
+  ctx
+ );
  const first=new Element(),later=new Element();first.text='first';later.text='later';ctx.first=first;ctx.later=later;
  const flush=async()=>{for(let i=0;i<100;i++)await Promise.resolve()};
  const advance=async ms=>{const end=now+ms;await flush();while([...timers.values()].some(t=>t.at<=end)){now=Math.min(...[...timers.values()].filter(t=>t.at<=end).map(t=>t.at));for(const [id,t]of [...timers])if(t.at<=now){timers.delete(id);t.f();}await flush();}now=end;await flush();};

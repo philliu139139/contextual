@@ -3,20 +3,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { sliceBetween } from './slice-helper.mjs';
 const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
 assert.ok(
-  source.includes("if(owned(e.target)||e.target.closest?.('[data-zhext-owned]'))return;let el=e.target"),
+  source.replace(/\s+/g, '').includes("if(owned(e.target)||e.target.closest?.('[data-zhext-owned]'))return;letel=e.target"),
   'click listener must bail on owned target before closest/caret climb'
 );
 
-const processCode = source.slice(source.indexOf(' async function process('), source.indexOf(' async function digest('));
-const listenerCode = source.slice(
-  source.indexOf('function onRuntimeMessage('),
-  source.indexOf('chrome.storage.onChanged.addListener(onStorageChange)')
+const processCode = sliceBetween(source, /^[ \t]*async function process\(/m, /^[ \t]*async function digest\(/m);
+const listenerCode = sliceBetween(
+  source,
+  /^[ \t]*function onRuntimeMessage\(/m,
+  /^[ \t]*chrome\.storage\.onChanged\.addListener\(onStorageChange\)/m
 );
-const clickCode = source.slice(
-  source.indexOf(" document.addEventListener('click'"),
-  source.indexOf(' const mo=')
+const clickCode = sliceBetween(
+  source,
+  /^[ \t]*document\.addEventListener\(\s*'click'/m,
+  /^[ \t]*const mo\s*=/m
 );
 
 function node() {

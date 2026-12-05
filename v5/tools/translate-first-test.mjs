@@ -29,11 +29,11 @@ console.log('PASS translate-first: authoritative text, translate-only read path,
 
 // Execute the real content process/listener with a minimal DOM, holding alignment open.
 for(const finishStatus of ['ok','translated']){
- const fs=await import('node:fs');const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8');
- const processCode=source.slice(source.indexOf(' async function process('),source.indexOf(' async function digest('));
- const listenerCode=source.slice(source.indexOf('function onRuntimeMessage('),source.indexOf('chrome.storage.onChanged.addListener(onStorageChange)'));
- const emitCode=source.slice(source.indexOf(' const emitClick='),source.indexOf(" document.addEventListener('click'"));
- const clickCode=source.slice(source.indexOf(" document.addEventListener('click'"),source.indexOf(' const mo='));
+ const fs=await import('node:fs');const { sliceBetween }=await import('./slice-helper.mjs');const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8');
+ const processCode=sliceBetween(source,/^[ \t]*async function process\(/m,/^[ \t]*async function digest\(/m);
+ const listenerCode=sliceBetween(source,/^[ \t]*function onRuntimeMessage\(/m,/^[ \t]*chrome\.storage\.onChanged\.addListener\(onStorageChange\)/m);
+ const emitCode=sliceBetween(source,/^[ \t]*const emitClick\s*=/m,/^[ \t]*document\.addEventListener\(\s*'click'/m);
+ const clickCode=sliceBetween(source,/^[ \t]*document\.addEventListener\(\s*'click'/m,/^[ \t]*const mo\s*=/m);
  function node(){return {dataset:{},style:{},children:[],_text:'',className:'',append(...items){this.children.push(...items);},replaceChildren(...items){this._text='';this.children=items;},addEventListener(){},closest(){return null;},querySelector(sel){return this.children.find(n=>n.className===sel.slice(1))||null;},get textContent(){return this._text+this.children.map(c=>typeof c==='string'?c:c.textContent).join('');},set textContent(t){this._text=t;this.children=[];}};}
  const shadow=node(),status=node();status.className='status';shadow.append(status);const host={shadowRoot:shadow},el={isConnected:true,append(){}},sent=[];let finish,click,wrappedToken;
  const context=vm.createContext({docId:'doc',stopped:false,partialRequests:new Map(),pendingPromotions:new Map(),pendingAligns:new Map(),paragraphs:new Map(),pendingHosts:new Map([[el,host]]),queued:new Set(),processed:new Set(),initialRetry:new Map(),pendingRetry:new Set(),crypto:{randomUUID:()=> 'p'},digest:async()=> 'h',inView:()=>true,eligible:()=>true,statusHost:()=>host,stampTiming(){},clearRecovery(){},scheduleRecovery(){},proxyIssue(){},partStatus(){},queueRetry:async()=>'ok',cleanText:()=>({text:'中文正文',nodes:[]}),document:{querySelector:()=>null,createElement:node,createTextNode:t=>t,addEventListener:(type,fn)=>{if(type==='click')click=fn;}},eventController:{signal:undefined},locate:()=>({surroundContents(span){wrappedToken=span;}}),requestParagraph:()=>new Promise(r=>finish=r),recovered(){},active(){},stop(){},chrome:{runtime:{sendMessage:async m=>sent.push(m)}},el});

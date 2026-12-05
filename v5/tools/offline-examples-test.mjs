@@ -124,7 +124,7 @@ await test('side panel renders attributed example + 参考 badge', async () => {
     });
     return n;
   };
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
   await new Promise((r) => setImmediate(r));
   // Boot GET_PANEL_STATE
   const boot = requests.shift();

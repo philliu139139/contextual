@@ -2,8 +2,10 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-// function drain() sits at line start in content.js (no leading space); keep exact bounds.
-const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8'),drain=source.slice(source.indexOf('function drain()'),source.indexOf(' const queuePart=')),inView=source.match(/ const inView=el=>.*?;\};/)[0];
+import { sliceBetween, extractBalanced } from './slice-helper.mjs';
+const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+const drain = sliceBetween(source, /^[ \t]*function drain\(\)/m, /^[ \t]*const queuePart\s*=/m);
+const inView = extractBalanced(source, /^[ \t]*const inView\s*=/m);
 assert.ok(!source.includes('pendingAligns'),'content must not promote translated paragraphs for alignment');
 function setup(){const calls=[],done=[],waiting=[],document={visibilityState:'visible'},ctx=vm.createContext({waiting,document,innerHeight:600,stopped:false,running:0,runningBackground:0,queued:new Set(),excludedBlock:()=>false,statusHost(){},partStatus(){},workEl:job=>job.el||job,setTimeout:(f,ms)=>0,clearTimeout(){}});vm.runInContext(inView+drain,ctx);const job=(id,top,height=40)=>{const el={isConnected:true,getBoundingClientRect:()=>({width:100,height,top:el.top,bottom:el.top+height}),top};const j={el,run:priority=>{calls.push({id,priority});return new Promise(r=>done.push(r));}};waiting.push(j);return j;};return {calls,done,waiting,ctx,document,job,drain:()=>vm.runInContext('drain()',ctx)};}
 let h=setup();h.job('above',-100);h.job('belowFar',1100);h.job('visibleLow',200);h.job('belowNear',700);h.job('visibleTop',-10);h.drain();assert.deepEqual(h.calls.map(c=>c.id),['visibleTop','visibleLow']);assert.deepEqual(h.calls.map(c=>c.priority),['visible','visible']);
@@ -17,9 +19,14 @@ h=setup();h.job('prefetch',700);h.job('bottom 60%',540,100);h.job('tall top',300
 // requestParagraph now tracks activeParagraphRequests; scroll/IO callbacks also call scheduleViewportSnapshot.
 const messages=[],replies=[],timers=[],listeners={};let pageNow=1000;
 const page=vm.createContext({stopped:false,Date:class extends Date{static now(){return pageNow}},scrollY:0,docId:'d',innerHeight:600,document:{visibilityState:'visible',addEventListener:(name,f)=>listeners[name]=f},eventController:{signal:{}},drain(){},ensureNearViewportQueued(){},scheduleViewportSnapshot(){},activeParagraphRequests:new Set(),chrome:{runtime:{sendMessage:m=>{messages.push({...m});return m.type==='PARAGRAPH_REQUEST'?new Promise(r=>replies.push(r)):Promise.resolve({ok:true});}}},setTimeout:f=>{timers.push(f);return timers.length;},clearTimeout(){},retryWaits:new Map()});
-vm.runInContext(inView+source.slice(source.indexOf(' const pendingPromotions='),source.indexOf('function drain()'))+source.slice(source.indexOf(' async function requestParagraph('),source.indexOf(' async function process(')),page);
-vm.runInContext(source.slice(source.indexOf(" document.addEventListener('scroll'"),source.indexOf(" document.addEventListener('scroll'")+source.slice(source.indexOf(" document.addEventListener('scroll'")).indexOf('\n')),page);
-vm.runInContext(source.slice(source.indexOf(' let lastY='),source.indexOf(" document.addEventListener('scroll'")),page);
+vm.runInContext(
+  inView + '\n' +
+  sliceBetween(source, /^[ \t]*const pendingPromotions\s*=/m, /^[ \t]*function drain\(\)/m) + '\n' +
+  sliceBetween(source, /^[ \t]*async function requestParagraph\(/m, /^[ \t]*async function process\(/m),
+  page
+);
+vm.runInContext(sliceBetween(source, /^[ \t]*let lastY\s*=/m, /^[ \t]*document\.addEventListener\(\s*'scroll'/m), page);
+vm.runInContext(sliceBetween(source, /^[ \t]*document\.addEventListener\(\s*'scroll'/m, /^[ \t]*if\s*\(\s*typeof window/m), page);
 page.el={isConnected:true,top:800,getBoundingClientRect(){return {width:100,height:100,top:this.top,bottom:this.top+100};}};
 const pending=vm.runInContext("requestParagraph({type:'PARAGRAPH_REQUEST',priority:'background',docId:'d',paragraphId:'p',hash:'h'},null,el)",page);
 assert.equal(messages.length,1);page.el.top=550;listeners.scroll();listeners.scroll();assert.equal(timers.length,1,'scroll checks are throttled');timers.shift()();listeners.scroll();timers.shift()();
@@ -30,8 +37,10 @@ console.log('PASS bottom 60%, tall top, sliver visibility; pending promotion onc
 
 // Execute the real IO callback, including a pending paragraph it no longer observes.
 page.ioRef={unobserve(){}};page.enqueue=()=>{};
-const ioStart=source.indexOf('entries=>{',source.indexOf('new IntersectionObserver'));
-const ioCallback=vm.runInContext('('+source.slice(ioStart,source.indexOf(',{root:null',ioStart))+')',page);
+const ioCallback = vm.runInContext(
+  '(' + extractBalanced(source.slice(source.indexOf('new IntersectionObserver')), /\(entries\)\s*=>\s*\{/) + ')',
+  page
+);
 page.el.top=800;const ioPending=vm.runInContext("requestParagraph({type:'PARAGRAPH_REQUEST',priority:'background',docId:'d',paragraphId:'io'},null,el)",page);page.el.top=599;ioCallback([]);ioCallback([]);assert.equal(messages.filter(m=>m.type==='PRIORITY_PROMOTE'&&m.paragraphId==='io').length,1,'IO callback promotes pending work once');replies.shift()({ok:true});await ioPending;
 
 page.el.top=800;const disconnected=vm.runInContext("requestParagraph({type:'PARAGRAPH_REQUEST',priority:'background',docId:'d',paragraphId:'detached'},null,el)",page);page.el.isConnected=false;page.el.top=500;vm.runInContext('promotePending()',page);assert.equal(messages.filter(m=>m.type==='PRIORITY_PROMOTE').length,2,'detached job is not promoted');replies.shift()({ok:true});await disconnected;
@@ -43,12 +52,12 @@ page.scrollY=100;listeners.scroll();assert.equal(messages.filter(m=>m.type==='PR
 // Execute the actual process up to its cancellation return for both elements and parts.
 for(const isPart of [false,true]){const waiting=[],queued=new Set(),status=[],errors=[];const el={isConnected:true},part=isPart?{el,text:'中文正文',host:{shadowRoot:{querySelector:()=>({set textContent(v){status.push(v)}})}}}:null;
  let sequence=0;const ctx=vm.createContext({el,part,waiting,queued,stopped:false,eligible:()=>true,inView:()=>false,cleanText:()=>({text:'中文正文',nodes:[]}),crypto:{randomUUID:()=> 'p'+(++sequence)},digest:async()=> 'hash',docId:'d',document:{querySelector:()=>null},partialRequests:new Map(),pendingHosts:new Map(),requestParagraph:async req=>{ctx.requests??=[];ctx.requests.push(req);return {ok:true,data:{status:'cancelled'}}},statusHost:(_,s)=>status.push(s),partStatus:(_,s)=>status.push(s),proxyIssue:e=>errors.push(e),drain(){}});
- vm.runInContext(source.slice(source.indexOf(' async function process('),source.indexOf(' async function digest(')),ctx);assert.equal(await vm.runInContext("process(el,part,'background')",ctx),'cancelled');assert.equal(waiting[0].el,el);assert.equal(waiting[0].part,part);assert.equal(typeof waiting[0].run,'function');assert.equal(queued.has(el),true);assert.equal(status.at(-1),'排队中…');assert.equal(errors.length,0);const firstId=ctx.requests[0].paragraphId;await waiting.shift().run('visible');assert.equal(ctx.requests[1].paragraphId,firstId);
+ vm.runInContext(sliceBetween(source,/^[ \t]*async function process\(/m,/^[ \t]*async function digest\(/m),ctx);assert.equal(await vm.runInContext("process(el,part,'background')",ctx),'cancelled');assert.equal(waiting[0].el,el);assert.equal(waiting[0].part,part);assert.equal(typeof waiting[0].run,'function');assert.equal(queued.has(el),true);assert.equal(status.at(-1),'排队中…');assert.equal(errors.length,0);const firstId=ctx.requests[0].paragraphId;await waiting.shift().run('visible');assert.equal(ctx.requests[1].paragraphId,firstId);
 }
 console.log('PASS visible completion gate, 20 visible + 6 background, jump cancellation, cancelled element/part requeue');
 
 // Observer admission and dispatch both limit prefetch to one screen below the viewport.
-for(const height of [400,900]){let options;const ctx=vm.createContext({innerHeight:height,IntersectionObserver:class{constructor(callback,opts){options=opts;}}});const start=source.indexOf('new IntersectionObserver'),end=source.indexOf(';for(const el of candidates)',start);vm.runInContext(source.slice(start,end),ctx);assert.equal(options.rootMargin,`0px 0px ${height}px 0px`,'prefetch margin follows viewport height');}
+for(const height of [400,900]){let options;const ctx=vm.createContext({innerHeight:height,IntersectionObserver:class{constructor(callback,opts){options=opts;}}});const start=source.indexOf('new IntersectionObserver'),end=source.indexOf('for (const el of candidates)',start);vm.runInContext(source.slice(start,end).replace(/;\s*$/,''),ctx);assert.equal(options.rootMargin,`0px 0px ${height}px 0px`,'prefetch margin follows viewport height');}
 h=setup();h.job('far below',1200);h.job('above',-100);h.job('next screen',1199);h.drain();
 assert.equal(h.calls[0].id,'next screen','near next-screen stays ahead of above/far');
 assert.deepEqual(h.calls.map(c=>c.id),['next screen','far below','above'],'admitted offscreen jobs still drain once nearer work is started');

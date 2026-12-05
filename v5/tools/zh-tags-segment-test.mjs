@@ -165,7 +165,7 @@ await test('side_panel shows slang · 参考 for 躺平', async () => {
     console: { ...console, error: (...a) => errors.push(a) },
     setTimeout, clearTimeout, setImmediate, CSS: { escape: (s) => s },
   });
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
   // Let side_panel's init GET_DOC settle so it cannot wipe the card after we paint.
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
   listeners.message({

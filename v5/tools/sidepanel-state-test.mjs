@@ -11,7 +11,7 @@ const chrome={runtime:{sendMessage:m=>m?.type==='PANEL_HOVER'?Promise.resolve({o
 const ctx=vm.createContext({chrome,location:{search:'?tabId=999'},URLSearchParams,document:{querySelector:$,querySelectorAll:()=>[]},console});
 const tick=()=>new Promise(r=>setImmediate(r));
 const doc=(id,paragraphs={})=>({ok:true,doc:{docId:id,paragraphs},states:{}});
-vm.runInContext(fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8'),ctx);await tick();
+vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8'),ctx);await tick();
 assert.equal(requests[0].m.tabId,1,'initial active tab overrides stale URL tabId');
 const first=requests.shift();current={id:2,url:'https://b.test',status:'complete'};deferQuery=true;listeners.activated({tabId:2});await tick();
 // An old page can finish a paragraph while the active-tab query is still pending.
