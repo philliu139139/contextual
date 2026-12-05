@@ -14,7 +14,7 @@ async function test(name, fn) {
   catch (e) { failures++; console.error('FAIL ' + name + ': ' + (e.stack || e.message)); }
 }
 
-const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
+const QUOTA = "Today's free AI quota is used up. Resets at 00:00 UTC.";
 
 await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async () => {
   const listeners = {}, nodes = new Map(), requests = [];
@@ -173,7 +173,7 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
     item: { word: '歷', tokenId: '0', lexicon: { pinyin: 'lì', gloss: 'x' }, paragraphId: 'capped', sentenceZh: '茶在歷史上', sentenceEn: QUOTA, dailyCap: true },
   });
   await tick();
-  const aiButtons = created.filter((n) => n.tagName === 'button' && ['解释', '例句', '语法'].includes(n.textContent));
+  const aiButtons = created.filter((n) => n.tagName === 'button' && ['Explain', 'Examples', 'Grammar'].includes(n.textContent));
   assert.equal(aiButtons.length, 3);
   assert.ok(aiButtons.every((b) => b.disabled), 'AI buttons disabled under quota');
   const aiStatus = created.find((n) => n.className === 'ai-status');

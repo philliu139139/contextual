@@ -4,7 +4,17 @@
  * shared by side_panel.js and its unit tests.
  */
 (function (root) {
-  const QUOTA_MSG = '今天的 AI 额度用完了，明早 8 点恢复';
+  const tr = (key, fallback, vars) => {
+    const i18n = root.ZX_I18N || globalThis.ZX_I18N;
+    if (typeof i18n?.t === 'function') return i18n.t(key, vars);
+    if (!vars) return fallback;
+    return String(fallback).replace(/\{(\w+)\}/g, (m, k) =>
+      Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m
+    );
+  };
+  const getQuotaMsg = () =>
+    tr('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.");
+  const QUOTA_MSG = getQuotaMsg();
 
   function stripEnMarkers(s, zh) {
     const api = root.ZX_EN_MARKERS || globalThis.ZX_EN_MARKERS;
@@ -100,12 +110,17 @@
     const api = root.ZX_SENTENCE_PAIRS || globalThis.ZX_SENTENCE_PAIRS;
     const pairFn = api?.pairByMarkers || api?.pairSentences;
     if (!pairFn) return null;
+    const notReady = tr('status.notReady', 'Not ready yet');
+    const alignFailed = tr('status.alignFailed', 'Alignment failed');
+    const quotaMsg = getQuotaMsg();
     if (
       !zhFull ||
       !enFull ||
+      enFull === notReady ||
+      enFull === alignFailed ||
+      enFull === quotaMsg ||
       enFull === '还没好' ||
-      enFull === '对齐失败' ||
-      enFull === QUOTA_MSG
+      enFull === '对齐失败'
     ) {
       return null;
     }
@@ -246,44 +261,80 @@
     const meta =
       latest?.paragraphErrors?.[paragraphId] || latest?.paragraphs?.[paragraphId] || null;
     const code = meta?.error?.code || '';
+    const failed = tr('status.translationFailed', 'Translation failed');
     if (latest?.dailyCap || code === 'daily_cap' || code === 'quota_exhausted') {
-      return `翻译失败 · ${QUOTA_MSG}`;
+      return `${failed} · ${getQuotaMsg()}`;
     }
     if (meta?.status === 'offline' || code === 'proxy_unreachable') {
-      return '翻译失败 · 翻译代理无法连接';
+      return `${failed} · ${tr('status.proxyUnreachable', 'Cannot reach translation proxy')}`;
     }
-    if (code === 'rate_limit') return '翻译失败 · 请求较多，请稍后重试';
-    if (code === 'upstream_error') return '翻译失败 · 上游模型暂不可用';
+    if (code === 'rate_limit') {
+      return `${failed} · ${tr('status.rateLimit', 'Too many requests. Please try again shortly.')}`;
+    }
+    if (code === 'upstream_error') {
+      return `${failed} · ${tr('status.upstreamUnavailable', 'Upstream model temporarily unavailable')}`;
+    }
     if (meta?.error?.message) {
-      return meta.error.message.includes('翻译失败')
+      return meta.error.message.includes(failed)
         ? meta.error.message
-        : `翻译失败 · ${meta.error.message}`;
+        : `${failed} · ${meta.error.message}`;
     }
-    return '翻译失败';
+    return failed;
   }
 
   function browseLoadingSummary(paragraphs, prog, { tabUrl, panelBilingualOn, loading, latest }) {
     if (!/^https?:\/\//i.test(tabUrl) && tabUrl) {
-      return { text: '此页暂不可用 · 请打开一个中文网页。', error: false };
+      return {
+        text: tr(
+          'status.pageUnavailableSummary',
+          'Unavailable on this page · Open a Chinese web page.'
+        ),
+        error: false,
+      };
     }
     if (!panelBilingualOn) {
       if (prog.total !== null && prog.processed > 0) {
         return {
-          text: `整页翻译已暂停 · 已处理 ${prog.processed}/${prog.total} 段 · 已发现 ${prog.found} 个词`,
+          text: tr(
+            'browse.pausedProgress',
+            'Page translation paused · {processed}/{total} paragraphs · {found} words found',
+            { processed: prog.processed, total: prog.total, found: prog.found }
+          ),
           error: false,
         };
       }
       if (prog.found > 0) {
         return {
-          text: `整页翻译已暂停 · 已发现 ${prog.found} 个词 · 点词查词仍可用`,
+          text: tr(
+            'browse.pausedFound',
+            'Page translation paused · {found} words found · Word lookup available',
+            { found: prog.found }
+          ),
           error: false,
         };
       }
-      return { text: '整页翻译已暂停 · 点击悬浮球可开启 · 点词查词仍可用', error: false };
+      return {
+        text: tr(
+          'browse.pausedHint',
+          'Page translation paused · Click the floating button to resume · Word lookup available'
+        ),
+        error: false,
+      };
     }
-    if (loading || !latest) return { text: '正在处理当前段落…', error: false };
+    if (loading || !latest) {
+      return {
+        text: tr('status.processingParagraph', 'Processing current paragraph…'),
+        error: false,
+      };
+    }
     if (latest.noParagraphs) {
-      return { text: '未找到中文段落 · 滚动或页面加载更多内容后会自动继续检测。', error: false };
+      return {
+        text: tr(
+          'status.noParagraphsSummary',
+          'No Chinese paragraphs found · Scroll or wait for more content to load.'
+        ),
+        error: false,
+      };
     }
     const hasLoading = paragraphs.some((g) => g.status === 'loading');
     const hasError = paragraphs.some((g) => g.status === 'error');
@@ -291,34 +342,75 @@
     if (prog.total !== null) {
       if (hasLoading) {
         return {
-          text: `正在处理当前段落 · 已处理 ${prog.processed}/${prog.total} 段 · 已发现 ${prog.found} 个词`,
+          text: tr(
+            'browse.loadingProgress',
+            'Processing current paragraph · {processed}/{total} paragraphs · {found} words found',
+            { processed: prog.processed, total: prog.total, found: prog.found }
+          ),
           error: false,
         };
       }
       if (hasError && !hasReady) {
         return {
-          text: `翻译失败 · 已处理 ${prog.processed}/${prog.total} 段 · 已发现 ${prog.found} 个词`,
+          text: tr(
+            'browse.failedProgress',
+            'Translation failed · {processed}/{total} paragraphs · {found} words found',
+            { processed: prog.processed, total: prog.total, found: prog.found }
+          ),
           error: true,
         };
       }
       if (prog.found === 0) {
         return {
-          text: `已处理 ${prog.processed}/${prog.total} 段 · 已发现 0 个词 · 本段无可学词`,
+          text: tr(
+            'browse.doneNoWordsProgress',
+            '{processed}/{total} paragraphs · 0 words · No study words in this paragraph',
+            { processed: prog.processed, total: prog.total }
+          ),
           error: hasError,
         };
       }
       return {
-        text: `已处理 ${prog.processed}/${prog.total} 段 · 已发现 ${prog.found} 个词`,
+        text: tr('browse.doneProgress', '{processed}/{total} paragraphs · {found} words found', {
+          processed: prog.processed,
+          total: prog.total,
+          found: prog.found,
+        }),
         error: hasError,
       };
     }
-    if (!paragraphs.length) return { text: '正在处理当前段落…', error: false };
-    if (hasLoading) return { text: `正在处理当前段落 · 已发现 ${prog.found} 个词`, error: false };
-    if (hasError && !hasReady) return { text: `翻译失败 · 已发现 ${prog.found} 个词`, error: true };
-    if (hasReady && prog.found === 0) {
-      return { text: `已发现 0 个词 · 本段无可学词`, error: hasError };
+    if (!paragraphs.length) {
+      return {
+        text: tr('status.processingParagraph', 'Processing current paragraph…'),
+        error: false,
+      };
     }
-    return { text: `已发现 ${prog.found} 个词`, error: hasError };
+    if (hasLoading) {
+      return {
+        text: tr('browse.loadingFound', 'Processing current paragraph · {found} words found', {
+          found: prog.found,
+        }),
+        error: false,
+      };
+    }
+    if (hasError && !hasReady) {
+      return {
+        text: tr('browse.failedFound', 'Translation failed · {found} words found', {
+          found: prog.found,
+        }),
+        error: true,
+      };
+    }
+    if (hasReady && prog.found === 0) {
+      return {
+        text: tr('browse.noStudyWordsFound', '0 words found · No study words in this paragraph'),
+        error: hasError,
+      };
+    }
+    return {
+      text: tr('browse.foundCount', '{found} words found', { found: prog.found }),
+      error: hasError,
+    };
   }
 
   const api = {

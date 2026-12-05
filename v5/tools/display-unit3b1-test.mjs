@@ -381,7 +381,7 @@ await test('1. 无展开时快照立即生效：新快照推送后 DOM 即刻反
   assert.deepEqual(items.map(x=>[x.docOrder,x.word]),[
     [0,'茶'],[0,'文化'],[1,'咖啡'],[2,'日常']
   ],'即刻生效并按 docOrder 排序');
-  assert.match(panel.loadingText(),/已处理 3\/3 段/);
+  assert.match(panel.loadingText(),/3\/3 paragraphs/);
 });
 
 // Test 2: 展开时推新快照→DOM 顺序与卡数不变；手动收起后→出现新快照内容且按 docOrder 排序
@@ -438,7 +438,7 @@ await test('2. 展开时推新快照→DOM 顺序与卡数不变；手动收起�
   ],'收起后按 docOrder 严格排序');
   assert.ok(items.every(x=>x.trigger.getAttribute('aria-expanded')==='false'),'所有卡片均已收起');
   assert.equal(panel.byId['display-word-list'].querySelectorAll('.card-expanded-area').length,0);
-  assert.match(panel.loadingText(),/已处理 4\/4 段/);
+  assert.match(panel.loadingText(),/4\/4 paragraphs/);
 });
 
 // Test 3: 展开时推新快照→DOM 顺序与卡数不变；点另一卡收起后→合并最新快照并渲染，新卡展开且顺序按 docOrder

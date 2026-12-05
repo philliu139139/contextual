@@ -122,20 +122,36 @@
   };
   // Never fail silently: one page-level notice when the translation proxy is unreachable or refuses (daily cap etc.).
   const proxyIssue = (data, refetch) => {
+    const _t = (k, fb, v) =>
+      typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+        ? globalThis.ZX_I18N.t(k, v)
+        : fb;
     pendingRetry.add(refetch);
+    const hostLabel = data.error?.host || _t('status.proxyCloudDefault', 'Contextual cloud proxy');
     const msg =
       data.error?.code === 'daily_cap' || data.error?.code === 'quota_exhausted'
-        ? '今天的 AI 额度用完了，明早 8 点恢复'
+        ? _t('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
         : data.error?.code === 'proxy_unreachable' || data.status === 'offline'
-          ? `无法连接翻译代理（${data.error?.host || 'Contextual 云端代理'}）。如果你在中国大陆网络，workers.dev 域名可能无法访问；可稍后重试或在设置里换用其他代理。点词查词仍可用。`
-          : data.error?.message || '翻译服务暂不可用，点词查词仍可用。';
+          ? _t(
+              'status.proxyUnreachableBanner',
+              `Cannot reach translation proxy (${hostLabel}). Try again later or switch proxy in Settings. Word lookup still works.`,
+              { host: hostLabel }
+            )
+          : data.error?.message ||
+            _t(
+              'status.translationUnavailableLookupOk',
+              'Translation temporarily unavailable. Word lookup still works.'
+            );
     if (!issueHost) {
       issueHost = document.createElement('div');
       issueHost.dataset.zhextOwned = '';
       issueHost.id = 'zhext-proxy-issue';
       const sh = issueHost.attachShadow({ mode: 'open' });
-      sh.innerHTML =
-        '<style>:host{all:initial}section{position:fixed;z-index:2147483647;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;max-width:min(92vw,820px);padding:12px 16px;border-radius:12px;background:#fff4e8;color:#5a3412;box-shadow:0 5px 28px #3b220f40;font:14px/1.45 system-ui}button{border:0;border-radius:8px;padding:7px 12px;background:#8a4b1c;color:#fff;font:inherit;cursor:pointer}button.secondary{background:#f3dfc9;color:#5a3412}span{flex:1}</style><section role="alert"><span><b>Contextual 语境通</b>：<i class="m"></i></span><button data-a="retry">重试</button><button class="secondary" data-a="settings">设置</button><button class="secondary" data-a="close" aria-label="关闭">×</button></section>';
+      const brandLabel = _t('brand.name', 'Contextual');
+      const retryLabel = _t('common.retry', 'Retry');
+      const settingsLabel = _t('common.settings', 'Settings');
+      const closeLabel = _t('common.close', 'Close');
+      sh.innerHTML = `<style>:host{all:initial}section{position:fixed;z-index:2147483647;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;max-width:min(92vw,820px);padding:12px 16px;border-radius:12px;background:#fff4e8;color:#5a3412;box-shadow:0 5px 28px #3b220f40;font:14px/1.45 system-ui}button{border:0;border-radius:8px;padding:7px 12px;background:#8a4b1c;color:#fff;font:inherit;cursor:pointer}button.secondary{background:#f3dfc9;color:#5a3412}span{flex:1}</style><section role="alert"><span><b>${brandLabel}</b>: <i class="m"></i></span><button data-a="retry">${retryLabel}</button><button class="secondary" data-a="settings">${settingsLabel}</button><button class="secondary" data-a="close" aria-label="${closeLabel}">×</button></section>`;
       sh.addEventListener('click', async (e) => {
         const a = e.target?.dataset?.a;
         if (a === 'close') {
@@ -150,11 +166,11 @@
         if (a === 'retry') {
           const b = e.target;
           b.disabled = true;
-          b.textContent = '重试中…';
+          b.textContent = _t('common.retrying', 'Retrying…');
           const jobs = [...pendingRetry];
           for (const f of jobs) await f(false, true);
           b.disabled = false;
-          b.textContent = '重试';
+          b.textContent = _t('common.retry', 'Retry');
           clearIssue();
         }
       });
@@ -192,14 +208,20 @@
     runningBackground = 0;
   const workEl = (job) => job.el || job;
   const partStatus = (part, message) => {
+    const _t = (k, fb) =>
+      typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+        ? globalThis.ZX_I18N.t(k)
+        : fb;
+    const translating = _t('status.translating', 'Translating…');
+    const queuedLabel = _t('status.queued', 'Queued…');
     part.message = message;
     const parts = part.parts;
     part.parent.shadowRoot.querySelector('.status').textContent = parts.some(
-      (p) => p.message === '翻译中…'
+      (p) => p.message === translating
     )
-      ? '翻译中…'
-      : parts.find((p) => p.message && p.message !== '排队中…')?.message ||
-        (parts.some((p) => p.message) ? '排队中…' : '');
+      ? translating
+      : parts.find((p) => p.message && p.message !== queuedLabel)?.message ||
+        (parts.some((p) => p.message) ? queuedLabel : '');
   };
   const statusHost = (el, message) => {
     let host = pendingHosts.get(el);
@@ -301,8 +323,12 @@
       running++;
       if (!next.visible) runningBackground++;
       if (next.visible) {
-        if (part) partStatus(part, '翻译中…');
-        else statusHost(el, '翻译中…');
+        const translating =
+          typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+            ? globalThis.ZX_I18N.t('status.translating')
+            : 'Translating…';
+        if (part) partStatus(part, translating);
+        else statusHost(el, translating);
       }
       void (job.run ? job.run(priority) : process(el, part, priority))
         .then(job.resolve)
@@ -434,8 +460,12 @@
     )
       return false;
     queued.add(el);
+    const queuedLabel =
+      typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+        ? globalThis.ZX_I18N.t('status.queued')
+        : 'Queued…';
     const base = registerWatchedOrder(el),
-      host = statusHost(el, '排队中…'),
+      host = statusHost(el, queuedLabel),
       text = cleanText(el).text;
     if (text.length <= 1200) {
       waiting.push(el);
@@ -454,7 +484,7 @@
       const chunk = chunks[idx],
         holder = document.createElement('span');
       holder.attachShadow({ mode: 'open' }).innerHTML =
-        '<span class="status" role="status">排队中…</span>';
+        `<span class="status" role="status">${queuedLabel}</span>`;
       host.shadowRoot.append(holder);
       const part = {
         el,
@@ -463,7 +493,7 @@
         host: holder,
         parent: host,
         parts,
-        message: '排队中…',
+        message: queuedLabel,
       };
       partOrders.set(part, idx === 0 ? base : base + step * idx);
       parts.push(part);
@@ -576,12 +606,17 @@
       emptyHost.dataset.zhextOwned = '';
       emptyHost.setAttribute('role', 'status');
       emptyHost.textContent =
-        'Contextual 语境通：本页未找到中文段落。滚动或页面加载更多内容后会自动继续检测。';
+        typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+          ? globalThis.ZX_I18N.t('status.noParagraphsToast')
+          : 'Contextual: No Chinese paragraphs found on this page. It will keep watching as you scroll or as new content loads.';
       emptyHost.style.cssText =
         'position:fixed;z-index:2147483647;inset:auto 12px 12px auto;margin:0;max-width:360px;border:0;background:#edf4ef;color:#20382e;padding:10px 14px;border-radius:10px;font:14px/1.4 system-ui;box-shadow:0 4px 20px #0003';
       const close = document.createElement('button');
       close.type = 'button';
-      close.textContent = '关闭';
+      close.textContent =
+        typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+          ? globalThis.ZX_I18N.t('common.close')
+          : 'Close';
       close.addEventListener('click', () => emptyHost?.remove());
       emptyHost.append(close);
       if ('popover' in HTMLElement.prototype) emptyHost.popover = 'manual';
@@ -713,12 +748,27 @@
         return (
           response || {
             ok: false,
-            error: { code: 'message_disconnected', message: '扩展连接已中断，请刷新页面后重试。' },
+            error: {
+              code: 'message_disconnected',
+              message:
+                typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+                  ? globalThis.ZX_I18N.t('status.disconnected')
+                  : 'Extension connection lost. Refresh the page and try again.',
+            },
           }
         );
       }
       if (request.cancelled) return { ok: true, data: { status: 'cancelled' } };
-      return { ok: false, error: { code: 'stopped', message: '页面处理已停止。' } };
+      return {
+        ok: false,
+        error: {
+          code: 'stopped',
+          message:
+            typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+              ? globalThis.ZX_I18N.t('status.stopped')
+              : 'Page processing stopped.',
+        },
+      };
     } finally {
       activeParagraphRequests.delete(request);
       pendingPromotions.delete(request);
@@ -746,7 +796,15 @@
         partStatus(part, message);
       } else statusHost(el, message);
     };
-    setStatus(priority === 'visible' ? '翻译中…' : '排队中…');
+    const _t = (k, fb) =>
+      typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+        ? globalThis.ZX_I18N.t(k)
+        : fb;
+    setStatus(
+      priority === 'visible'
+        ? _t('status.translating', 'Translating…')
+        : _t('status.queued', 'Queued…')
+    );
     const { text, nodes } = part ? { text: part.text, nodes: null } : cleanText(el);
     const hash = await digest(text);
     if (
@@ -776,7 +834,10 @@
     const onWaiting = (data) => {
       if (!stopped && el.isConnected) setStatus(data.error.message);
     };
-    const hostEarly = part?.host || pendingHosts.get(el) || statusHost(el, '翻译中…');
+    const hostEarly =
+      part?.host ||
+      pendingHosts.get(el) ||
+      statusHost(el, _t('status.translating', 'Translating…'));
     let shownTranslation = null,
       shownFinalized = false,
       wrapped = false;
@@ -1055,7 +1116,7 @@
     if (response?.ok && response.data?.status === 'cancelled') {
       partialRequests.delete(id);
       if (!stopped && el.isConnected) {
-        setStatus('排队中…');
+        setStatus(_t('status.queued', 'Queued…'));
         waiting.push({ el, part, run: (priority) => process(el, part, priority, id) });
         drain();
       }
@@ -1101,12 +1162,15 @@
         response?.error?.status === 'offline' ||
         response?.status === 'offline';
       const failText = isDailyCap
-        ? '今天的 AI 额度用完了，明早 8 点恢复'
+        ? _t('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
         : isOffline
-          ? '翻译代理无法连接 · 点词查词仍可用'
+          ? _t(
+              'status.proxyUnreachableLookupOk',
+              'Cannot reach translation proxy · Word lookup still works'
+            )
           : response?.error?.code === 'rate_limit' && response?.error?.message
             ? response.error.message
-            : '翻译失败，稍后重试';
+            : _t('status.translationFailedRetry', 'Translation failed. Please retry later.');
       setStatus(failText);
       if (hadStream && !isDailyCap) {
         const st = hostEarly.shadowRoot.querySelector('.status');
@@ -1115,7 +1179,7 @@
           retryBtn = document.createElement('button');
           retryBtn.type = 'button';
           retryBtn.className = 'retry';
-          retryBtn.textContent = '重试';
+          retryBtn.textContent = _t('common.retry', 'Retry');
           if (st) st.append(' ', retryBtn);
           else hostEarly.shadowRoot.append(retryBtn);
         }
@@ -1130,7 +1194,7 @@
             hash,
           });
           retryBtn.disabled = true;
-          retryBtn.textContent = '重试中…';
+          retryBtn.textContent = _t('common.retrying', 'Retrying…');
           await retry();
         });
       }
@@ -1166,7 +1230,10 @@
       }
     }
     wrap(data);
-    const host = part?.host || pendingHosts.get(el) || statusHost(el, '翻译中…');
+    const host =
+      part?.host ||
+      pendingHosts.get(el) ||
+      statusHost(el, _t('status.translating', 'Translating…'));
     stampTiming(host, data);
     if (part?.parent) stampTiming(part.parent, data);
     const shadow = host.shadowRoot;
@@ -1187,21 +1254,21 @@
       const errMsg =
         data.error?.code === 'rate_limit' && data.error?.message
           ? data.error.message
-          : '翻译失败，稍后重试';
+          : _t('status.translationFailedRetry', 'Translation failed. Please retry later.');
       if (part)
         partStatus(
           part,
           data.localAlignLabel ||
             (data.error?.code === 'daily_cap' || data.error?.code === 'quota_exhausted'
-              ? '今天的 AI 额度用完了，明早 8 点恢复'
+              ? _t('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
               : data.status === 'align_failed' || data.error?.code === 'align_failed'
-                ? '对齐失败'
+                ? _t('status.alignFailed', 'Alignment failed')
                 : data.status === 'offline'
-                  ? '翻译代理无法连接'
+                  ? _t('status.proxyUnreachable', 'Cannot reach translation proxy')
                   : data.status === 'error' || data.status === 'waiting'
                     ? errMsg
                     : data.partial
-                      ? '部分未译'
+                      ? _t('status.partialUntranslated', 'Partially translated')
                       : '')
         );
       line.replaceChildren();
@@ -1428,18 +1495,22 @@
       note.textContent =
         data.localAlignLabel ||
         (dailyCap
-          ? '今天的 AI 额度用完了，明早 8 点恢复'
+          ? _t('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
           : alignFailed
-            ? '对齐失败'
+            ? _t('status.alignFailed', 'Alignment failed')
             : isOffline
-              ? '翻译代理无法连接 · 点词查词仍可用'
+              ? _t(
+                  'status.proxyUnreachableLookupOk',
+                  'Cannot reach translation proxy · Word lookup still works'
+                )
               : isError
                 ? errMsg
                 : data.status === 'translated'
                   ? ''
                   : data.status === 'waiting'
-                    ? data.error?.message || '翻译暂不可用'
-                    : `${''}${data.translation === '待确认' ? ' · 翻译待确认' : ''}`);
+                    ? data.error?.message ||
+                      _t('status.translationUnavailable', 'Translation temporarily unavailable')
+                    : `${''}${data.translation === '待确认' ? ` · ${_t('status.translationPending', 'Translation pending')}` : ''}`);
       if (host.removeAttribute) host.removeAttribute('aria-busy');
       if (line.removeAttribute) line.removeAttribute('aria-busy');
       if (data.status === 'ok' || data.status === 'translated') {
@@ -1451,7 +1522,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'retry';
-        btn.textContent = '重试';
+        btn.textContent = _t('common.retry', 'Retry');
         btn.disabled = refetching || dailyCap;
         btn.addEventListener('click', async () => {
           typeof recordTraceEvent === 'function' &&
@@ -1463,18 +1534,18 @@
               hash: String(hash || '').slice(0, 8),
             });
           btn.disabled = true;
-          btn.textContent = '重试中…';
+          btn.textContent = _t('common.retrying', 'Retrying…');
           await refetch(false, true);
         });
         note.append(' ', btn);
       } else if (data.partial) {
         const warn = document.createElement('span');
         warn.className = 'partial';
-        warn.textContent = ' · 部分未译';
+        warn.textContent = ` · ${_t('status.partialUntranslated', 'Partially translated')}`;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'retry';
-        btn.textContent = '重试';
+        btn.textContent = _t('common.retry', 'Retry');
         btn.disabled = refetching;
         btn.addEventListener('click', async () => {
           typeof recordTraceEvent === 'function' &&
@@ -1486,7 +1557,7 @@
               hash: String(hash || '').slice(0, 8),
             });
           btn.disabled = true;
-          btn.textContent = '重试中…';
+          btn.textContent = _t('common.retrying', 'Retrying…');
           await refetch(false, true);
         });
         note.append(warn, ' ', btn);
@@ -1868,7 +1939,21 @@
       if (!on) {
         node.removeAttribute?.('aria-busy');
         line?.removeAttribute?.('aria-busy');
-        if (status && (status.textContent === '翻译中…' || status.textContent === '排队中…'))
+        const translatingLabel =
+          typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+            ? globalThis.ZX_I18N.t('status.translating')
+            : 'Translating…';
+        const queuedLabel =
+          typeof globalThis !== 'undefined' && typeof globalThis.ZX_I18N?.t === 'function'
+            ? globalThis.ZX_I18N.t('status.queued')
+            : 'Queued…';
+        if (
+          status &&
+          (status.textContent === translatingLabel ||
+            status.textContent === queuedLabel ||
+            status.textContent === '翻译中…' ||
+            status.textContent === '排队中…')
+        )
           status.textContent = '';
         if (line?.style) line.style.display = 'none';
         if (status?.style) status.style.display = 'none';

@@ -42,7 +42,8 @@
   if (state.state === 'blocked' || state.state === 'excluded') {
     if (!manual) return true;
     const bar = document.createElement('div');
-    bar.textContent = state.message || '此站点已排除';
+    bar.textContent =
+      state.message || globalThis.ZX_I18N?.t('status.siteExcluded') || 'This site is excluded';
     bar.style.cssText =
       'position:fixed;z-index:2147483647;bottom:12px;right:12px;background:#edf4ef;color:#20382e;padding:10px 14px;border-radius:10px;font:14px system-ui;box-shadow:0 4px 20px #0003';
     document.documentElement.append(bar);

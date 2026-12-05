@@ -114,7 +114,7 @@ await test('localAlignOnly: paragraph aligns locally with 0 /v1/align calls', as
     if (para?.alignmentReady || para?.status === 'ok') break;
   }
   assert.equal(para?.local, true, JSON.stringify(para));
-  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
+  assert.equal(para?.localAlignLabel, 'Local alignment (reference)');
   assert.ok(para.translation.includes('Tea'));
   const de = (para.tokens || []).find((t) => t.w === '的');
   if (de) {

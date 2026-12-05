@@ -62,9 +62,12 @@ assert.equal(reply.data.status, 'translated');
 assert.equal(http.filter((e) => e.url.endsWith('/align')).length, 0);
 const click = () => h.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'long', token: { w: '甲', i: 0 } }, sender);
 await click();
-for (let i = 0; i < 200 && !vm.runInContext('docs.get(1).paragraphs.long.alignmentReady', h.ctx); i++) {
-  await new Promise((resolve) => setImmediate(resolve)); await h.flush();
+const deadline = Date.now() + 5000;
+while (!vm.runInContext('docs.get(1).paragraphs.long.alignmentReady', h.ctx) && Date.now() < deadline) {
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await h.flush();
 }
+assert.equal(vm.runInContext('docs.get(1).paragraphs.long.alignmentReady', h.ctx), true, 'alignment finishes before deadline');
 assert.ok(paragraph.length >= 300);
 assert.equal(http.filter((e) => e.url.endsWith('/align')).length, 1, 'Worker retries do not cause a second client HTTP request');
 assert.ok(alignCalls <= 2, '≤1+1 model calls per click, got ' + alignCalls);

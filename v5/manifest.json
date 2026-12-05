@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "minimum_chrome_version": "116",
-  "name": "Contextual 语境通",
+  "name": "Contextual",
   "version": "5.0.0",
-  "description": "在网页上显示中文段落的英文对照，并提供本地词典查词。",
+  "description": "Read Chinese web pages with inline English translations, instant dictionary lookup, and contextual AI explanations.",
   "permissions": [
     "sidePanel",
     "storage",
@@ -16,7 +16,7 @@
     "https://*/*"
   ],
   "action": {
-    "default_title": "Contextual 语境通 · 双语阅读"
+    "default_title": "Contextual · Bilingual Chinese Reading"
   },
   "background": {
     "service_worker": "background.js"
@@ -42,6 +42,7 @@
         "https://*/*"
       ],
       "js": [
+        "lib/i18n.js",
         "lib/sentence-pairs.js",
         "lib/en-markers.js",
         "lib/dom-extract.js",

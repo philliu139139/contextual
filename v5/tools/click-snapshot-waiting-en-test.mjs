@@ -59,14 +59,14 @@ function setup(){
   const waiting=h.panelsOf()[0];
   assert.ok(waiting,'PANEL_WORD on snapshot click');
   assert.equal(waiting.sentenceEn,EN,'snapshot click keeps sentence EN (never blank)');
-  assert.equal(waiting.alignNote,'还没好','pending align shows 还没好 as alignNote, not replacing EN');
+  assert.equal(waiting.alignNote,'Not ready yet','pending align shows 还没好 as alignNote, not replacing EN');
   assert.equal(waiting.highlightEn||'','','no highlight while waiting');
   assert.equal(vm.runInContext('deferredParagraphs.size',h.ctx),1,'snapshot click rebuilds deferred pending');
   await h.advance(100);
   assert.equal(h.aligns().length,1,'snapshot click starts align');
   const after=h.panelsOf().at(-1);
   assert.equal(after.sentenceEn,EN,'after incomplete align sentence EN stays');
-  assert.equal(after.alignNote,'部分未译');
+  assert.equal(after.alignNote,'Partially translated');
   assert.equal(after.highlightEn||'','','incomplete+待确认 must not invent highlight');
   assert.equal(after.partial,true);
   assert.equal(vm.runInContext('docs.get(1).paragraphs.uk.partial',h.ctx),true);
@@ -81,10 +81,10 @@ function setup(){
   await h.send({type:'WORD_CLICK',docId:'doc',paragraphId:'uk',token:{w:'英國',i:5},lexicon:{pinyin:'Yīngguó',gloss:'Britain'}},h.sender);
   const waiting=h.panelsOf()[0];
   assert.equal(waiting.sentenceEn,EN);
-  assert.equal(waiting.alignNote,'还没好');
+  assert.equal(waiting.alignNote,'Not ready yet');
   await h.advance(100);
   const done=h.panelsOf().at(-1);
-  assert.equal(done.alignNote,'部分未译');
+  assert.equal(done.alignNote,'Partially translated');
   assert.equal(done.highlightEn||'','');
   console.log('PASS click-snapshot-waiting-en: normal translated click → EN+还没好 then 部分未译');
 }

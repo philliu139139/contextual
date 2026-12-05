@@ -178,7 +178,7 @@ await test('side panel renders attributed example + 参考 badge', async () => {
   // Walk card for badge / attribution
   const texts = allText(card).join('\n');
   // tags badge
-  assert.match(texts, /参考/, 'expected 参考 badge text, got: ' + texts.slice(0, 500));
+  assert.match(texts, /Ref/, 'expected Ref badge text, got: ' + texts.slice(0, 500));
   // If 躺平 has examples in pack — may not (slang often absent from HSK1-3). Check a known HSK word path separately below.
 });
 

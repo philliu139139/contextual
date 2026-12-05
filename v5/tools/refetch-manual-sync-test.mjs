@@ -131,10 +131,10 @@ await test('manual 重试 success: content para + sync result both ok (not stuck
   onMessage({
     type: 'PARAGRAPH_ALIGNED', docId: 'doc', paragraphId: 'p', hash: 'h',
     translation: 'Tea is a drink.', status: 'align_failed', partial: true, alignmentReady: true,
-    error: { code: 'align_failed', message: '对齐失败' },
+    error: { code: 'align_failed', message: 'Alignment failed' },
     tokens: [], lexicon: {}, links: [], groups: [], missing: [[0, 8]], segMode: 'fallback',
   });
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /Alignment failed/);
   assert.equal(ctx.paragraphs.get('p').data.status, 'align_failed');
 
   const click = shadow.querySelector('.retry').fire('click');
@@ -176,10 +176,10 @@ await test('manual 重试 fails again: content + result both 对齐失败', asyn
   onMessage({
     type: 'PARAGRAPH_ALIGNED', docId: 'doc', paragraphId: 'p', hash: 'h',
     translation: 'Tea is a drink.', status: 'align_failed', partial: true, alignmentReady: true,
-    error: { code: 'align_failed', message: '对齐失败' },
+    error: { code: 'align_failed', message: 'Alignment failed' },
     tokens: [], lexicon: {}, links: [], groups: [], missing: [[0, 8]], segMode: 'fallback',
   });
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /Alignment failed/);
 
   const click = shadow.querySelector('.retry').fire('click');
   for (let i = 0; i < 15; i++) await Promise.resolve();
@@ -187,19 +187,19 @@ await test('manual 重试 fails again: content + result both 对齐失败', asyn
     type: 'PARAGRAPH_ALIGNED', docId: 'doc',
     paragraphId: lastReq.paragraphId, hash: lastReq.hash,
     translation: 'Tea is a drink.', status: 'align_failed', partial: true, alignmentReady: true,
-    error: { code: 'align_failed', message: '对齐失败' },
+    error: { code: 'align_failed', message: 'Alignment failed' },
     tokens: [], lexicon: {}, links: [], groups: [], missing: [[0, 8]], segMode: 'fallback',
   });
   await click;
 
   assert.equal(calls, 2);
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /Alignment failed/);
   assert.equal(ctx.paragraphs.get('p').data.status, 'align_failed');
   assert.ok(ctx.paragraphs.get('p').data.alignmentReady === true);
 });
 
 await test('daily_cap stays terminal; manual clear applies only to align_failed', async () => {
-  const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
+  const QUOTA = "Today's free AI quota is used up. Resets at 00:00 UTC.";
   const partialRequests = new Map();
   const shadow = fakeNode('shadow');
   shadow.append(Object.assign(fakeNode('span'), { className: 'status' }));
@@ -220,7 +220,7 @@ await test('daily_cap stays terminal; manual clear applies only to align_failed'
   const ctx = vm.createContext(baseCtx({ el, host, requestParagraph, partialRequests }));
   vm.runInContext(processCode + listenerCode, ctx);
   await vm.runInContext('process(el)', ctx);
-  assert.match(statusText(shadow), /今天的 AI 额度用完了/);
+  assert.match(statusText(shadow), /Today's free AI quota is used up/);
   const retry = shadow.querySelector('.retry');
   assert.ok(!retry || retry.disabled, 'daily_cap has no active 重试');
   assert.equal(ctx.paragraphs.get('p').data.error?.code, 'daily_cap');

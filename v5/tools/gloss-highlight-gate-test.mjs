@@ -103,7 +103,7 @@ test('wordHighlight+sanitize: 英國/茶/在 wrong spans → no wrong card highl
     assert.notEqual(String(link.e).toLowerCase(), row.bad, `in-page link for ${row.zh} must not keep ${row.bad}`);
     if (!row.okSub) {
       assert.equal(link.e, '');
-      assert.equal(ctx.wordAlignNote(p, '1'), '部分未译');
+      assert.equal(ctx.wordAlignNote(p, '1'), 'Partially translated');
     }
   }
 });
@@ -140,7 +140,7 @@ test('incomplete align + missing focus → no highlight + 部分未译 note', ()
     ],
   };
   assert.equal(ctx.wordHighlight(p, '7', { gloss: 'teahouse' }, '茶館').highlightEn, '');
-  assert.equal(ctx.wordAlignNote(p, '7'), '部分未译');
+  assert.equal(ctx.wordAlignNote(p, '7'), 'Partially translated');
 });
 
 test('incomplete align + wrong focus link cleared → 部分未译 when locate also fails', () => {
@@ -153,7 +153,7 @@ test('incomplete align + wrong focus link cleared → 部分未译 when locate a
   ctx.sanitizeFocusLink(p, '3', entry, '英國');
   assert.equal(p.links[0].e, '');
   assert.equal(ctx.wordHighlight(p, '3', entry, '英國').highlightEn, '');
-  assert.equal(ctx.wordAlignNote(p, '3'), '部分未译');
+  assert.equal(ctx.wordAlignNote(p, '3'), 'Partially translated');
 });
 
 
@@ -189,7 +189,7 @@ test('tea appears twice in sentence → gloss re-locate yields no highlight', ()
   assert.equal(hl.highlightEn, '', 'ambiguous tea must not re-locate');
   ctx.sanitizeFocusLink(p, '1', entry, '茶');
   assert.equal(p.links[0].e, '');
-  assert.equal(ctx.wordAlignNote(p, '1'), '部分未译');
+  assert.equal(ctx.wordAlignNote(p, '1'), 'Partially translated');
 });
 
 
@@ -214,11 +214,11 @@ test('partial + 英國 unconfirmed + United Kingdom once → no highlight + 部�
   const hl = ctx.wordHighlight(p, '2', entry, '英國');
   assert.equal(hl.highlightEn, '', 'unconfirmed focus must not highlight even when gloss appears once');
   assert.equal(hl.highlightSpan, null);
-  assert.equal(ctx.wordAlignNote(p, '2'), '部分未译');
+  assert.equal(ctx.wordAlignNote(p, '2'), 'Partially translated');
   // sanitize must not promote empty/待确认 on partial
   ctx.sanitizeFocusLink(p, '2', entry, '英國');
   assert.equal(p.links.find((l) => l.t === '2').e, '');
-  assert.equal(ctx.wordAlignNote(p, '2'), '部分未译');
+  assert.equal(ctx.wordAlignNote(p, '2'), 'Partially translated');
 });
 
 test('在→to rejected even when align linked to', () => {

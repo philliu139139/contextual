@@ -215,7 +215,7 @@ await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no
 
   await vm.runInContext('process(el)', contentCtx);
   // Option A: translated page note stays empty (no 「还没好」) until a word click owns align.
-  assert.doesNotMatch(statusText(shadow), /还没好/, 'precondition: translated must not hang 还没好');
+  assert.doesNotMatch(statusText(shadow), /Not ready yet/, 'precondition: translated must not hang 还没好');
 
   // Click-owned align: start completeAlignment via WORD_CLICK, then forward ALIGNED to content.
   const before = await h.send({ type: 'GET_PANEL_STATE', tabId: 7 }, { url: 'chrome-extension://test/side_panel.html' });
@@ -233,7 +233,7 @@ await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no
   }
   assert.ok(aligned, 'background must notify PARAGRAPH_ALIGNED');
   assert.equal(aligned.m.local, true, JSON.stringify(aligned.m));
-  assert.equal(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.equal(aligned.m.localAlignLabel, 'Local alignment (reference)');
   assert.equal(aligned.m.error?.code, 'daily_cap');
 
   // Align-only daily_cap must NOT arm the hour-long rate-limit pause (Retry-After: 3600).
@@ -241,8 +241,8 @@ await test('bg+content: align-only daily_cap paints 本地对齐（参考）; no
   assert.ok(paused <= Date.now() + 5000, `alignPausedUntil must not be ~3600s ahead, got delta=${paused - Date.now()}`);
 
   vm.runInContext('onRuntimeMessage', contentCtx)({ ...aligned.m, docId: 'doc' });
-  assert.match(statusText(shadow), /本地对齐（参考）/);
-  assert.doesNotMatch(statusText(shadow), /还没好/);
+  assert.match(statusText(shadow), /Local alignment \(reference\)/);
+  assert.doesNotMatch(statusText(shadow), /Not ready yet/);
 });
 
 await test('side_panel: local fallback card shows label + EN, not quota-only sentence', async () => {
@@ -288,7 +288,7 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
       paragraphId: 'p1',
       sentenceZh: '陸羽《茶經》亦記載',
       sentenceEn: "In the Tang dynasty, Lu Yu's Classic of Tea also records tea culture.",
-      dailyCap: true, local: true, localAlignLabel: '本地对齐（参考）',
+      dailyCap: true, local: true, localAlignLabel: 'Local alignment (reference)',
     },
   });
   const card = $('#display-word-list')?.querySelector?.('.card-expanded-area') || $('.card-expanded-area');
@@ -297,7 +297,7 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
   const walk = (n) => { if (!n) return; if (n.textContent) texts.push(n.textContent); for (const c of n.children || []) walk(c); };
   walk(card);
   const blob = texts.join('\n');
-  assert.match(blob, /本地对齐（参考）/);
+  assert.match(blob, /Local alignment \(reference\)/);
   assert.match(blob, /Tang dynasty/);
   // Must not collapse the sentence area to quota-only when local is set.
   assert.ok(!/^今天的 AI 额度用完了/.test(blob.split('\n').find((t) => t.includes('额度') || t.includes('Tang')) || ''), blob);
@@ -351,7 +351,7 @@ await test('side panel: 的 (unlinked) PANEL_WORD must NOT show 本地对齐（�
   const walk = (n) => { if (!n) return; if (n.textContent) texts.push(n.textContent); for (const c of n.children || []) walk(c); };
   walk(card);
   const blob = texts.join('\n');
-  assert.ok(!blob.includes('本地对齐（参考）'), 'unlinked 的 card must not show label: ' + blob);
+  assert.ok(!blob.includes('Local alignment (reference)'), 'unlinked 的 card must not show label: ' + blob);
   assert.equal(card.querySelector('.local-align-label'), null);
 });
 
@@ -401,7 +401,7 @@ await test('default OFF (missing key): daily_cap card shows only 部分未译+�
 
   // Build the translation card first so receiveUpdate is armed.
   await vm.runInContext('process(el)', contentCtx);
-  assert.doesNotMatch(statusText(shadow), /还没好/);
+  assert.doesNotMatch(statusText(shadow), /Not ready yet/);
 
   const before = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
   const beforePara = before.doc?.paragraphs?.p2 || Object.values(before.doc?.paragraphs || {})[0];
@@ -420,16 +420,16 @@ await test('default OFF (missing key): daily_cap card shows only 部分未译+�
   assert.ok(aligned, 'must notify PARAGRAPH_ALIGNED under default OFF');
   assert.equal(aligned.m.partial, true, JSON.stringify(aligned.m));
   assert.notEqual(aligned.m.local, true);
-  assert.notEqual(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.notEqual(aligned.m.localAlignLabel, 'Local alignment (reference)');
   assert.equal(aligned.m.error, null, JSON.stringify(aligned.m));
   assert.equal((aligned.m.links || []).length, 0, 'no local links');
 
   vm.runInContext('onRuntimeMessage', contentCtx)({ ...aligned.m, docId: 'doc2' });
   const blob = statusText(shadow);
-  assert.match(blob, /部分未译/, 'card must show 部分未译: ' + blob);
-  assert.match(blob, /重试/, 'card must show 重试: ' + blob);
-  assert.doesNotMatch(blob, /本地对齐/, 'card must not show local align: ' + blob);
-  assert.doesNotMatch(blob, /额度用完/, 'card must not show quota banner: ' + blob);
+  assert.match(blob, /Partially translated/, 'card must show Partially translated: ' + blob);
+  assert.match(blob, /Retry/, 'card must show Retry: ' + blob);
+  assert.doesNotMatch(blob, /Local alignment/, 'card must not show local align: ' + blob);
+  assert.doesNotMatch(blob, /quota is used up/, 'card must not show quota banner: ' + blob);
 
   const panel = await h.send({ type: 'GET_PANEL_STATE', tabId: 8 }, { url: 'chrome-extension://test/side_panel.html' });
   const para = panel.doc?.paragraphs?.p2 || panel.doc?.paragraphs?.[clickPid];
@@ -470,11 +470,11 @@ await test('explicit localAlignFallback:false disables fallback on daily_cap', a
   assert.ok(aligned, 'must notify PARAGRAPH_ALIGNED');
   assert.equal(aligned.m.partial, true, JSON.stringify(aligned.m));
   assert.notEqual(aligned.m.local, true);
-  assert.notEqual(aligned.m.localAlignLabel, '本地对齐（参考）');
+  assert.notEqual(aligned.m.localAlignLabel, 'Local alignment (reference)');
   assert.equal(aligned.m.error, null, JSON.stringify(aligned.m));
   assert.equal((aligned.m.links || []).length, 0);
   assert.notEqual(para?.local, true);
-  assert.notEqual(para?.localAlignLabel, '本地对齐（参考）');
+  assert.notEqual(para?.localAlignLabel, 'Local alignment (reference)');
   assert.equal(para?.partial, true, JSON.stringify(para));
 });
 

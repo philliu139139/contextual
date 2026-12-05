@@ -126,13 +126,13 @@ assert.equal(typeof unsafe, 'function', 'unsafe must be a function in background
 // https://localhost:8443/index.html -> allowed
 assert.equal(unsafe('https://localhost:8443/index.html', false), '', 'https://localhost:8443/index.html allowed');
 // https://localhost:8444/ -> still rejected
-assert.equal(unsafe('https://localhost:8444/', false), '此页暂不可用', 'https://localhost:8444/ rejected');
+assert.equal(unsafe('https://localhost:8444/', false), 'Unavailable on this page', 'https://localhost:8444/ rejected');
 // http://localhost:8443/ -> still rejected
-assert.equal(unsafe('http://localhost:8443/', false), '此页暂不可用', 'http://localhost:8443/ rejected');
+assert.equal(unsafe('http://localhost:8443/', false), 'Unavailable on this page', 'http://localhost:8443/ rejected');
 // https://127.0.0.1:8443/ -> still rejected
-assert.equal(unsafe('https://127.0.0.1:8443/', false), '此页暂不可用', 'https://127.0.0.1:8443/ rejected');
+assert.equal(unsafe('https://127.0.0.1:8443/', false), 'Unavailable on this page', 'https://127.0.0.1:8443/ rejected');
 // https://foo.local/ -> still rejected
-assert.equal(unsafe('https://foo.local/', false), '此页暂不可用', 'https://foo.local/ rejected');
+assert.equal(unsafe('https://foo.local/', false), 'Unavailable on this page', 'https://foo.local/ rejected');
 // normal https public page -> allowed
 assert.equal(unsafe('https://zh.wikipedia.org/wiki/Test', false), '', 'normal https public page allowed');
 assert.equal(unsafe('https://example.com/test.html', false), '', 'normal public domain allowed');

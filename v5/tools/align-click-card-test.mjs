@@ -135,11 +135,11 @@ function sentenceInfo(card){
   const { ctx, elements } = loadPanel();
   render(ctx, {
     word:'文献', tokenId:String(firstTok.i), paragraphId:'p1',
-    sentenceZh: fixture.paragraph, sentenceEn:'还没好',
+    sentenceZh: fixture.paragraph, sentenceEn:'Not ready yet',
     lexicon:{ pinyin:'wén xiàn', gloss:'literature' },
   });
   let card=cardOf(elements);
-  assert.ok(card.children.some(c=>textOf(c)==='还没好'), 'first paint keeps 还没好');
+  assert.ok(card.children.some(c=>textOf(c)==='Not ready yet'), 'first paint keeps 还没好');
 
   render(ctx, {
     word:'文献', tokenId:String(firstTok.i), paragraphId:'p1',
@@ -153,7 +153,7 @@ function sentenceInfo(card){
   assert.ok(info.sent, 'AI align must render .sentence-en');
   assert.equal(info.sent, fixture.translation);
   assert.equal(info.hit, firstLink.e);
-  assert.ok(!info.texts.includes('还没好'), '还没好 must clear after align');
+  assert.ok(!info.texts.includes('Not ready yet'), '还没好 must clear after align');
   console.log('PASS first click→align: sentence-en + hit', info.hit);
 }
 
@@ -185,7 +185,7 @@ function sentenceInfo(card){
     lexicon:{ pinyin:'', gloss:'x' },
     highlightEn:'', highlightSpan:null,
     partial: Boolean(longFixture.partial),
-    alignNote: longFixture.partial ? '部分未译' : '',
+    alignNote: longFixture.partial ? 'Partially translated' : '',
     local:false, localAlignLabel:'',
   });
   const card=cardOf(elements);
@@ -199,7 +199,7 @@ function sentenceInfo(card){
   const si=classes.indexOf('sentence-en');
   const oi=classes.indexOf('offline-examples');
   if(oi>=0) assert.ok(si>=0 && si<oi, 'sentence-en must render above offline-examples: '+classes.join(','));
-  if(longFixture.partial) assert.equal(info.note, '部分未译');
+  if(longFixture.partial) assert.equal(info.note, 'Partially translated');
   console.log('PASS unlinked second click: sentence-en without highlight', unTok.w);
 }
 
@@ -213,7 +213,7 @@ function sentenceInfo(card){
   const hl=wordHighlight({ links: fixture.links }, firstTok.i);
   assert.equal(hl.highlightEn, firstLink.e);
   const unTok = longFixture.tokens.find(t => !longFixture.links.some(l => String(l.t)===String(t.i) && l.e) && /[\u4e00-\u9fff]/.test(t.w));
-  assert.equal(wordAlignNote({ status:'ok', alignmentReady:true, partial:true, links: longFixture.links }, unTok.i), '部分未译');
+  assert.equal(wordAlignNote({ status:'ok', alignmentReady:true, partial:true, links: longFixture.links }, unTok.i), 'Partially translated');
   assert.equal(wordAlignNote({ status:'ok', alignmentReady:true, partial:false, links: fixture.links }, firstTok.i), '');
   console.log('PASS wordHighlight + wordAlignNote');
 }

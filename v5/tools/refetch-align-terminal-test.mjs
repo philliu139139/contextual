@@ -160,7 +160,7 @@ await test('(a) instant ALIGNED before present is not swallowed → 对齐失败
         status: 'align_failed',
         partial: true,
         alignmentReady: true,
-        error: { code: 'align_failed', message: '对齐失败' },
+        error: { code: 'align_failed', message: 'Alignment failed' },
         tokens: [],
         lexicon: {},
         links: [{ t: '0', e: '', span: null, status: '待确认' }],
@@ -202,7 +202,7 @@ await test('(a) instant ALIGNED before present is not swallowed → 对齐失败
   resolveReq();
   await work;
 
-  assert.match(statusText(shadow), /对齐失败/, 'early ALIGNED must paint 对齐失败, not 还没好');
+  assert.match(statusText(shadow), /Alignment failed/, 'early ALIGNED must paint 对齐失败, not 还没好');
   assert.doesNotMatch(statusText(shadow), /还没好|部分未译/);
   assert.equal(partialRequests.size, 0, '(d) partialRequests cleared after terminal ALIGNED');
 });
@@ -264,7 +264,7 @@ await test('(b) 重试 on partial → all-chunks-failed shows 对齐失败; (d) 
   });
   assert.equal(contentContext.paragraphs.get('p').data.status, 'ok');
   assert.equal(contentContext.paragraphs.get('p').data.alignmentReady, true);
-  assert.match(statusText(shadow), /部分未译/);
+  assert.match(statusText(shadow), /Partially translated/);
   assert.equal(partialRequests.size, 0, 'terminal ok clears listener');
 
   const retry = shadow.querySelector('.retry');
@@ -282,7 +282,7 @@ await test('(b) 重试 on partial → all-chunks-failed shows 对齐失败; (d) 
     status: 'align_failed',
     partial: true,
     alignmentReady: true,
-    error: { code: 'align_failed', message: '对齐失败' },
+    error: { code: 'align_failed', message: 'Alignment failed' },
     tokens: [],
     lexicon: {},
     links: [{ t: '0', e: '', span: null, status: '待确认' }],
@@ -293,9 +293,9 @@ await test('(b) 重试 on partial → all-chunks-failed shows 对齐失败; (d) 
   });
   await click;
 
-  assert.match(statusText(shadow), /对齐失败/);
+  assert.match(statusText(shadow), /Alignment failed/);
   assert.doesNotMatch(statusText(shadow), /部分未译|还没好/);
-  assert.equal(shadow.querySelector('.retry')?.textContent, '重试');
+  assert.equal(shadow.querySelector('.retry')?.textContent, 'Retry');
   assert.equal(partialRequests.size, 0, '(d) cleared after align_failed');
 });
 

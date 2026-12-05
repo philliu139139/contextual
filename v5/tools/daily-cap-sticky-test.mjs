@@ -48,7 +48,7 @@ function findAllNodes(root, selector) {
   return out;
 }
 
-const QUOTA = '今天的 AI 额度用完了，明早 8 点恢复';
+const QUOTA = "Today's free AI quota is used up. Resets at 00:00 UTC.";
 
 await test('header prefers daily_cap over later align_failed; align_failed alone → 对齐失败', async () => {
   const listeners = {}, nodes = new Map(), requests = [];
@@ -89,7 +89,7 @@ await test('header prefers daily_cap over later align_failed; align_failed alone
       docId: 'doc',
       paragraphs: {
         // Insertion order: align_failed first (earlier UUID chronologically), then daily_cap.
-        early: { status: 'align_failed', error: { code: 'align_failed', message: '对齐失败' }, tokens: [], lexicon: {} },
+        early: { status: 'align_failed', error: { code: 'align_failed', message: 'Alignment failed' }, tokens: [], lexicon: {} },
         capped: { status: 'error', error: { code: 'daily_cap', message: QUOTA }, tokens: [], lexicon: {} },
       },
     },
@@ -97,27 +97,27 @@ await test('header prefers daily_cap over later align_failed; align_failed alone
   });
   await tick();
   assert.match($('#page-status').textContent, new RegExp(QUOTA));
-  assert.match($('#page-status').textContent, /查词可用/);
-  assert.doesNotMatch($('#page-status').textContent, /翻译暂不可用|对齐失败/);
+  assert.match($('#page-status').textContent, /Word lookup available/);
+  assert.doesNotMatch($('#page-status').textContent, /Translation temporarily unavailable|Alignment failed/);
   assert.match($('#overview-hint').textContent, new RegExp(QUOTA));
-  assert.match($('#overview-hint').textContent, /查词可用/);
+  assert.match($('#overview-hint').textContent, /Word lookup available/);
 
-  // align_failed alone → header 对齐失败 · 查词可用 (not 翻译暂不可用)
+  // align_failed alone → header Alignment failed · Word lookup available
   listeners.message({ type: 'PAGE_UPDATED', tabId: 1 });
   requests.shift().resolve({
     ok: true,
     doc: {
       docId: 'doc2',
       paragraphs: {
-        only: { status: 'align_failed', error: { code: 'align_failed', message: '对齐失败' }, tokens: [], lexicon: {}, translation: 'Tea.' },
+        only: { status: 'align_failed', error: { code: 'align_failed', message: 'Alignment failed' }, tokens: [], lexicon: {}, translation: 'Tea.' },
       },
     },
     states: {},
   });
   await tick();
-  assert.match($('#page-status').textContent, /对齐失败 · 查词可用/);
-  assert.doesNotMatch($('#page-status').textContent, /翻译暂不可用/);
-  assert.match($('#overview-hint').textContent, /对齐失败/);
+  assert.match($('#page-status').textContent, /Alignment failed · Word lookup available/);
+  assert.doesNotMatch($('#page-status').textContent, /Translation temporarily unavailable/);
+  assert.match($('#overview-hint').textContent, /Alignment failed/);
 });
 
 await test('content: later ALIGNED align_failed must not overwrite daily_cap', async () => {
@@ -206,7 +206,7 @@ await test('content: later ALIGNED align_failed must not overwrite daily_cap', a
     status: 'align_failed',
     partial: true,
     alignmentReady: true,
-    error: { code: 'align_failed', message: '对齐失败' },
+    error: { code: 'align_failed', message: 'Alignment failed' },
     tokens: [],
     lexicon: {},
     links: [],
@@ -214,7 +214,7 @@ await test('content: later ALIGNED align_failed must not overwrite daily_cap', a
     segMode: 'fallback',
   });
   assert.match(note(), new RegExp(QUOTA));
-  assert.doesNotMatch(note(), /对齐失败/);
+  assert.doesNotMatch(note(), /Alignment failed/);
   // Even if listener still registered, sticky holds:
   const data = vm.runInContext('paragraphs.get("p").data', contentContext);
   // paragraphs data may be the sync error object from wrap — ensure error code sticky via UI note above.
@@ -330,7 +330,7 @@ await test('background: translate daily_cap then align_failed notify must not re
   // Re-seed daily_cap error on para then re-request: sticky path must not become align_failed;
   // OFF re-entry still applyPartialCapNoLocal (error null, ok/partial) while doc.dailyCap remains.
   vm.runInContext(
-    `const p=docs.get(1).paragraphs.p;p.error={code:'daily_cap',message:'今天的 AI 额度用完了，明早 8 点恢复'};p.status='error';`,
+    `const p=docs.get(1).paragraphs.p;p.error={code:'daily_cap',message:"Today's free AI quota is used up. Resets at 00:00 UTC."};p.status='error';`,
     h2.ctx
   );
   await h2.drain([

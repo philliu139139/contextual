@@ -87,6 +87,10 @@
   /**
    * @param {{tokens:Array<{id:string,t:string}>, translation:string, lexicon?:object, threshold?:number}} input
    */
+  function tr(key, fallback) {
+    return typeof root.ZX_I18N?.t === 'function' ? root.ZX_I18N.t(key) : fallback;
+  }
+
   function align(input) {
     const WordMAP = root.ZX_WORDMAP;
     if (typeof WordMAP !== 'function') {
@@ -99,8 +103,11 @@
         partial: true,
         missing: [],
         local: true,
-        error: { code: 'align_failed', message: '本地对齐不可用' },
-        localAlignLabel: '本地对齐（参考）',
+        error: {
+          code: 'align_failed',
+          message: tr('status.localAlignUnavailable', 'Local alignment unavailable'),
+        },
+        localAlignLabel: tr('status.localAlignLabel', 'Local alignment (reference)'),
       };
     }
     const threshold = Number.isFinite(input.threshold) ? input.threshold : DEFAULT_THRESHOLD;
@@ -173,7 +180,7 @@
       partial: missing.length > 0,
       missing,
       local: true,
-      localAlignLabel: '本地对齐（参考）',
+      localAlignLabel: tr('status.localAlignLabel', 'Local alignment (reference)'),
     };
   }
 

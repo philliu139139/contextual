@@ -119,6 +119,22 @@ function toggleCardExpansion(cardKey) {
   }
   renderCards();
 }
+const tr = (key, fallback, vars) => {
+  const api = typeof ZX_I18N !== 'undefined' ? ZX_I18N : globalThis.ZX_I18N;
+  if (typeof api?.t === 'function') return api.t(key, vars);
+  if (!vars) return fallback;
+  return String(fallback).replace(/\{(\w+)\}/g, (m, k) =>
+    Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m
+  );
+};
+const isNotReadyText = (v) => v === tr('status.notReady', 'Not ready yet') || v === '还没好';
+const isAlignFailedText = (v) =>
+  v === tr('status.alignFailed', 'Alignment failed') || v === '对齐失败';
+const isPendingGloss = (g) =>
+  !g ||
+  g === '释义待确认' ||
+  g === 'Definition pending' ||
+  g === tr('card.definitionPending', 'Definition pending');
 const panelHelpersApi =
   typeof ZX_PANEL_HELPERS !== 'undefined'
     ? ZX_PANEL_HELPERS
@@ -128,6 +144,11 @@ const panelHelpersApi =
         ? window.ZX_PANEL_HELPERS
         : null;
 const QUOTA_MSG = panelHelpersApi.QUOTA_MSG;
+if (typeof globalThis.ZX_I18N?.initLocale === 'function') {
+  void globalThis.ZX_I18N.initLocale().then(() => {
+    globalThis.ZX_I18N?.applyDomI18n?.(document);
+  });
+}
 function stripEnMarkers(s, zh) {
   return panelHelpersApi.stripEnMarkers(s, zh);
 }
@@ -208,7 +229,7 @@ function openLegacyLargeCardFromNarrow(group, w, pinyin, gloss) {
     : keepEn && keepEn !== '待确认'
       ? keepEn
       : !ready
-        ? '还没好'
+        ? tr('status.notReady', 'Not ready yet')
         : '';
   const item = {
     word: w.word,
@@ -240,7 +261,7 @@ function upsertNarrowCardRow(group, w) {
       : typeof lex.gloss === 'string'
         ? lex.gloss
         : '';
-  const gloss = rawGloss && rawGloss !== '释义待确认' ? rawGloss : '';
+  const gloss = !isPendingGloss(rawGloss) ? rawGloss : '';
   const stateKey = keyFor({ word: w.word, pinyin }),
     wordState = states[stateKey]?.state || '';
   let rec = browseCardCache.get(cardKey);
@@ -268,12 +289,12 @@ function upsertNarrowCardRow(group, w) {
     const speakBtn = document.createElement('button');
     speakBtn.type = 'button';
     speakBtn.className = 'narrow-action speak-button';
-    speakBtn.textContent = '发音';
+    speakBtn.textContent = tr('common.pronounce', 'Listen');
     const learnBtn = document.createElement('button');
     learnBtn.type = 'button';
     learnBtn.className = 'narrow-action word-state-button';
     learnBtn.dataset.state = 'learning';
-    learnBtn.textContent = '在学';
+    learnBtn.textContent = tr('card.stateLearning', 'Learning');
     actions.append(speakBtn, learnBtn);
     card.append(trigger, actions);
     li.append(card);
@@ -362,7 +383,8 @@ function upsertNarrowCardRow(group, w) {
   rec.card.dataset.wordState = wordState;
   rec.name.textContent = w.word;
   rec.level.dataset.hsk = String(w.level === 'hsk');
-  rec.level.textContent = w.level === 'hsk' && w.hsk > 0 ? `HSK ${w.hsk}` : '常用';
+  rec.level.textContent =
+    w.level === 'hsk' && w.hsk > 0 ? `HSK ${w.hsk}` : tr('card.commonWord', 'Common');
   if (pinyin) {
     if (!rec.pyEl) {
       rec.pyEl = document.createElement('span');
@@ -393,7 +415,10 @@ function upsertNarrowCardRow(group, w) {
     }
     rec.glossEl = null;
   }
-  rec.speakBtn.setAttribute('aria-label', `发音 ${w.word}`);
+  rec.speakBtn.setAttribute(
+    'aria-label',
+    tr('card.pronounceWord', `Listen to ${w.word}`, { word: w.word })
+  );
   rec.learnBtn.setAttribute('aria-pressed', String(wordState === 'learning'));
   const isExpanded = expandedCardKey === cardKey;
   rec.trigger.setAttribute('aria-expanded', String(isExpanded));
@@ -491,7 +516,9 @@ function renderBrowseCards() {
       li.dataset.paragraphId = group.paragraphId;
       li.dataset.docOrder = String(group.docOrder);
       li.dataset.status = panelBilingualOn ? 'loading' : 'paused';
-      li.textContent = panelBilingualOn ? '本段处理中' : '已暂停翻译 · 点词查词可用';
+      li.textContent = panelBilingualOn
+        ? tr('browse.paragraphProcessing', 'Processing paragraph')
+        : tr('browse.paragraphPaused', 'Translation paused · Click words to look up');
       rows.push(li);
       continue;
     }
@@ -514,7 +541,7 @@ function renderBrowseCards() {
       li.dataset.paragraphId = group.paragraphId;
       li.dataset.docOrder = String(group.docOrder);
       li.dataset.status = 'ready-empty';
-      li.textContent = '本段无可学词';
+      li.textContent = tr('browse.paragraphNoWords', 'No study words in this paragraph');
       rows.push(li);
       continue;
     }
@@ -555,8 +582,11 @@ function renderOverview() {
   const ps = Object.values(rows),
     tokens = ps.flatMap((p) => p.tokens || []).filter((t) => /\p{Script=Han}/u.test(t.w));
   const unique = new Set(tokens.map((t) => t.w));
-  $('#overview-metrics').textContent =
-    `已处理 ${ps.length} 段 · ${tokens.length} 个词次 · ${unique.size} 个去重词`;
+  $('#overview-metrics').textContent = tr(
+    'panel.overviewMetrics',
+    '{paragraphs} paragraphs · {tokens} words · {unique} unique',
+    { paragraphs: ps.length, tokens: tokens.length, unique: unique.size }
+  );
   const lexiconByWord = new Map();
   for (const p of ps) {
     if (!p?.lexicon) continue;
@@ -568,10 +598,17 @@ function renderOverview() {
     const entry = lexiconByWord.get(t.w);
     return entry?.hsk > 0 && entry.hsk <= 4;
   }).length;
-  $('#coverage-line').textContent =
-    `HSK 4 词汇覆盖估算约 ${tokens.length ? Math.round((covered / tokens.length) * 100) : 0}%`;
-  $('#coverage-note').textContent =
-    `基于当前页 ${tokens.length} 个已处理词次（不含标点），${covered} 个词条标为 HSK 1–4；只统计可见且处理完成的段落。`;
+  const pct = tokens.length ? Math.round((covered / tokens.length) * 100) : 0;
+  $('#coverage-line').textContent = tr(
+    'panel.overviewCoverage',
+    'Estimated HSK 4 coverage: ~{pct}%',
+    { pct }
+  );
+  $('#coverage-note').textContent = tr(
+    'panel.overviewCoverageNote',
+    'Based on {tokens} processed words (excluding punctuation), {covered} marked HSK 1–4 across visible paragraphs.',
+    { tokens: tokens.length, covered }
+  );
 }
 function renderWordCardInto(host, item, cardKey) {
   const entry = item.lexicon || {};
@@ -586,9 +623,8 @@ function renderWordCardInto(host, item, cardKey) {
         ? entry.gloss
         : '';
   const glossVal =
-    (entry.gloss && entry.gloss !== '释义待确认'
-      ? entry.gloss
-      : meta?.gloss || rawGloss || item.gloss || '') || '释义待确认';
+    (!isPendingGloss(entry.gloss) ? entry.gloss : meta?.gloss || rawGloss || item.gloss || '') ||
+    tr('card.definitionPending', 'Definition pending');
   const hskNum = Number(entry.hsk || meta?.w?.hsk || item.hsk || 0);
   const isHsk = entry.hsk > 0 || meta?.w?.level === 'hsk' || item.level === 'hsk' || hskNum > 0;
 
@@ -605,7 +641,7 @@ function renderWordCardInto(host, item, cardKey) {
   const level = document.createElement('span');
   level.className = 'word-level expanded-level word-hsk';
   level.dataset.hsk = String(isHsk);
-  level.textContent = isHsk && hskNum > 0 ? `HSK ${hskNum}` : '常用';
+  level.textContent = isHsk && hskNum > 0 ? `HSK ${hskNum}` : tr('card.commonWord', 'Common');
   headLeft.append(title, level);
   const py = document.createElement('span');
   py.className = 'word-pinyin expanded-pinyin py';
@@ -617,8 +653,11 @@ function renderWordCardInto(host, item, cardKey) {
   const expSpeakBtn = document.createElement('button');
   expSpeakBtn.type = 'button';
   expSpeakBtn.className = 'narrow-action speak-button expanded-speak-btn';
-  expSpeakBtn.textContent = '发音';
-  expSpeakBtn.setAttribute('aria-label', `发音 ${wWord}`);
+  expSpeakBtn.textContent = tr('common.pronounce', 'Listen');
+  expSpeakBtn.setAttribute(
+    'aria-label',
+    tr('card.pronounceWord', `Listen to ${wWord}`, { word: wWord })
+  );
   expSpeakBtn.addEventListener('click', (e) => {
     e?.stopPropagation?.();
     try {
@@ -635,9 +674,12 @@ function renderWordCardInto(host, item, cardKey) {
   const collapseBtn = document.createElement('button');
   collapseBtn.type = 'button';
   collapseBtn.className = 'expanded-collapse-btn text-button';
-  collapseBtn.textContent = '收起';
+  collapseBtn.textContent = tr('common.collapse', 'Collapse');
   collapseBtn.setAttribute('aria-expanded', 'true');
-  collapseBtn.setAttribute('aria-label', `收起 ${wWord}`);
+  collapseBtn.setAttribute(
+    'aria-label',
+    tr('card.collapseWord', `Collapse ${wWord}`, { word: wWord })
+  );
   collapseBtn.addEventListener('click', (e) => {
     e?.stopPropagation?.();
     toggleCardExpansion(cardKey);
@@ -649,7 +691,7 @@ function renderWordCardInto(host, item, cardKey) {
   if (host.classList?.contains('large-card')) {
     const hsk = document.createElement('p');
     hsk.className = 'word-hsk';
-    hsk.textContent = hskNum > 0 ? `HSK ${hskNum}` : 'HSK 未收录';
+    hsk.textContent = hskNum > 0 ? `HSK ${hskNum}` : tr('card.notInHsk', 'Not in HSK');
     host.append(hsk);
   }
 
@@ -675,14 +717,25 @@ function renderWordCardInto(host, item, cardKey) {
     host.append(localNote);
   }
 
-  const quotaMsg = '今天的 AI 额度用完了，明早 8 点恢复';
-  const itemQuota = Boolean(item.dailyCap || item.sentenceEn === quotaMsg || latest?.dailyCap);
+  const quotaMsg = tr(
+    'status.quotaDaily',
+    "Today's free AI quota is used up. Resets at 00:00 UTC."
+  );
+  const itemQuota = Boolean(
+    item.dailyCap ||
+      item.sentenceEn === quotaMsg ||
+      item.sentenceEn === QUOTA_MSG ||
+      latest?.dailyCap
+  );
   const pendingSpecial =
-    item.sentenceEn === '还没好' || item.sentenceEn === '对齐失败' || item.sentenceEn === quotaMsg;
+    isNotReadyText(item.sentenceEn) ||
+    isAlignFailedText(item.sentenceEn) ||
+    item.sentenceEn === quotaMsg ||
+    item.sentenceEn === QUOTA_MSG;
   if (pendingSpecial || (itemQuota && !item.sentenceEn)) {
     const pending = document.createElement('p');
     pending.textContent =
-      itemQuota && item.sentenceEn !== '还没好' && item.sentenceEn !== '对齐失败'
+      itemQuota && !isNotReadyText(item.sentenceEn) && !isAlignFailedText(item.sentenceEn)
         ? quotaMsg
         : item.sentenceEn || quotaMsg;
     host.append(pending);
@@ -740,7 +793,7 @@ function renderWordCardInto(host, item, cardKey) {
 
   const exHost = document.createElement('section');
   exHost.className = 'offline-examples';
-  exHost.innerHTML = '<h3>离线例句</h3>';
+  exHost.innerHTML = `<h3>${tr('card.offlineExamples', 'Offline examples')}</h3>`;
   host.append(exHost);
 
   const currentKey = cardKey,
@@ -756,11 +809,11 @@ function renderWordCardInto(host, item, cardKey) {
       return;
     if (tagList.length) {
       tagHost.replaceChildren();
-      for (const t of tagList) {
+      for (const tag of tagList) {
         const b = document.createElement('span');
         b.className = 'tag-badge tag-ref';
-        b.textContent = `${t} · 参考`;
-        b.title = '来自开放词典标签，未经人工核对';
+        b.textContent = tr('card.tagRef', `${tag} · Ref`, { tag });
+        b.title = tr('card.tagRefTitle', 'From open dictionary tags; not manually verified');
         tagHost.append(b);
       }
     }
@@ -772,12 +825,12 @@ function renderWordCardInto(host, item, cardKey) {
       return;
     exHost.replaceChildren();
     const h = document.createElement('h3');
-    h.textContent = '离线例句';
+    h.textContent = tr('card.offlineExamples', 'Offline examples');
     exHost.append(h);
     if (!sents.length) {
       const p = document.createElement('p');
       p.className = 'offline-examples-empty';
-      p.textContent = '暂无离线例句';
+      p.textContent = tr('card.noOfflineExamples', 'No offline examples yet');
       exHost.append(p);
     } else
       for (const s of sents) {
@@ -805,9 +858,9 @@ function renderWordCardInto(host, item, cardKey) {
   const controls = document.createElement('div');
   controls.className = 'word-state-controls';
   for (const [state, label] of [
-    ['known', '认识'],
-    ['learning', '在学'],
-    ['ignored', '忽略'],
+    ['known', tr('card.stateKnown', 'Known')],
+    ['learning', tr('card.stateLearning', 'Learning')],
+    ['ignored', tr('card.stateIgnored', 'Ignore')],
   ]) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -830,7 +883,7 @@ function renderWordCardInto(host, item, cardKey) {
   const ai = document.createElement('section');
   ai.className = 'ai-box';
   const h = document.createElement('h3');
-  h.textContent = '本句 AI';
+  h.textContent = tr('card.aiHeading', 'AI for this sentence');
   ai.append(h);
   const text = document.createElement('p');
   text.className = 'ai-status';
@@ -839,12 +892,13 @@ function renderWordCardInto(host, item, cardKey) {
   text.setAttribute('aria-live', 'polite');
   text.textContent = itemQuota
     ? quotaMsg
-    : aiState?.text || '选择一个问题，回答会标为“AI 生成·待审”。';
+    : aiState?.text ||
+      tr('card.aiHint', 'Choose a prompt below. Answers are labeled "AI-generated · unverified".');
   ai.append(text);
   for (const [preset, label] of [
-    ['explain', '解释'],
-    ['examples', '例句'],
-    ['grammar', '语法'],
+    ['explain', tr('card.aiExplain', 'Explain')],
+    ['examples', tr('card.aiExamples', 'Examples')],
+    ['grammar', tr('card.aiGrammar', 'Grammar')],
   ]) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -853,7 +907,7 @@ function renderWordCardInto(host, item, cardKey) {
     b.title = itemQuota ? quotaMsg : '';
     b.addEventListener('click', async () => {
       if (itemQuota || aiStates.get(requestKey)?.pending) return;
-      const result = { pending: true, text: '正在请求…' };
+      const result = { pending: true, text: tr('card.aiLoading', 'Asking AI…') };
       aiStates.set(requestKey, result);
       renderCards();
       try {
@@ -870,7 +924,7 @@ function renderWordCardInto(host, item, cardKey) {
         const reqZh = pairInfo?.sentenceZh || item.sentenceZh || '';
         const rawEn =
           pairInfo?.sentenceEn || stripEnMarkers(item.sentenceEn || '', item.sentenceZh || '');
-        const reqEn = rawEn === '还没好' ? '' : rawEn;
+        const reqEn = isNotReadyText(rawEn) ? '' : rawEn;
         const response = await send({
           type: 'AI_REQUEST',
           payload: {
@@ -881,15 +935,18 @@ function renderWordCardInto(host, item, cardKey) {
             sentenceEn: reqEn,
             group: item.group || null,
             pageTitle: (item.pageTitle || '').slice(0, 200),
-            lang: 'en',
+            lang: globalThis.ZX_I18N?.getAiLang?.() || 'en',
           },
         });
         result.text =
           response?.ok && response.data?.text
-            ? `${response.data.text} · AI 生成·待审`
-            : response?.error?.message || 'AI 请求失败，请稍后重试';
+            ? tr('card.aiBadge', `${response.data.text} · AI-generated · unverified`, {
+                text: response.data.text,
+              })
+            : response?.error?.message ||
+              tr('card.aiFailed', 'AI request failed. Please try again later.');
       } catch {
-        result.text = '连接失败，请稍后重试';
+        result.text = tr('card.aiConnectRetry', 'Connection failed. Please try again later.');
       } finally {
         result.pending = false;
         if (
@@ -935,7 +992,12 @@ function renderWordCards() {
       li.dataset.tokenId = rec.tokenId;
       li.dataset.paragraphId = rec.paragraphId;
       const prevPy = rec.lexicon?.pinyin || rec.pinyin || '';
-      li.textContent = prevPy ? `‹ 上一个：${rec.word} ${prevPy}` : `‹ 上一个：${rec.word}`;
+      li.textContent = prevPy
+        ? tr('card.prevWordPinyin', `‹ Previous: ${rec.word} ${prevPy}`, {
+            word: rec.word,
+            pinyin: prevPy,
+          })
+        : tr('card.prevWord', `‹ Previous: ${rec.word}`, { word: rec.word });
       li.addEventListener('click', () => {
         active = rec;
         if (rec.paragraphId && rec.word) expandedCardKey = `${rec.paragraphId}::${rec.word}`;
@@ -988,7 +1050,7 @@ function renderWordCards() {
           : keepEn && keepEn !== '待确认'
             ? keepEn
             : !ready
-              ? '还没好'
+              ? tr('status.notReady', 'Not ready yet')
               : '';
         const tokId = String(meta.w.firstIndex);
         const link = Array.isArray(p.links) ? p.links.find((l) => String(l.t) === tokId) : null;
@@ -1015,11 +1077,11 @@ function renderWordCards() {
               : p.alignNote !== undefined
                 ? p.alignNote
                 : p.partial
-                  ? '部分未译'
+                  ? tr('status.partialUntranslated', 'Partially translated')
                   : link?.status === '待确认'
                     ? '待确认'
                     : !ready
-                      ? '还没好'
+                      ? tr('status.notReady', 'Not ready yet')
                       : '';
         item = {
           word: meta.w.word,
@@ -1083,7 +1145,11 @@ function syncPanelView() {
   if (panelView === 'wordbook') {
     const list = $('#wordbook-list');
     list.replaceChildren();
-    const labels = { known: '认识', learning: '在学', ignored: '忽略' };
+    const labels = {
+      known: tr('card.stateKnown', 'Known'),
+      learning: tr('card.stateLearning', 'Learning'),
+      ignored: tr('card.stateIgnored', 'Ignore'),
+    };
     for (const [key, value] of Object.entries(states)) {
       if (!labels[value.state]) continue;
       const row = document.createElement('li');
@@ -1105,7 +1171,10 @@ async function renderBallSettings() {
     list.replaceChildren();
     $('#ball-hidden-empty').hidden = saved['v5.ballHiddenSites'].length > 0;
     $('#ball-settings-status').textContent = saved['v5.ballDisabled']
-      ? '悬浮球已永久隐藏，可点击上方按钮恢复。'
+      ? tr(
+          'panel.ballDisabledNote',
+          'Floating button is permanently hidden. Click the button above to restore it.'
+        )
       : '';
     for (const host of saved['v5.ballHiddenSites']) {
       const row = document.createElement('li'),
@@ -1116,8 +1185,8 @@ async function renderBallSettings() {
       label.textContent = host;
       button.type = 'button';
       button.className = 'text-button';
-      button.textContent = '删除';
-      button.setAttribute('aria-label', '删除 ' + host);
+      button.textContent = tr('common.remove', 'Remove');
+      button.setAttribute('aria-label', tr('panel.removeHost', `Remove ${host}`, { host }));
       button.addEventListener('click', async () => {
         try {
           const current = await chrome.storage.local.get({ 'v5.ballHiddenSites': [] });
@@ -1125,14 +1194,20 @@ async function renderBallSettings() {
             'v5.ballHiddenSites': current['v5.ballHiddenSites'].filter((site) => site !== host),
           });
         } catch {
-          $('#ball-settings-status').textContent = '删除失败，请重试';
+          $('#ball-settings-status').textContent = tr(
+            'panel.removeFailed',
+            'Remove failed. Please try again.'
+          );
         }
       });
       row.append(label, button);
       list.append(row);
     }
   } catch {
-    $('#ball-settings-status').textContent = '设置读取失败，请重试';
+    $('#ball-settings-status').textContent = tr(
+      'panel.settingsLoadFailed',
+      'Failed to load settings. Please try again.'
+    );
   }
 }
 $('#entry-views')?.addEventListener('click', (event) => {
@@ -1146,8 +1221,8 @@ $('#entry-views')?.addEventListener('click', (event) => {
 $('#restore-ball')?.addEventListener('click', async () => {
   const reply = await send({ type: 'RESTORE_BALL', tabId });
   $('#ball-settings-status').textContent = reply?.ok
-    ? '本页悬浮球已恢复'
-    : '恢复失败，请在网页右键菜单中重试';
+    ? tr('panel.ballRestored', 'Floating button restored on this page')
+    : tr('panel.ballRestoreFailed', 'Could not restore. Try the page right-click menu.');
 });
 void renderBallSettings();
 function resetPage(text) {
@@ -1167,8 +1242,11 @@ function resetPage(text) {
   insertedCards.clear();
   $('#overview').hidden = true;
   if ($('#browse-layer')) $('#browse-layer').hidden = false;
+  const unavailableLabel = tr('status.pageUnavailable', 'Unavailable on this page');
   $('#overview-hint').textContent =
-    text === '此页暂不可用' ? '请打开一个中文网页。' : '打开一个中文网页即可开始';
+    text === unavailableLabel || text === '此页暂不可用'
+      ? tr('status.pageUnavailableHint', 'Open a Chinese web page.')
+      : tr('status.openChinesePage', 'Open a Chinese web page to get started');
   status(text);
   renderOverview();
   renderCards();
@@ -1182,7 +1260,11 @@ async function followActive() {
   tabId = t?.id || 0;
   tabUrl = t?.url || '';
   loading = t?.status === 'loading';
-  resetPage(available() ? '正在寻找本页中文段落…' : '此页暂不可用');
+  resetPage(
+    available()
+      ? tr('status.scanningPage', 'Looking for Chinese text on this page…')
+      : tr('status.pageUnavailable', 'Unavailable on this page')
+  );
   void refresh();
 }
 async function refresh() {
@@ -1193,12 +1275,13 @@ async function refresh() {
   try {
     r = await send({ type: 'GET_PANEL_STATE', tabId: id });
   } catch {
-    if (version === generation && id === tabId) status('等待本页');
+    if (version === generation && id === tabId)
+      status(tr('status.waitingPage', 'Waiting for page'));
     return;
   }
   if (version !== generation || id !== tabId) return;
   if (!r?.ok) {
-    status('等待本页');
+    status(tr('status.waitingPage', 'Waiting for page'));
     return;
   }
   if (typeof r.bilingualOn === 'boolean') {
@@ -1221,7 +1304,7 @@ async function refresh() {
   latest = r.doc;
   states = r.states || {};
   if (!latest) {
-    resetPage('打开一个中文网页即可开始');
+    resetPage(tr('status.openChinesePage', 'Open a Chinese web page to get started'));
     return;
   }
   const incomingSnap = r.doc?.viewport?.snapshotId;
@@ -1248,36 +1331,60 @@ async function refresh() {
   const error = bad?.error;
   const quota = Boolean(latest.dailyCap) || isQuota(bad);
   const alignFailed = !quota && isAlignFail(bad);
+  const waitSeconds = error?.retryDelay || error?.retryAfter || 60;
   const waiting =
     !quota && bad?.status === 'waiting'
-      ? `请求较多，排队中，约 ${error?.retryDelay || error?.retryAfter || 60} 秒后自动重试`
+      ? tr(
+          'status.rateLimitWait',
+          `High traffic — queued, retrying automatically in ~${waitSeconds}s`,
+          { seconds: waitSeconds }
+        )
       : '';
   const issue = quota
     ? QUOTA_MSG
     : waiting ||
-      (bad?.status === 'offline' ? '翻译代理无法连接' : alignFailed ? '对齐失败' : '翻译暂不可用');
+      (bad?.status === 'offline'
+        ? tr('status.proxyUnreachable', 'Cannot reach translation proxy')
+        : alignFailed
+          ? tr('status.alignFailed', 'Alignment failed')
+          : tr('status.translationUnavailable', 'Translation temporarily unavailable'));
   const showBad = quota || Boolean(bad);
   status(
     latest.noParagraphs
-      ? '未找到中文段落'
+      ? tr('status.noParagraphs', 'No Chinese paragraphs found')
       : showBad
-        ? `${issue} · 查词可用`
+        ? tr('status.quotaLookupSuffix', `${issue} · Word lookup available`, { msg: issue })
         : p.length || latest.cards?.paragraphs?.length
-          ? '已连接本页'
-          : '正在寻找本页中文段落…',
+          ? tr('status.connectedPage', 'Connected')
+          : tr('status.scanningPage', 'Looking for Chinese text on this page…'),
     showBad
   );
+  const hostName = error?.host || tr('status.proxyCloudDefault', 'Contextual cloud proxy');
   $('#overview-hint').textContent = latest.noParagraphs
-    ? '滚动或页面加载更多内容后会自动继续检测。'
+    ? tr('status.noParagraphsHint', 'It will keep watching as you scroll or as new content loads.')
     : !showBad
-      ? '点击正文词语即可查词。'
+      ? tr('status.clickWordHint', 'Click any word in the article to look it up.')
       : quota || waiting
-        ? `${quota ? QUOTA_MSG : waiting} · 查词可用`
+        ? tr('status.quotaLookupSuffix', `${quota ? QUOTA_MSG : waiting} · Word lookup available`, {
+            msg: quota ? QUOTA_MSG : waiting,
+          })
         : bad.status === 'offline'
-          ? `无法连接 ${error?.host || '翻译代理'}。中国大陆网络可能无法访问 workers.dev；可在设置里更换代理。点击正文词语仍可查词。`
+          ? tr(
+              'status.proxyUnreachablePanel',
+              `Cannot reach ${hostName}. You can change the proxy in Settings. Clicking words still works.`,
+              { host: hostName }
+            )
           : alignFailed
-            ? '对齐失败 · 查词可用'
-            : error?.message || '翻译暂不可用。点击正文词语仍可查词。';
+            ? tr(
+                'status.quotaLookupSuffix',
+                `${tr('status.alignFailed', 'Alignment failed')} · Word lookup available`,
+                { msg: tr('status.alignFailed', 'Alignment failed') }
+              )
+            : error?.message ||
+              tr(
+                'status.translationUnavailableLookupOk',
+                'Translation temporarily unavailable. Word lookup still works.'
+              );
   renderOverview();
   if (latest.lastWord && !dismissedLastWord) {
     active = latest.lastWord;
@@ -1356,8 +1463,13 @@ function applyPanelCards(m) {
       }
     }
   }
-  if (m.cards?.paragraphs?.length && $('#page-status').textContent === '正在寻找本页中文段落…')
-    status('已连接本页');
+  if (
+    m.cards?.paragraphs?.length &&
+    ($('#page-status').textContent ===
+      tr('status.scanningPage', 'Looking for Chinese text on this page…') ||
+      $('#page-status').textContent === '正在寻找本页中文段落…')
+  )
+    status(tr('status.connectedPage', 'Connected'));
 }
 chrome.runtime.onMessage.addListener((m) => {
   if (m.type === 'BILINGUAL_STATE' && typeof m.bilingualOn === 'boolean') {
@@ -1504,7 +1616,7 @@ chrome.runtime.onMessage.addListener((m) => {
           : typeof lex.gloss === 'string'
             ? lex.gloss
             : '';
-      const gloss = rawGloss && rawGloss !== '释义待确认' ? rawGloss : '';
+      const gloss = !isPendingGloss(rawGloss) ? rawGloss : '';
       const hsk = Number(item.hsk || lex.hsk || 0);
       const freqRank = Number(item.freqRank || lex.freqRank || 0);
       const level =
@@ -1562,19 +1674,19 @@ chrome.runtime.onMessage.addListener((m) => {
     const isPendingUpdate = Boolean(
       incomingKey &&
         pendingAlignments.has(incomingKey) &&
-        item.sentenceEn !== '还没好' &&
-        item.alignNote !== '还没好'
+        !isNotReadyText(item.sentenceEn) &&
+        !isNotReadyText(item.alignNote)
     );
     const isExplicitUpdate = Boolean(m.isUpdate || m.update || item.isUpdate);
     if (isPendingUpdate || isExplicitUpdate || isPanelClick) {
       if (isPendingUpdate) pendingAlignments.delete(incomingKey);
-      else if (item.sentenceEn === '还没好' || item.alignNote === '还没好') {
+      else if (isNotReadyText(item.sentenceEn) || isNotReadyText(item.alignNote)) {
         if (incomingKey) pendingAlignments.add(incomingKey);
       }
       if (expandedCardKey !== incomingKey) {
         return;
       }
-    } else if (item.sentenceEn === '还没好' || item.alignNote === '还没好') {
+    } else if (isNotReadyText(item.sentenceEn) || isNotReadyText(item.alignNote)) {
       if (incomingKey) pendingAlignments.add(incomingKey);
     }
     dismissedLastWord = false;
@@ -1584,7 +1696,10 @@ chrome.runtime.onMessage.addListener((m) => {
     $('#overview').hidden = true;
     if (item.dailyCap || item.sentenceEn === QUOTA_MSG || latest?.dailyCap) {
       if (latest) latest.dailyCap = true;
-      status(`${QUOTA_MSG} · 查词可用`, true);
+      status(
+        tr('status.quotaLookupSuffix', `${QUOTA_MSG} · Word lookup available`, { msg: QUOTA_MSG }),
+        true
+      );
     }
     if (pendingPanelCards) {
       const pending = pendingPanelCards;
@@ -1595,7 +1710,8 @@ chrome.runtime.onMessage.addListener((m) => {
     renderCards();
   }
   if (m.type === 'PAGE_UPDATED') void refresh();
-  if (m.type === 'PAGE_ERROR') resetPage(m.message || '此页暂不可用');
+  if (m.type === 'PAGE_ERROR')
+    resetPage(m.message || tr('status.pageUnavailable', 'Unavailable on this page'));
   if (m.type === 'PANEL_HOVER') {
     document
       .querySelectorAll('.word-token.is-active,.narrow-card.is-active')
@@ -1609,6 +1725,18 @@ chrome.runtime.onMessage.addListener((m) => {
   }
 });
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (
+    area === 'local' &&
+    changes['v5.uiLocale'] &&
+    typeof globalThis.ZX_I18N?.loadLocale === 'function'
+  ) {
+    void globalThis.ZX_I18N.loadLocale(changes['v5.uiLocale'].newValue).then(() => {
+      globalThis.ZX_I18N.applyDomI18n?.(document);
+      renderOverview();
+      renderCards();
+      void renderBallSettings();
+    });
+  }
   if (area === 'local' && (changes['v5.ballDisabled'] || changes['v5.ballHiddenSites']))
     void renderBallSettings();
   if (area === 'local' && changes['v5.bilingualOn']) {
@@ -1630,13 +1758,17 @@ chrome.tabs.onUpdated.addListener((id, change, t) => {
   if (change.status === 'loading') {
     tabUrl = t?.url || change.url || tabUrl;
     loading = true;
-    resetPage(available() ? '正在寻找本页中文段落…' : '此页暂不可用');
+    resetPage(
+      available()
+        ? tr('status.scanningPage', 'Looking for Chinese text on this page…')
+        : tr('status.pageUnavailable', 'Unavailable on this page')
+    );
   }
   if (change.status === 'complete') {
     tabUrl = t?.url || change.url || tabUrl;
     loading = false;
     if (available()) void refresh();
-    else resetPage('此页暂不可用');
+    else resetPage(tr('status.pageUnavailable', 'Unavailable on this page'));
   }
 });
 void followActive();

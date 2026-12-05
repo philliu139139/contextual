@@ -200,8 +200,16 @@
     'about',
   ]);
 
+  function isPendingGloss(gloss) {
+    if (!gloss) return true;
+    const g = String(gloss).trim();
+    if (!g || g === '释义待确认' || g === 'Definition pending') return true;
+    return typeof root.ZX_I18N?.t === 'function' && g === root.ZX_I18N.t('card.definitionPending');
+  }
+
   function glossContentSenses(entry) {
     const gloss = String(entry?.gloss || (entry?.entries && entry.entries[0]?.gloss) || '');
+    if (isPendingGloss(gloss)) return [];
     const senses = [];
     for (const part of gloss.split(/[;；]/)) {
       const cleaned = part
@@ -320,6 +328,7 @@
 
   function glossContentWords(entry) {
     const gloss = String(entry?.gloss || (entry?.entries && entry.entries[0]?.gloss) || '');
+    if (isPendingGloss(gloss)) return [];
     const words = [];
     const seen = new Set();
     for (const part of gloss.split(/[;；]/)) {
@@ -457,6 +466,7 @@
 
   function glossAnchors(entry) {
     const gloss = String(entry?.gloss || (entry?.entries && entry.entries[0]?.gloss) || '');
+    if (isPendingGloss(gloss)) return [];
     const phrases = [];
     const words = [];
     const seen = new Set();
@@ -786,7 +796,15 @@
     for (const w of words || []) {
       if (!w) continue;
       const cur = out[w];
-      if (cur && cur.gloss && cur.gloss !== '释义待确认') continue;
+      if (
+        cur &&
+        cur.gloss &&
+        cur.gloss !== '释义待确认' &&
+        cur.gloss !== 'Definition pending' &&
+        cur.gloss !==
+          (typeof root.ZX_I18N?.t === 'function' ? root.ZX_I18N.t('card.definitionPending') : '')
+      )
+        continue;
       out[w] = lookupFn(w, dict);
     }
     return out;
@@ -909,6 +927,8 @@
   }
 
   function wordAlignNote(p, tokenId) {
+    const tr = (key, fallback) =>
+      typeof root.ZX_I18N?.t === 'function' ? root.ZX_I18N.t(key) : fallback;
     if (!p) return '';
     const id = String(tokenId ?? '');
     const linked = (p?.links || []).some((l) => String(l.t) === id && l.e);
@@ -917,9 +937,9 @@
       (p.alignmentReady === false || p.status === 'translated' || p.status === 'fallback') &&
       p.status !== 'ok' &&
       p.status !== 'align_failed';
-    if (waiting) return '还没好';
+    if (waiting) return tr('status.notReady', 'Not ready yet');
     if (p.status === 'ok' || p.alignmentReady) {
-      if (p.partial) return '部分未译';
+      if (p.partial) return tr('status.partialUntranslated', 'Partially translated');
       const raw = (p?.links || []).find((l) => String(l.t) === id);
       if (raw && (raw.status === '待确认' || !raw.e)) {
         return raw.status === '待确认' ? '待确认' : '';

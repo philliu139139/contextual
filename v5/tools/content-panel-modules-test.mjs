@@ -50,7 +50,7 @@ assert.equal(prog.found, 2);
 assert.equal(prog.hskFound, 1);
 
 const errTxt = ph.paragraphErrorText('p1', { dailyCap: true, paragraphs: {} });
-assert.match(errTxt, /翻译失败/);
+assert.match(errTxt, /Translation failed/);
 
 const summary = ph.browseLoadingSummary(
   [{ status: 'ready', words: [{ word: '茶' }] }],

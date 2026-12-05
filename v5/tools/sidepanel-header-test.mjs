@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const src=fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8');
 assert.ok(src.includes('rec.lexicon?.pinyin')||src.includes('(rec.lexicon||{}).pinyin'),
   'compact chips must read lexicon.pinyin');
-assert.ok(src.includes('‹ 上一个：'),'history strip must use 上一个 prefix');
+assert.ok(src.includes('‹ Previous:'),'history strip must use Previous prefix');
 assert.ok(!/rec\.word\} · \$\{rec\.pinyin\|\|'拼音待确认'\}/.test(src),
   'must never fall back to 拼音待确认 in the history strip');
 

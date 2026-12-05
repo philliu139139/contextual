@@ -214,14 +214,14 @@ await runTest('2. 待对齐状态展示 还没好，对齐完成后展示整句�
       tokenId: '0',
       paragraphId: 'p1',
       sentenceZh: '茶是传统饮料。',
-      sentenceEn: '还没好',
+      sentenceEn: 'Not ready yet',
       lexicon: { pinyin: 'chá', gloss: 'tea' },
     },
   });
   await tick(20);
 
   let card = elements.get('#display-word-list')?.querySelector('.card-expanded-area');
-  assert.ok(card.children.some((c) => textOf(c) === '还没好'), '首屏保持 还没好');
+  assert.ok(card.children.some((c) => textOf(c) === 'Not ready yet'), '首屏保持 还没好');
   assert.ok(card.children.some((c) => textOf(c) === 'tea'), '本地释义立刻就绪');
 
   // Align finishes
@@ -242,7 +242,7 @@ await runTest('2. 待对齐状态展示 还没好，对齐完成后展示整句�
   await tick(20);
 
   card = elements.get('#display-word-list')?.querySelector('.card-expanded-area');
-  assert.ok(!card.children.some((c) => textOf(c) === '还没好'), '对齐后 还没好 被清除');
+  assert.ok(!card.children.some((c) => textOf(c) === 'Not ready yet'), '对齐后 还没好 被清除');
   const sent = card.querySelector('.sentence-en');
   assert.ok(sent, '英文整句渲染');
   assert.equal(sent.querySelector('.sentence-en-hit')?.textContent, 'Tea');
@@ -343,13 +343,13 @@ await runTest('4. 切换卡后旧卡 AI 响应不覆写新卡', async () => {
 
   let cardA = elements.get('#display-word-list')?.querySelector('.card-expanded-area');
   const aiBox = cardA.querySelector('.ai-box');
-  const explainBtn = aiBox.querySelectorAll('button').find((b) => b.textContent === '解释');
+  const explainBtn = aiBox.querySelectorAll('button').find((b) => b.textContent === 'Explain');
   assert.ok(explainBtn, '解释按钮存在');
 
   // Trigger AI request on Card A
   void explainBtn.handlers.click();
   await tick(10);
-  assert.equal(cardA.querySelector('.ai-status')?.textContent, '正在请求…');
+  assert.equal(cardA.querySelector('.ai-status')?.textContent, 'Asking AI…');
 
   // User switches to Card B (文化)
   listeners.message({
@@ -387,7 +387,7 @@ await runTest('5. 切换卡或收起后，旧卡异步对齐更新不覆写新�
     tabId: 1,
     item: {
       word: '茶', tokenId: '0', paragraphId: 'p1',
-      sentenceZh: '茶是饮料。', sentenceEn: '还没好',
+      sentenceZh: '茶是饮料。', sentenceEn: 'Not ready yet',
       lexicon: { pinyin: 'chá', gloss: 'tea' },
     },
   });
@@ -427,7 +427,7 @@ await runTest('5. 切换卡或收起后，旧卡异步对齐更新不覆写新�
     tabId: 1,
     item: {
       word: '咖啡', tokenId: '2', paragraphId: 'p2',
-      sentenceZh: '咖啡很苦。', sentenceEn: '还没好',
+      sentenceZh: '咖啡很苦。', sentenceEn: 'Not ready yet',
       lexicon: { pinyin: 'kā fēi', gloss: 'coffee' },
     },
   });

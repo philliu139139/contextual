@@ -91,7 +91,7 @@ async function worker() {
     const result = await runOne(name);
     results.push(result);
     if (!result.ok) {
-      const tail = result.output.split('\n').slice(-6).join('\n  ');
+      const tail = result.output.split('\n').slice(-20).join('\n  ');
       console.error(
         `FAIL ${result.name} (${result.timedOut ? 'TIMEOUT' : `exit ${result.code}`}, ${result.ms}ms)\n  ${tail}`
       );

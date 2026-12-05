@@ -3,7 +3,7 @@
 // 2. Translation block contains no duplicated Chinese characters.
 // 3. Original paragraph remains in-place, original links/innerHTML preserved without Chinese duplication.
 // 4. Partial streaming and error text strip markers (【n】, [Sn], [n] <= expectedCount) while preserving citation [23].
-// 5. Error state displays stripped existing English + small "翻译失败，稍后重试".
+// 5. Error state displays stripped existing English + small "Translation failed. Please retry later.".
 // 6. Wide card / side panel can still extract containing sentence English for clicked word.
 // 7. Bilingual toggle off hides the translation block without affecting original paragraph.
 import assert from 'node:assert/strict';
@@ -484,8 +484,8 @@ await test('3b. Model list numbering is stripped on the page and source numberin
   assert.match(owned.getLine().textContent, /^1\. Tea originated/);
 });
 
-// 3. Partial streaming strips markers and error residual keeps English + shows "翻译失败，稍后重试"
-await test('3. Partial streaming and error residual strip markers and show "翻译失败，稍后重试"', async () => {
+// 3. Partial streaming strips markers and error residual keeps English + shows "Translation failed. Please retry later."
+await test('3. Partial streaming and error residual strip markers and show "Translation failed. Please retry later."', async () => {
   let finishReq;
   const zh = '中国茶文化历史悠久。饮茶强身健体。维基百科[23]对此有记载。';
   const env = createContentEnv({
@@ -523,10 +523,10 @@ await test('3. Partial streaming and error residual strip markers and show "翻�
   assert.equal(/【\s*\d+\s*】|\[\s*2\s*\]/.test(line.textContent), false, 'Retained error English has no markers');
   assert.ok(line.textContent.includes('[23]'), 'Retained error English preserves [23]');
 
-  // Status note shows "翻译失败，稍后重试"
+  // Status note shows "Translation failed. Please retry later."
   const status = env.getStatus();
   assert.ok(status, 'Status element must exist');
-  assert.ok(status.textContent.includes('翻译失败，稍后重试'), `Status must include "翻译失败，稍后重试", got "${status.textContent}"`);
+  assert.ok(status.textContent.includes('Translation failed. Please retry later.'), `Status must include "Translation failed. Please retry later.", got "${status.textContent}"`);
 });
 
 // 4. Wide card / side panel can still extract single sentence English using sentencePairs
@@ -633,7 +633,7 @@ await test('5. Bilingual toggle off hides translation block cleanly', async () =
   assert.ok(env.el.textContent.includes('中国茶文化历史悠久。'));
 });
 
-// 6. Render failure (data.status === 'error') preserves stripped residual English, shows "翻译失败，稍后重试", and retry recovers
+// 6. Render failure (data.status === 'error') preserves stripped residual English, shows "Translation failed. Please retry later.", and retry recovers
 await test('6. Render failure preserves stripped residual English and recovers on retry', async () => {
   let callCount = 0;
   let finishReq;
@@ -670,7 +670,7 @@ await test('6. Render failure preserves stripped residual English and recovers o
   assert.equal(line.textContent, 'First sentence. Second');
   assert.equal(/【\s*\d+\s*】|\[\s*2\s*\]/.test(line.textContent), false);
   const status = env.getStatus();
-  assert.ok(status.textContent.includes('翻译失败，稍后重试'));
+  assert.ok(status.textContent.includes('Translation failed. Please retry later.'));
   const retryBtn = env.getHost().shadowRoot.querySelector('.retry');
   assert.ok(retryBtn, 'Retry button must appear on render failure');
   for (const fn of retryBtn.handlers.click || []) await fn();
