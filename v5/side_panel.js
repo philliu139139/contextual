@@ -135,6 +135,19 @@ const isPendingGloss = (g) =>
   g === '释义待确认' ||
   g === 'Definition pending' ||
   g === tr('card.definitionPending', 'Definition pending');
+const formatGloss = (raw) => {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const loc = globalThis.ZX_I18N?.getLocale?.() || 'en';
+  if (loc === 'zh-CN') return s;
+  return s.replace(/\s*；\s*/g, '; ').replace(/\s{2,}/g, ' ');
+};
+const formatMeasure = (raw) => {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const val = s.replace(/^量词[：:]\s*/, '');
+  return tr('card.measureWord', `Measure word: ${val}`, { value: val });
+};
 const panelHelpersApi =
   typeof ZX_PANEL_HELPERS !== 'undefined'
     ? ZX_PANEL_HELPERS
@@ -194,8 +207,21 @@ function scrollHighlightIntoView(mark) {
 globalThis.scrollHighlightIntoView = scrollHighlightIntoView;
 
 function status(text, offline = false) {
-  $('#page-status').textContent = text;
-  $('#page-status').dataset.state = offline ? 'offline' : '';
+  const el = $('#page-status');
+  if (!el) return;
+  el.textContent = text;
+  if (el.dataset) {
+    el.dataset.state = offline ? 'offline' : '';
+    const quiet =
+      !offline &&
+      (text === tr('status.connectedPage', 'Connected') ||
+        text === 'Connected' ||
+        text === '已连接本页' ||
+        text === tr('status.scanningPage', 'Looking for Chinese text on this page…') ||
+        text === '正在寻找本页中文段落…' ||
+        text === tr('status.waitingPage', 'Waiting for page'));
+    el.dataset.quiet = quiet ? 'true' : 'false';
+  }
 }
 function cardsProgress(cards) {
   return panelHelpersApi.cardsProgress(cards);
@@ -261,7 +287,7 @@ function upsertNarrowCardRow(group, w) {
       : typeof lex.gloss === 'string'
         ? lex.gloss
         : '';
-  const gloss = !isPendingGloss(rawGloss) ? rawGloss : '';
+  const gloss = !isPendingGloss(rawGloss) ? formatGloss(rawGloss) : '';
   const stateKey = keyFor({ word: w.word, pinyin }),
     wordState = states[stateKey]?.state || '';
   let rec = browseCardCache.get(cardKey);
@@ -469,6 +495,10 @@ function updateBrowseLoadingBox() {
   if (loadingBox.dataset) {
     loadingBox.dataset.state = summary.error ? 'error' : '';
     loadingBox.dataset.paused = !panelBilingualOn ? 'true' : 'false';
+    const hasWords = paragraphs.some((g) => Array.isArray(g.words) && g.words.length > 0);
+    const anyPending = paragraphs.some((g) => g.status === 'loading' || g.status === 'error');
+    loadingBox.dataset.quiet =
+      panelBilingualOn && !summary.error && hasWords && !anyPending ? 'true' : 'false';
   }
 }
 function renderBrowseCards() {
@@ -697,12 +727,13 @@ function renderWordCardInto(host, item, cardKey) {
 
   const glossSec = document.createElement('p');
   glossSec.className = 'word-gloss expanded-gloss gloss';
-  glossSec.textContent = glossVal;
+  glossSec.textContent = formatGloss(glossVal);
   host.append(glossSec);
 
   if (entry.measure) {
     const measure = document.createElement('p');
-    measure.textContent = entry.measure;
+    measure.className = 'word-measure';
+    measure.textContent = formatMeasure(entry.measure);
     host.append(measure);
   }
 
@@ -784,7 +815,7 @@ function renderWordCardInto(host, item, cardKey) {
     host.append(sent);
   }
 
-  if (item.alignNote) {
+  if (item.alignNote && item.alignNote !== '待确认') {
     const note = document.createElement('p');
     note.className = 'align-note';
     note.textContent = item.alignNote;
@@ -1119,6 +1150,8 @@ function renderCards() {
 function syncPanelView() {
   const views = $('#entry-views');
   const browse = $('#browse-layer');
+  const wordsTab = $('#overview-toggle');
+  if (wordsTab?.setAttribute) wordsTab.setAttribute('aria-pressed', String(panelView === 'cards'));
   if (!views?.querySelectorAll) return;
   for (const button of views.querySelectorAll('button'))
     button.setAttribute('aria-pressed', String(button.dataset.panelView === panelView));
@@ -1324,10 +1357,12 @@ async function refresh() {
   const p = Object.values(rows);
   const isQuota = (x) => ['daily_cap', 'quota_exhausted'].includes(x?.error?.code);
   const isAlignFail = (x) => x?.status === 'align_failed' || x?.error?.code === 'align_failed';
+  const allFallback = p.length > 0 && p.every((x) => x?.status === 'fallback');
   const bad =
     p.find(isQuota) ||
     p.find((x) => x.status === 'offline' || x.status === 'error' || x.status === 'align_failed') ||
-    p.find((x) => x.status === 'waiting');
+    p.find((x) => x.status === 'waiting') ||
+    (allFallback ? p[0] : null);
   const error = bad?.error;
   const quota = Boolean(latest.dailyCap) || isQuota(bad);
   const alignFailed = !quota && isAlignFail(bad);
@@ -1386,11 +1421,17 @@ async function refresh() {
                 'Translation temporarily unavailable. Word lookup still works.'
               );
   renderOverview();
+  let expandedFromLastWord = false;
   if (latest.lastWord && !dismissedLastWord) {
     active = latest.lastWord;
     queue = [...queue.filter((x) => x.word !== active.word), active];
+    if (!expandedCardKey && panelView === 'cards') {
+      handlePanelWord(latest.lastWord);
+      expandedFromLastWord = true;
+    }
   }
   renderCards();
+  if (expandedFromLastWord) scrollExpandedCardIntoView();
 }
 function showOverview() {
   panelView = 'cards';
@@ -1471,6 +1512,150 @@ function applyPanelCards(m) {
   )
     status(tr('status.connectedPage', 'Connected'));
 }
+function scrollExpandedCardIntoView() {
+  if (!expandedCardKey) return;
+  const row = browseCardCache.get(expandedCardKey)?.li;
+  if (row && typeof row.scrollIntoView === 'function') {
+    try {
+      row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch {
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  }
+}
+function handlePanelWord(item, m) {
+  if (!latest)
+    latest = {
+      docId: m?.docId || 'doc',
+      paragraphs: {},
+      cards: { paragraphs: [] },
+      progress: null,
+      paragraphErrors: {},
+    };
+  if (!latest.cards) latest.cards = { paragraphs: [] };
+  if (!Array.isArray(latest.cards.paragraphs)) latest.cards.paragraphs = [];
+  const word = item.word;
+  let targetGroup = null,
+    targetWord = null;
+  if (item.paragraphId) {
+    const g = latest.cards.paragraphs.find((p) => p.paragraphId === item.paragraphId);
+    if (g && Array.isArray(g.words)) {
+      const w = g.words.find((w) => w.word === word);
+      if (w) {
+        targetGroup = g;
+        targetWord = w;
+      }
+    }
+  }
+  if (!targetWord) {
+    for (const g of latest.cards.paragraphs) {
+      if (Array.isArray(g.words)) {
+        const w = g.words.find((w) => w.word === word);
+        if (w) {
+          targetGroup = g;
+          targetWord = w;
+          break;
+        }
+      }
+    }
+  }
+  if (targetWord && targetGroup) {
+    expandedCardKey = `${targetGroup.paragraphId}::${targetWord.word}`;
+  } else {
+    let pid = item.paragraphId;
+    let docOrder = null;
+    if (Number.isFinite(item.docOrder)) docOrder = Number(item.docOrder);
+    else if (Number.isFinite(m?.docOrder)) docOrder = Number(m.docOrder);
+    else if (pid && latest.cards?.paragraphs) {
+      const eg = latest.cards.paragraphs.find((g) => g.paragraphId === pid);
+      if (eg && Number.isFinite(eg.docOrder)) docOrder = Number(eg.docOrder);
+    }
+    if (
+      docOrder === null &&
+      pid &&
+      latest.paragraphs?.[pid] &&
+      Number.isFinite(latest.paragraphs[pid].docOrder)
+    ) {
+      docOrder = Number(latest.paragraphs[pid].docOrder);
+    }
+    if (
+      docOrder === null &&
+      pid &&
+      latest.cardOrder?.order?.[pid] !== undefined &&
+      Number.isFinite(Number(latest.cardOrder.order[pid]))
+    ) {
+      docOrder = Number(latest.cardOrder.order[pid]);
+    }
+    if (
+      docOrder === null &&
+      pid &&
+      latest.cardOrder?.contentOrders?.[pid] !== undefined &&
+      Number.isFinite(Number(latest.cardOrder.contentOrders[pid]))
+    ) {
+      docOrder = Number(latest.cardOrder.contentOrders[pid]);
+    }
+    if (docOrder === null && typeof pid === 'string') {
+      const match = /^p(\d+)$/i.exec(pid);
+      if (match) docOrder = Number(match[1]);
+    }
+    if (docOrder === null) docOrder = 0;
+    if (!pid) pid = `p_${docOrder}`;
+    let firstIndex = 0;
+    if (Number.isFinite(item.firstIndex)) firstIndex = Number(item.firstIndex);
+    else if (Number.isFinite(Number(item.tokenId))) firstIndex = Number(item.tokenId);
+    else if (Number.isFinite(item.token?.i)) firstIndex = Number(item.token.i);
+    else if (Number.isFinite(item.token?.firstIndex)) firstIndex = Number(item.token.firstIndex);
+    const lex = item.lexicon || latest.paragraphs?.[pid]?.lexicon?.[word] || {};
+    const pinyin =
+      typeof item.pinyin === 'string' && item.pinyin
+        ? item.pinyin
+        : typeof lex.pinyin === 'string'
+          ? lex.pinyin
+          : '';
+    const rawGloss =
+      typeof item.gloss === 'string' && item.gloss
+        ? item.gloss
+        : typeof lex.gloss === 'string'
+          ? lex.gloss
+          : '';
+    const gloss = !isPendingGloss(rawGloss) ? formatGloss(rawGloss) : '';
+    const hsk = Number(item.hsk || lex.hsk || 0);
+    const freqRank = Number(item.freqRank || lex.freqRank || 0);
+    const level =
+      item.level || (hsk > 0 ? 'hsk' : freqRank > 0 && freqRank <= 5000 ? 'common' : 'common');
+    const wordObj = { word, firstIndex, pinyin, gloss, level, hsk, freqRank };
+    let group = latest.cards.paragraphs.find((g) => g.paragraphId === pid);
+    if (group) {
+      if (!Array.isArray(group.words)) group.words = [];
+      const idx = group.words.findIndex((w) => w.word === word);
+      if (idx >= 0) {
+        group.words[idx] = { ...group.words[idx], ...wordObj };
+      } else {
+        group.words.push(wordObj);
+        group.words.sort((a, b) => (Number(a.firstIndex) || 0) - (Number(b.firstIndex) || 0));
+      }
+      if (group.status !== 'ready') group.status = 'ready';
+    } else {
+      group = { paragraphId: pid, docOrder, status: 'ready', words: [wordObj] };
+      latest.cards.paragraphs.push(group);
+    }
+    latest.cards.paragraphs.sort((a, b) => (Number(a.docOrder) || 0) - (Number(b.docOrder) || 0));
+    if (!latest.paragraphs) latest.paragraphs = {};
+    if (!latest.paragraphs[pid])
+      latest.paragraphs[pid] = { paragraphId: pid, docOrder, lexicon: {} };
+    if (!latest.paragraphs[pid].lexicon) latest.paragraphs[pid].lexicon = {};
+    latest.paragraphs[pid].lexicon[word] = {
+      ...(latest.paragraphs[pid].lexicon[word] || {}),
+      ...lex,
+      pinyin,
+      gloss,
+      hsk,
+      freqRank,
+    };
+    insertedCards.set(`${pid}::${word}`, { pid, docOrder, wordObj });
+    expandedCardKey = `${pid}::${word}`;
+  }
+}
 chrome.runtime.onMessage.addListener((m) => {
   if (m.type === 'BILINGUAL_STATE' && typeof m.bilingualOn === 'boolean') {
     panelBilingualOn = m.bilingualOn;
@@ -1520,139 +1705,6 @@ chrome.runtime.onMessage.addListener((m) => {
     applyPanelCards(m);
     renderCards();
     return;
-  }
-  function handlePanelWord(item, m) {
-    if (!latest)
-      latest = {
-        docId: m?.docId || 'doc',
-        paragraphs: {},
-        cards: { paragraphs: [] },
-        progress: null,
-        paragraphErrors: {},
-      };
-    if (!latest.cards) latest.cards = { paragraphs: [] };
-    if (!Array.isArray(latest.cards.paragraphs)) latest.cards.paragraphs = [];
-    const word = item.word;
-    let targetGroup = null,
-      targetWord = null;
-    if (item.paragraphId) {
-      const g = latest.cards.paragraphs.find((p) => p.paragraphId === item.paragraphId);
-      if (g && Array.isArray(g.words)) {
-        const w = g.words.find((w) => w.word === word);
-        if (w) {
-          targetGroup = g;
-          targetWord = w;
-        }
-      }
-    }
-    if (!targetWord) {
-      for (const g of latest.cards.paragraphs) {
-        if (Array.isArray(g.words)) {
-          const w = g.words.find((w) => w.word === word);
-          if (w) {
-            targetGroup = g;
-            targetWord = w;
-            break;
-          }
-        }
-      }
-    }
-    if (targetWord && targetGroup) {
-      expandedCardKey = `${targetGroup.paragraphId}::${targetWord.word}`;
-    } else {
-      let pid = item.paragraphId;
-      let docOrder = null;
-      if (Number.isFinite(item.docOrder)) docOrder = Number(item.docOrder);
-      else if (Number.isFinite(m?.docOrder)) docOrder = Number(m.docOrder);
-      else if (pid && latest.cards?.paragraphs) {
-        const eg = latest.cards.paragraphs.find((g) => g.paragraphId === pid);
-        if (eg && Number.isFinite(eg.docOrder)) docOrder = Number(eg.docOrder);
-      }
-      if (
-        docOrder === null &&
-        pid &&
-        latest.paragraphs?.[pid] &&
-        Number.isFinite(latest.paragraphs[pid].docOrder)
-      ) {
-        docOrder = Number(latest.paragraphs[pid].docOrder);
-      }
-      if (
-        docOrder === null &&
-        pid &&
-        latest.cardOrder?.order?.[pid] !== undefined &&
-        Number.isFinite(Number(latest.cardOrder.order[pid]))
-      ) {
-        docOrder = Number(latest.cardOrder.order[pid]);
-      }
-      if (
-        docOrder === null &&
-        pid &&
-        latest.cardOrder?.contentOrders?.[pid] !== undefined &&
-        Number.isFinite(Number(latest.cardOrder.contentOrders[pid]))
-      ) {
-        docOrder = Number(latest.cardOrder.contentOrders[pid]);
-      }
-      if (docOrder === null && typeof pid === 'string') {
-        const match = /^p(\d+)$/i.exec(pid);
-        if (match) docOrder = Number(match[1]);
-      }
-      if (docOrder === null) docOrder = 0;
-      if (!pid) pid = `p_${docOrder}`;
-      let firstIndex = 0;
-      if (Number.isFinite(item.firstIndex)) firstIndex = Number(item.firstIndex);
-      else if (Number.isFinite(Number(item.tokenId))) firstIndex = Number(item.tokenId);
-      else if (Number.isFinite(item.token?.i)) firstIndex = Number(item.token.i);
-      else if (Number.isFinite(item.token?.firstIndex)) firstIndex = Number(item.token.firstIndex);
-      const lex = item.lexicon || latest.paragraphs?.[pid]?.lexicon?.[word] || {};
-      const pinyin =
-        typeof item.pinyin === 'string' && item.pinyin
-          ? item.pinyin
-          : typeof lex.pinyin === 'string'
-            ? lex.pinyin
-            : '';
-      const rawGloss =
-        typeof item.gloss === 'string' && item.gloss
-          ? item.gloss
-          : typeof lex.gloss === 'string'
-            ? lex.gloss
-            : '';
-      const gloss = !isPendingGloss(rawGloss) ? rawGloss : '';
-      const hsk = Number(item.hsk || lex.hsk || 0);
-      const freqRank = Number(item.freqRank || lex.freqRank || 0);
-      const level =
-        item.level || (hsk > 0 ? 'hsk' : freqRank > 0 && freqRank <= 5000 ? 'common' : 'common');
-      const wordObj = { word, firstIndex, pinyin, gloss, level, hsk, freqRank };
-      let group = latest.cards.paragraphs.find((g) => g.paragraphId === pid);
-      if (group) {
-        if (!Array.isArray(group.words)) group.words = [];
-        const idx = group.words.findIndex((w) => w.word === word);
-        if (idx >= 0) {
-          group.words[idx] = { ...group.words[idx], ...wordObj };
-        } else {
-          group.words.push(wordObj);
-          group.words.sort((a, b) => (Number(a.firstIndex) || 0) - (Number(b.firstIndex) || 0));
-        }
-        if (group.status !== 'ready') group.status = 'ready';
-      } else {
-        group = { paragraphId: pid, docOrder, status: 'ready', words: [wordObj] };
-        latest.cards.paragraphs.push(group);
-      }
-      latest.cards.paragraphs.sort((a, b) => (Number(a.docOrder) || 0) - (Number(b.docOrder) || 0));
-      if (!latest.paragraphs) latest.paragraphs = {};
-      if (!latest.paragraphs[pid])
-        latest.paragraphs[pid] = { paragraphId: pid, docOrder, lexicon: {} };
-      if (!latest.paragraphs[pid].lexicon) latest.paragraphs[pid].lexicon = {};
-      latest.paragraphs[pid].lexicon[word] = {
-        ...(latest.paragraphs[pid].lexicon[word] || {}),
-        ...lex,
-        pinyin,
-        gloss,
-        hsk,
-        freqRank,
-      };
-      insertedCards.set(`${pid}::${word}`, { pid, docOrder, wordObj });
-      expandedCardKey = `${pid}::${word}`;
-    }
   }
   if (m.type === 'PANEL_WORD') {
     if (latest?.docId && (m.docId || m.item?.docId) && (m.docId || m.item?.docId) !== latest.docId)
@@ -1708,6 +1760,7 @@ chrome.runtime.onMessage.addListener((m) => {
     }
     handlePanelWord(item, m);
     renderCards();
+    if (!isPendingUpdate && !isExplicitUpdate) scrollExpandedCardIntoView();
   }
   if (m.type === 'PAGE_UPDATED') void refresh();
   if (m.type === 'PAGE_ERROR')

@@ -92,6 +92,7 @@
     'status.localFallbackNotLive': 'Local fallback route is not in live mode',
     'status.localFallbackUnavailable': 'Local fallback route unavailable',
     'status.localFallbackCombined': '{primary}; local fallback unavailable: {detail}',
+    'browse.tab': 'Words',
     'browse.heading': 'Words on screen',
     'browse.backToBrowse': '‹ Words on screen',
     'browse.pausedProgress':
@@ -117,6 +118,7 @@
     'card.referenceGloss': 'Reference definition',
     'card.commonWord': 'Common',
     'card.notInHsk': 'Not in HSK',
+    'card.measureWord': 'Measure word: {value}',
     'card.pronounceWord': 'Listen to {word}',
     'card.collapseWord': 'Collapse {word}',
     'card.offlineExamples': 'Offline examples',
