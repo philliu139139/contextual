@@ -72,11 +72,15 @@ async function page(initial = {}) {
   return { window, document, chrome, sent, changes, runtime, local, advance, shadow: document.querySelector('#zhext-ball-root')?.shadowRoot };
 }
 
-test('WORD_CLICK preserves selected word without opening or repathing side panel', async () => {
+test('webpage WORD_CLICK opens side panel synchronously and persists lastWord; panel WORD_CLICK does not reopen', async () => {
   const state = worker(storage(), storage({ 'doc:7': { docId: 'doc', paragraphs: { paragraph: { paragraph: '茶', translation: 'Tea', tokens: [], lexicon: {} } } } }));
-  assert.equal((await state.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'paragraph', token: { w: '茶', i: 0 } })).ok, true);
-  assert.equal(state.opens.length, 0); assert.equal(state.options.length, 0);
+  const pending = state.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'paragraph', token: { w: '茶', i: 0 } });
+  assert.equal(state.opens.length, 1); assert.equal(state.options.length, 1);
+  assert.equal((await pending).ok, true);
   assert.equal(state.session.values['doc:7'].lastWord.word, '茶');
+  // Click originating from side panel (no sender.tab) must not re-open/re-path side panel
+  assert.equal((await state.send({ type: 'WORD_CLICK', tabId: 7, docId: 'doc', paragraphId: 'paragraph', token: { w: '茶', i: 0 } }, { url: 'chrome-extension://test/side_panel.html?tabId=7' })).ok, true);
+  assert.equal(state.opens.length, 1); assert.equal(state.options.length, 1);
 });
 test('explicit panel request opens synchronously; START_CONTENT only injects', async () => {
   const state = worker();

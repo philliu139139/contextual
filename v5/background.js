@@ -2923,6 +2923,22 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
     );
     return true;
   }
+  if (
+    m.type === 'WORD_CLICK' &&
+    sender.frameId === 0 &&
+    Number.isInteger(sender.tab?.id) &&
+    /^https?:\/\//.test(sender.url || '')
+  ) {
+    const openTabId = sender.tab.id;
+    chrome.sidePanel
+      ?.setOptions?.({
+        tabId: openTabId,
+        path: `side_panel.html?tabId=${openTabId}`,
+        enabled: true,
+      })
+      ?.catch?.(() => {});
+    chrome.sidePanel?.open?.({ tabId: openTabId })?.catch?.(() => {});
+  }
   (async () => {
     try {
       if (m.type === 'QA_TRACE_RECORD' && Array.isArray(m.events)) {

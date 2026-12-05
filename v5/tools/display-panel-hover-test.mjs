@@ -635,8 +635,10 @@ await test('2. content.js token .is-active CSS overrides [data-word-state=known|
   assert.equal(/background:\s*transparent/.test(activeRuleSlice), false, 'Active background must not be transparent');
   assert.match(activeRuleSlice, /(?:box-shadow|outline|border):/, 'Active rule must define visible outline/ring');
   const alpha = /background:rgba\(42,104,86,\.(\d+)\)/.exec(activeRuleSlice);
-  assert.ok(alpha && Number(alpha[1]) >= 55, `active highlight alpha must be at least 0.55, got ${activeRuleSlice}`);
-  assert.match(activeRuleSlice, /box-shadow:\s*0 0 0 (?:[2-9]|\d{2,})px/, 'active ring must be at least 2px');
+  assert.ok(alpha && Number(alpha[1]) >= 18, `active highlight alpha must be visible (>= 0.18), got ${activeRuleSlice}`);
+  assert.match(activeRuleSlice, /box-shadow:\s*0 0 0 (?:1\.5|[2-9]|\d{2,})px/, 'active ring must be clearly visible (>= 1.5px)');
+  assert.match(css, /\.zhext-v5-token\{[^}]*transition:[^}]*background-color/, 'token hover/click must smoothly transition');
+  assert.match(css, /@keyframes zhext-word-reveal/, 'word click must define smooth reveal animation');
   assert.match(
     css,
     /html\[data-zhext-bilingual=off\] \.zhext-v5-token\{background:transparent!important;box-shadow:none!important\}/,

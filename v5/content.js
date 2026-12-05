@@ -199,7 +199,7 @@
   const style = document.createElement('style');
   style.dataset.zhextOwned = '';
   style.textContent =
-    '.zhext-v5-token{background:transparent;border-radius:3px;cursor:pointer;position:relative;z-index:3}.zhext-v5-token[data-word-state=known]{background:transparent;box-shadow:none}.zhext-v5-token[data-word-state=learning]{background:#DCEDE7;box-shadow:inset 0 -2px #387363;border-radius:2px}@media (prefers-color-scheme:dark){.zhext-v5-token[data-word-state=learning]{background:#203E35;box-shadow:inset 0 -2px #78B39E}}.zhext-v5-token[data-word-state=ignored]{background:transparent;box-shadow:none}.zhext-v5-token.is-active,.zhext-v5-token.is-active[data-word-state]{background:rgba(42,104,86,.72);box-shadow:0 0 0 2px #2a6856;border-radius:3px}@media (prefers-color-scheme:dark){.zhext-v5-token.is-active,.zhext-v5-token.is-active[data-word-state]{background:rgba(165,211,192,.62);box-shadow:0 0 0 2px #a5d3c0}}html[data-zhext-bilingual=off] .zhext-v5-token{background:transparent!important;box-shadow:none!important}';
+    '.zhext-v5-token{background:transparent;border-radius:4px;padding:0 1px;margin:0 -1px;cursor:pointer;position:relative;z-index:3;transition:background-color 240ms cubic-bezier(.22,1,.36,1),box-shadow 240ms cubic-bezier(.22,1,.36,1),color 180ms ease}.zhext-v5-token[data-word-state=known]{background:transparent;box-shadow:none}.zhext-v5-token[data-word-state=learning]{background:#DCEDE7;box-shadow:inset 0 -2px #387363;border-radius:3px}@media (prefers-color-scheme:dark){.zhext-v5-token[data-word-state=learning]{background:#203E35;box-shadow:inset 0 -2px #78B39E}}.zhext-v5-token[data-word-state=ignored]{background:transparent;box-shadow:none}.zhext-v5-token.is-active,.zhext-v5-token.is-active[data-word-state]{background:rgba(42,104,86,.20);box-shadow:0 0 0 1.5px rgba(42,104,86,.48);border-radius:4px}.zhext-v5-token.is-selected,.zhext-v5-token.is-selected[data-word-state]{background:rgba(42,104,86,.24);box-shadow:0 0 0 1.5px rgba(42,104,86,.68);border-radius:4px}.zhext-v5-token.is-revealing{animation:zhext-word-reveal 420ms cubic-bezier(.22,1,.36,1) both}@keyframes zhext-word-reveal{0%{background:rgba(42,104,86,0);box-shadow:0 0 0 0 rgba(42,104,86,0)}45%{background:rgba(42,104,86,.30);box-shadow:0 0 0 4px rgba(42,104,86,.16)}100%{background:rgba(42,104,86,.24);box-shadow:0 0 0 1.5px rgba(42,104,86,.68)}}@media (prefers-color-scheme:dark){.zhext-v5-token.is-active,.zhext-v5-token.is-active[data-word-state]{background:rgba(165,211,192,.24);box-shadow:0 0 0 1.5px rgba(165,211,192,.52)}.zhext-v5-token.is-selected,.zhext-v5-token.is-selected[data-word-state]{background:rgba(165,211,192,.28);box-shadow:0 0 0 1.5px rgba(165,211,192,.72)}@keyframes zhext-word-reveal{0%{background:rgba(165,211,192,0);box-shadow:0 0 0 0 rgba(165,211,192,0)}45%{background:rgba(165,211,192,.36);box-shadow:0 0 0 4px rgba(165,211,192,.18)}100%{background:rgba(165,211,192,.28);box-shadow:0 0 0 1.5px rgba(165,211,192,.72)}}}@media (prefers-reduced-motion:reduce){.zhext-v5-token,.zhext-v5-token.is-revealing{transition:none!important;animation:none!important}}html[data-zhext-bilingual=off] .zhext-v5-token{background:transparent!important;box-shadow:none!important}';
   document.documentElement.append(style);
   // Keep waiting work in the page, where viewport priority can still be updated.
   const waiting = [],
@@ -1240,7 +1240,7 @@
     shadow.replaceChildren();
     const css = document.createElement('style');
     css.textContent =
-      ':host{display:block;margin:.3em 0 .8em;font:inherit;color:#555;position:relative;z-index:1}.translation{display:var(--zhext-translation-display,block);margin-top:2px;font:inherit;font-size:.95em;line-height:1.55;color:#555;text-align:left;padding:.1em .5em;border-left:2px solid rgba(120,120,120,.22);background:transparent;white-space:normal;overflow-wrap:anywhere}.translation-token{border-radius:3px}.translation-token.is-active{background:rgba(105,164,136,.34)}.status{display:var(--zhext-translation-display,block);font:12px/1.5 system-ui;color:#74847a;margin:.2em 0 0 .5em}.translation[data-offline="true"]{display:none}.partial{color:#9a5b2e}.retry{font:12px system-ui;margin-left:.3em;padding:0 .5em;border:1px solid #8bb49c;border-radius:3px;background:#fff;color:#245648;cursor:pointer}.retry:disabled{opacity:.6;cursor:default}';
+      ':host{display:block;margin:.3em 0 .8em;font:inherit;color:#555;position:relative;z-index:1}.translation{display:var(--zhext-translation-display,block);margin-top:2px;font:inherit;font-size:.95em;line-height:1.55;color:#555;text-align:left;padding:.1em .5em;border-left:2px solid rgba(120,120,120,.22);background:transparent;white-space:normal;overflow-wrap:anywhere}.translation-token{border-radius:4px;transition:background-color 220ms cubic-bezier(.22,1,.36,1),box-shadow 220ms cubic-bezier(.22,1,.36,1)}.translation-token.is-active{background:rgba(42,104,86,.20);box-shadow:0 0 0 1px rgba(42,104,86,.32)}@media (prefers-reduced-motion:reduce){.translation-token{transition:none}}.status{display:var(--zhext-translation-display,block);font:12px/1.5 system-ui;color:#74847a;margin:.2em 0 0 .5em}.translation[data-offline="true"]{display:none}.partial{color:#9a5b2e}.retry{font:12px system-ui;margin-left:.3em;padding:0 .5em;border:1px solid #8bb49c;border-radius:3px;background:#fff;color:#245648;cursor:pointer}.retry:disabled{opacity:.6;cursor:default}';
     shadow.append(css);
     const line = document.createElement('span');
     line.className = 'translation';
@@ -1348,7 +1348,9 @@
         else fallbackReason = 'other';
       }
       line.className = 'translation';
-      if (data.translation) {
+      const hasRealTranslation = Boolean(data.translation && data.translation !== '待确认');
+      line.dataset.offline = String(!hasRealTranslation);
+      if (hasRealTranslation) {
         const cleaned = cleanEnWithMap(data.translation, zhCount || expectedZhCount, false);
         const displayEn = cleaned.text;
         line.dataset.offline = String(!displayEn);
@@ -1474,8 +1476,10 @@
       const dailyCap = data.error?.code === 'daily_cap' || data.error?.code === 'quota_exhausted';
       const isOffline = data.status === 'offline' || data.error?.code === 'proxy_unreachable';
       const isError = data.status === 'error';
+      const isFallback = data.status === 'fallback' || data.translation === '待确认';
       const needsRetry =
         alignFailed ||
+        isFallback ||
         (isError && !dailyCap) ||
         (isOffline && !dailyCap) ||
         (data.status === 'error' &&
@@ -1510,7 +1514,9 @@
                   : data.status === 'waiting'
                     ? data.error?.message ||
                       _t('status.translationUnavailable', 'Translation temporarily unavailable')
-                    : `${''}${data.translation === '待确认' ? ` · ${_t('status.translationPending', 'Translation pending')}` : ''}`);
+                    : isFallback
+                      ? _t('status.translationPending', 'Translation pending')
+                      : '');
       if (host.removeAttribute) host.removeAttribute('aria-busy');
       if (line.removeAttribute) line.removeAttribute('aria-busy');
       if (data.status === 'ok' || data.status === 'translated') {
@@ -1797,6 +1803,18 @@
   );
   const emitClick = (paragraphId, token, lexicon) => {
     window.__zhextBall?.close();
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document
+        .querySelectorAll('.zhext-v5-token.is-selected,.zhext-v5-token.is-revealing')
+        .forEach((n) => n.classList?.remove('is-selected', 'is-revealing'));
+      if (paragraphId && token?.i != null && typeof CSS !== 'undefined' && CSS.escape) {
+        const sel = `.zhext-v5-token[data-paragraph-id="${CSS.escape(String(paragraphId))}"][data-token-id="${CSS.escape(String(token.i))}"]`;
+        document.querySelectorAll(sel).forEach((n) => {
+          void n.offsetWidth;
+          n.classList?.add('is-selected', 'is-revealing');
+        });
+      }
+    }
     const rec = paragraphs.get(paragraphId);
     const snap = rec?.data || {};
     const tid = String(token.i);
