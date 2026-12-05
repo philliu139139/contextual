@@ -481,11 +481,11 @@ await test('explicit localAlignFallback:false disables fallback on daily_cap', a
 
 await test('shipped default: missing localAlignFallback key resolves OFF in background.js', async () => {
   const bg = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  assert.match(bg, /localAlignFallback:false/);
-  assert.match(bg, /localAlignFallback=false;/);
+  assert.match(bg, /localAlignFallback:\s*false/);
+  assert.match(bg, /localAlignFallback\s*=\s*false;/);
   // localAlignOnly default must stay untouched
-  assert.match(bg, /localAlignOnly:false/);
-  assert.match(bg, /localAlignOnly=false/);
+  assert.match(bg, /localAlignOnly:\s*false/);
+  assert.match(bg, /localAlignOnly\s*=\s*false/);
 });
 
 process.exitCode = failed ? 1 : 0;

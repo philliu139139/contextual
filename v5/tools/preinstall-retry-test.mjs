@@ -7,7 +7,8 @@ let attempts=[],reject=true,tabs=[{id:7,url:'https://fixture.test/article',statu
 function start(){
  const events={},event=n=>({addListener:f=>events[n]=f});
  const chrome={runtime:{getURL:p=>'chrome-extension://test/'+p,onMessage:event('message'),onInstalled:event('installed')},storage:{local:{get:async()=>({debugTiming:false})},session:{get:async k=>({[k]:session[k]}),set:async v=>Object.assign(session,structuredClone(v)),remove:async k=>delete session[k]}},action:{onClicked:event('action')},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),onActivated:event('activated'),query:async()=>tabs,get:async id=>tabs.find(t=>t.id===id),create:async()=>{}},scripting:{executeScript:async o=>{attempts.push(o.target.tabId);if(reject)throw Error('Cannot access contents of the tab');return [{frameId:0,result:true}]}}};
- vm.runInNewContext(source,{chrome,importScripts:()=>{},URL,console,setTimeout,setInterval,clearInterval});return events;
+ const ctx = vm.createContext({chrome,importScripts(...paths){for(const p of paths)vm.runInContext(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),ctx);},URL,Intl,console,setTimeout,setInterval,clearInterval});
+ vm.runInContext(source,ctx);return events;
 }
 const settle=()=>new Promise(r=>setTimeout(r,30));
 let events=start();await events.installed({reason:'install'});await settle();

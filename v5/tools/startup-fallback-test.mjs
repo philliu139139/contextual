@@ -7,7 +7,8 @@ let injections=[],excludedHosts=[];const tab={id:7,url:'https://fixture.test/art
 function start(){
  const events={},timers=[],event=n=>({addListener:f=>events[n]=f});
  const chrome={runtime:{onMessage:event('message'),onInstalled:event('installed')},storage:{session:{get:async k=>({[k]:session[k]}),set:async v=>Object.assign(session,structuredClone(v)),remove:async k=>{for(const key of [k].flat())delete session[key];}},local:{get:async defaults=>({...defaults,excludedHosts})}},action:{onClicked:event('action')},sidePanel:{setOptions:async()=>{}},tabs:{onRemoved:event('removed'),onUpdated:event('updated'),onActivated:event('activated'),get:async()=>({...tab})},scripting:{executeScript:async o=>{injections.push(o);return [{frameId:0,result:true}];}}};
- vm.runInNewContext(source,{chrome,importScripts:()=>{},URL,console,setTimeout:fn=>timers.push(fn),setInterval,clearInterval});
+ const ctx = vm.createContext({chrome,importScripts(...paths){for(const p of paths)vm.runInContext(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),ctx);},URL,Intl,console,setTimeout:fn=>timers.push(fn),setInterval,clearInterval});
+ vm.runInContext(source,ctx);
  return {events,send:(m,sender={tab:{id:7},frameId:0,url:tab.url,documentId:'doc-a'})=>new Promise(r=>events.message(m,sender,r)),flush:async()=>{while(timers.length)await timers.shift()();await new Promise(r=>setImmediate(r));}};
 }
 let sw=start();sw.events.updated(7,{status:'complete'});await sw.flush();assert.equal(injections.length,1,'a fresh unstarted tab needs bootstrap fallback');assert.deepEqual(Array.from(injections[0].files),['bootstrap.js']);

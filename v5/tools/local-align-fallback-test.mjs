@@ -159,10 +159,10 @@ await test('default OFF (missing key): daily_cap → partial 部分未译, no lo
   assert.equal((para?.links || []).length, 0, 'no local links: ' + JSON.stringify(para?.links));
   // Lock shipped default: settings() / get() missing key → false.
   const bg = fs.readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  assert.match(bg, /localAlignFallback:false/);
-  assert.match(bg, /localAlignFallback=false;/);
-  assert.doesNotMatch(bg, /localAlignFallback:true[,}]/);
-  assert.doesNotMatch(bg, /localAlignFallback=true;/);
+  assert.match(bg, /localAlignFallback:\s*false/);
+  assert.match(bg, /localAlignFallback\s*=\s*false;/);
+  assert.doesNotMatch(bg, /localAlignFallback:\s*true[,}]/);
+  assert.doesNotMatch(bg, /localAlignFallback\s*=\s*true;/);
 });
 
 await test('explicit false: daily_cap → partial, no local label, no quota card error', async () => {

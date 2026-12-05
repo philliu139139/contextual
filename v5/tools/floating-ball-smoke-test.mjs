@@ -22,7 +22,7 @@ function worker(local = storage(), session = storage()) {
     tabs: { query: async () => [{ id: 7, url: 'https://fixture.test/article' }], sendMessage: async (tabId, message) => messages.push({ tabId, ...message }), onRemoved: event('removed'), onUpdated: event('updated'), onActivated: event('activated') },
     scripting: { executeScript: async spec => { injections.push(spec); return []; } }
   };
-  const context = vm.createContext({ chrome, importScripts() {}, crypto: webcrypto, URL, Intl, console, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, AbortController, AbortSignal, fetch: async () => ({ json: async () => ({}) }) });
+  const context = vm.createContext({ chrome, importScripts(...paths) { for (const p of paths) vm.runInContext(fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8'), context); }, crypto: webcrypto, URL, Intl, console, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {}, AbortController, AbortSignal, fetch: async () => ({ json: async () => ({}) }) });
   vm.runInContext(background, context);
   const sender = { tab: { id: 7 }, frameId: 0, url: 'https://fixture.test/article' };
   const send = (message, from = sender) => new Promise(resolve => listeners.message(message, from, resolve));

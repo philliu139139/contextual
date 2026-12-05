@@ -485,7 +485,19 @@ await test('4. background START_CONTENT injects lib/sentence-pairs.js before con
       },
     },
   };
-  vm.runInNewContext(bgSrc, { chrome, importScripts: () => {}, URL, console, setTimeout, setInterval, clearInterval });
+  const bgCtx = vm.createContext({
+    chrome,
+    importScripts(...paths) {
+      for (const p of paths) vm.runInContext(fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8'), bgCtx);
+    },
+    URL,
+    Intl,
+    console,
+    setTimeout,
+    setInterval,
+    clearInterval,
+  });
+  vm.runInContext(bgSrc, bgCtx);
 
   await new Promise((resolve) =>
     events.message(
