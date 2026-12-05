@@ -43,6 +43,7 @@
       ],
       "js": [
         "lib/sentence-pairs.js",
+        "lib/en-markers.js",
         "bootstrap.js"
       ],
       "run_at": "document_idle",

@@ -50,6 +50,7 @@ function toggleCardExpansion(cardKey){
 }
 const QUOTA_MSG='今天的 AI 额度用完了，明早 8 点恢复';
 function stripEnMarkers(s, zh){
+ if(typeof globalThis.ZX_EN_MARKERS?.stripEnMarkers==='function')return globalThis.ZX_EN_MARKERS.stripEnMarkers(s,{zhText:typeof zh==='string'?zh:''});
  let expected=null;
  try{const z=globalThis.ZX_SENTENCE_PAIRS?.splitZh?.(typeof zh==='string'?zh:'');if(Array.isArray(z)&&z.length)expected=z.length;}catch{}
  const sourceOwns=(n)=>{try{const z=globalThis.ZX_SENTENCE_PAIRS?.splitZh?.(typeof zh==='string'?zh:'')||[];const one=String(z[n-1]||'').replace(/^【\s*\d+\s*】/,'').trim();return new RegExp('^(?:'+n+'\\s*[.、．]|[（(]\\s*'+n+'\\s*[）)])').test(one);}catch{return false;}};

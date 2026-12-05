@@ -58,11 +58,11 @@ jobs:
               bad = [
                   n for n in names
                   if n.startswith('tools/')
-                  or n in ('demo.html', 'demo.js', 'CHROMEWEBSTORE.md', 'README.md')
+                  or n in ('demo.html', 'demo.js', 'demo.css', 'CHROMEWEBSTORE.md', 'README.md')
                   or n.startswith('data/demo-')
               ]
               assert not bad, f'Unexpected files in release ZIP: {bad}'
-              for required in ('manifest.json', 'background.js', 'content.js', 'side_panel.html', 'demo.css'):
+              for required in ('manifest.json', 'background.js', 'content.js', 'side_panel.html', 'tokens.css', 'lib/en-markers.js'):
                   assert required in names, f'Missing required file in ZIP: {required}'
               manifest = json.loads(z.read('manifest.json'))
               assert manifest.get('manifest_version') == 3, 'Expected MV3 manifest'
