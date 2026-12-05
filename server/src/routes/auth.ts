@@ -191,9 +191,14 @@ export async function verifyEmailCode(request: Request, env: Env): Promise<Respo
     }
     throw new ApiError(400, 'invalid_code', 'Verification code is invalid');
   }
-  await env.DB.prepare('UPDATE email_codes SET consumed_at = ? WHERE id = ?')
+  const consumed = await env.DB.prepare(
+    'UPDATE email_codes SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL'
+  )
     .bind(now, row.id)
     .run();
+  if ((consumed.meta?.changes ?? 0) !== 1) {
+    throw new ApiError(400, 'invalid_code', 'Verification code is invalid');
+  }
   const user = await ensureUser(env, email);
   await ensureIdentity(env, 'email', email, user.id);
   return json(await createSession(env, user, deviceId, deviceName));
