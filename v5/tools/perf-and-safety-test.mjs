@@ -75,6 +75,9 @@ assert.equal(intervalClears, 1);
 // 2. Verify welcome.html onboarding matches explicit side-panel entry (floating ball / toolbar)
 const welcome = fs.readFileSync(new URL('../welcome.html', import.meta.url), 'utf8');
 assert.ok(!welcome.includes('右侧会打开词卡面板'), 'welcome.html must not claim word click auto-opens side panel');
-assert.ok(welcome.includes('悬浮球') && welcome.includes('工具栏图标'), 'welcome.html must mention floating ball and toolbar icon');
+assert.ok(
+  welcome.includes('floating button') && welcome.includes('toolbar icon'),
+  'welcome.html must mention floating button and toolbar icon'
+);
 
 console.log('PASS perf-and-safety-test: singleton keep-alive and welcome onboarding verified');

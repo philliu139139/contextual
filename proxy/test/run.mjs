@@ -444,7 +444,7 @@ const alignInput = {
   const explain = await call({ ...baseEnv, CACHE: explainKv, AI: { async run() { return { response: "待确认：无法定位这个词在本句中的用法。", usage: { neurons: 3.25 } }; } } }, "/v1/ai", { body: ai("explain"), install });
   assert.equal(explain.response.status, 502);
   assert.equal(explain.body.error.code, "network");
-  assert.equal(explain.body.error.message, "回答暂不可用");
+  assert.equal(explain.body.error.message, "AI response unavailable");
   assert.equal(explainKv.values.get(`quota:${day}:${install}`), undefined);
   assert.deepEqual(JSON.parse(explainKv.values.get(`global:${day}`)), { neurons: 3.25, requests: 1 });
   const grammarKv = new MemoryKV();
@@ -1235,6 +1235,55 @@ const translateEnv = (extra = {}) => ({ ...baseEnv, CACHE: new MemoryKV(), AI: {
 {
   measureSelfCheck();
   console.log("ok measure-streaming percentile nearest-rank self-check");
+}
+
+{
+  const prompts = [];
+  const env = {
+    ...baseEnv,
+    CACHE: new MemoryKV(),
+    AI: {
+      async run(_model, payload) {
+        prompts.push(payload.messages?.[0]?.content || "");
+        return { response: 'In this sentence, "朋友" means "friends" and acts as the subject.' };
+      },
+    },
+  };
+  const enRes = await call(env, "/v1/ai", {
+    body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", pageTitle: "", lang: "en", group: null },
+  });
+  assert.equal(enRes.response.status, 200);
+  assert.match(prompts[0], /English-native Chinese learners/);
+  assert.match(enRes.body.text, /friends/i);
+
+  const zhRes = await call(env, "/v1/ai", {
+    body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", pageTitle: "", lang: "zh-CN", group: null },
+  });
+  assert.equal(zhRes.response.status, 200);
+  assert.match(prompts[1], /简体中文/);
+
+  // English refusal string must be rejected as 502 without charging user quota
+  const refEnv = {
+    ...baseEnv,
+    CACHE: new MemoryKV(),
+    AI: { async run() { return { response: "Unable to determine how this word is used in this sentence." }; } },
+  };
+  const refRes = await call(refEnv, "/v1/ai", {
+    body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "今天下雨。", sentenceEn: "It rains.", pageTitle: "", lang: "en", group: null },
+  });
+  assert.equal(refRes.response.status, 502);
+
+  // Mock response defaults to English for lang=en and Chinese for lang=zh-CN
+  const mockEnv = { ...baseEnv, PROVIDER: "mock", AI: undefined, CACHE: new MemoryKV() };
+  const enMock = await call(mockEnv, "/v1/ai", {
+    body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", pageTitle: "", lang: "en", group: null },
+  });
+  assert.match(enMock.body.text, /Local preview mode/);
+  const zhMock = await call(mockEnv, "/v1/ai", {
+    body: { preset: "explain", word: "朋友", pinyin: "péngyou", sentenceZh: "朋友很友善。", sentenceEn: "Friends are kind.", pageTitle: "", lang: "zh-CN", group: null },
+  });
+  assert.match(zhMock.body.text, /本地演示/);
+  console.log("ok AI prompts honor input.lang (en default + zh-CN) and English/Chinese refusals");
 }
 
 await import("./stream-test.mjs");

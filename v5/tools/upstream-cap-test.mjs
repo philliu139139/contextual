@@ -52,13 +52,13 @@ await test('daily_cap: zero retries, message shown, never 待确认', async () =
   assert.equal(h.calls.filter((c) => String(c.url).endsWith('/align')).length, 0);
   assert.equal(reply.data.status, 'error');
   assert.equal(reply.data.error.code, 'daily_cap');
-  assert.equal(reply.data.error.message, '今天的 AI 额度用完了，明早 8 点恢复');
+  assert.equal(reply.data.error.message, "Today's free AI quota is used up. Resets at 00:00 UTC.");
   assert.notEqual(reply.data.translation, '待确认');
   assert.ok(!String(reply.data.translation || '').includes('待确认'));
   const para = vm.runInContext('docs.get(1).paragraphs.p', h.ctx);
   assert.equal(para.status, 'error');
   assert.equal(para.error.code, 'daily_cap');
-  assert.equal(para.error.message, '今天的 AI 额度用完了，明早 8 点恢复');
+  assert.equal(para.error.message, "Today's free AI quota is used up. Resets at 00:00 UTC.");
 });
 
 await test('rate_limit: exactly one extra round then failure', async () => {
@@ -88,7 +88,7 @@ await test('rate_limit: exactly one extra round then failure', async () => {
   assert.equal(translates, 2, 'exactly one extra translate round');
   assert.equal(second[0].data.status, 'error');
   assert.equal(second[0].data.error.code, 'rate_limit');
-  assert.match(second[0].data.error.message, /请稍后重试|请求较多/);
+  assert.match(second[0].data.error.message, /Too many requests|try again/i);
   assert.notEqual(second[0].data.translation, '待确认');
   // A third attempt must not be issued by our contract in this test; we only sent two.
   assert.equal(translates, 2);
@@ -125,10 +125,10 @@ await test('align upstream rate_limit: one redrive then failure, not 还没好',
   const para = vm.runInContext('docs.get(1).paragraphs.p', h.ctx);
   assert.equal(para.status, 'error');
   assert.equal(para.error.code, 'rate_limit');
-  assert.notEqual(para.error.message, '还没好');
+  assert.notEqual(para.error.message, 'Not ready yet');
   assert.ok(partials.some((m) => m.type === 'PARAGRAPH_ALIGNED' && m.status === 'error'));
   await h.send({ type: 'WORD_CLICK', docId: 'doc', paragraphId: 'p', token: { w: '茶', i: 0 } }, sender);
-  assert.notEqual(vm.runInContext('docs.get(1).lastWord.sentenceEn', h.ctx), '还没好');
+  assert.notEqual(vm.runInContext('docs.get(1).lastWord.sentenceEn', h.ctx), 'Not ready yet');
 });
 
 if (failures) {

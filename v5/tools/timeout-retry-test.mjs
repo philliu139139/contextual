@@ -14,7 +14,7 @@ for(const mode of ['timeout','abort','network','upstream']){
 }
 {
  const h=harness({latency:1,mode:'timeout'});const [err]=await h.drain([h.enqueue().catch(e=>e)]);
- assert.equal(err.code,'timeout');assert.equal(err.message,'翻译请求超时，正在自动重试');assert.equal(h.calls.length,3);assert.ok(h.calls[2].at-h.calls[1].at>=4000);
+ assert.equal(err.code,'timeout');assert.equal(err.message,'Translation timed out — retrying automatically');assert.equal(h.calls.length,3);assert.ok(h.calls[2].at-h.calls[1].at>=4000);
 }
 for(const mode of ['rate_limit','daily_cap','quota_exhausted']){
  const h=harness({latency:1,mode});await h.drain(Array.from({length:4},()=>h.enqueue('background','中文段落',1,{},{kind:'align'}).catch(e=>e)));assert.equal(h.calls.length,2,mode+' must not retry');

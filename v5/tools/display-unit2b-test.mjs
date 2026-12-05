@@ -439,10 +439,10 @@ await test('1. scrambled request dispatch order and scrambled response return or
     [1,'card','咖啡'],
     [2,'loading',null]
   ],'progressive: dom-1 card appears immediately at slot 1 while dom-0 and dom-2 show 本段处理中');
-  assert.equal(midItems[0].text,'本段处理中');
-  assert.equal(midItems[2].text,'本段处理中');
+  assert.equal(midItems[0].text,'Processing paragraph');
+  assert.equal(midItems[2].text,'Processing paragraph');
   assert.match(panel.loadingText(),/1\/3/);
-  assert.match(panel.loadingText(),/已发现 1 个/);
+  assert.match(panel.loadingText(),/1 words found/);
 
   gates.get('【1】传统文化在第三段结尾出现。')();
   await worker.advance(50);
@@ -469,9 +469,9 @@ await test('1. scrambled request dispatch order and scrambled response return or
   assert.equal(finalItems[0].pinyin,'cha2');
   assert.match(finalItems[0].gloss,/tea/);
   assert.equal(finalItems[0].level,'HSK 3');
-  assert.equal(finalItems[1].level,'常用');
-  assert.match(panel.loadingText(),/已处理 3\/3 段/);
-  assert.match(panel.loadingText(),/已发现 6 个/);
+  assert.equal(finalItems[1].level,'Common');
+  assert.match(panel.loadingText(),/3\/3 paragraphs/);
+  assert.match(panel.loadingText(),/6 words found/);
 
   // End-to-end content scroll + resize emit throttled VIEWPORT_SNAPSHOT and replace panel list:
   await worker.advance(200);
@@ -483,7 +483,7 @@ await test('1. scrambled request dispatch order and scrambled response return or
     [1,'咖啡'],
     [2,'传统'],[2,'文化']
   ],'content scroll updates viewport snapshot and drops scrolled-out dom-0');
-  assert.match(panel.loadingText(),/已处理 2\/2 段/);
+  assert.match(panel.loadingText(),/2\/2 paragraphs/);
 
   await worker.advance(200);
   content.resize(160,{});
@@ -493,7 +493,7 @@ await test('1. scrambled request dispatch order and scrambled response return or
   assert.deepEqual(panel.listItems().map(x=>[x.docOrder,x.word]),[
     [1,'咖啡']
   ],'content resize updates viewport snapshot and drops below-fold dom-2');
-  assert.match(panel.loadingText(),/已处理 1\/1 段/);
+  assert.match(panel.loadingText(),/1\/1 paragraphs/);
 });
 
 await test('2. content docOrder replaces provisional first_seen order; scroll/resize updates viewport, and stale snapshot / mismatched docId / old offscreen paragraph never resurrect',async()=>{
@@ -571,8 +571,8 @@ await test('3. session recovery restores viewport narrow cards, content docOrder
   await panel.flushPanel();
 
   assert.equal(panel.byId['browse-layer'].hidden,false);
-  assert.match(panel.loadingText(),/已处理 2\/2 段/);
-  assert.match(panel.loadingText(),/已发现 4 个/);
+  assert.match(panel.loadingText(),/2\/2 paragraphs/);
+  assert.match(panel.loadingText(),/4 words found/);
   const items=panel.listItems();
   assert.deepEqual(items.map(x=>[x.paragraphId,x.docOrder,x.word,x.pinyin,x.gloss]),[
     ['s0',2,'茶','cha2','tea / tea plant'],
@@ -599,13 +599,13 @@ await test('4. unknown total never fabricates N/M (shows cumulative 已发现 K 
   const panel=mountSidePanel(worker);
   await panel.flushPanel();
   assert.equal(panel.loadingText().includes('/'),false,'unknown total must never display N/M');
-  assert.match(panel.loadingText(),/已发现 2 个/);
+  assert.match(panel.loadingText(),/2 words found/);
 
   // Inconsistent total (total !== visible.length) also stays null (no fake N/M):
   await worker.sendFromTab({type:'VIEWPORT_SNAPSHOT',docId:'doc-states',snapshotId:1,visible:['k1'],total:9});
   await panel.flushPanel();
   assert.equal(panel.loadingText().includes('/'),false,'mismatched total must not display N/M');
-  assert.match(panel.loadingText(),/已发现 2 个/);
+  assert.match(panel.loadingText(),/2 words found/);
 
   // Three paragraph states in same consistent snapshot: loading, ready-empty, error
   const wLoad=worker.sendFromTab({type:'PARAGRAPH_REQUEST',docId:'doc-states',paragraphId:'p-load',docOrder:1,hash:'hl',paragraph:'加载段里有文化。',priority:'visible'});
@@ -619,11 +619,11 @@ await test('4. unknown total never fabricates N/M (shows cumulative 已发现 K 
   const rows=panel.listItems();
   assert.equal(rows.length,3);
   assert.equal(rows[0].status,'loading');
-  assert.equal(rows[0].text,'本段处理中');
+  assert.equal(rows[0].text,'Processing paragraph');
   assert.equal(rows[1].status,'ready-empty');
-  assert.equal(rows[1].text,'本段无可学词');
+  assert.equal(rows[1].text,'No study words in this paragraph');
   assert.equal(rows[2].status,'error');
-  assert.match(rows[2].text,/翻译失败/);
+  assert.match(rows[2].text,/Translation failed/);
   assert.ok(rows.every(r=>r.text.trim().length>0),'all three states render non-empty Chinese copy');
 
   // Legacy WORD_CLICK -> PANEL_WORD large-card path remains functional:

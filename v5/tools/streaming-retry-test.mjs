@@ -18,7 +18,7 @@ for(const initial of [true,false])await test((initial?'initial message failure':
  assert.equal(content.shadow.querySelector('.translation').textContent,'Half translation');
  for(let attempt=0;attempt<3;attempt++){background.calls[attempt].eof();await background.flush();if(attempt<2)await background.advance(attempt===0?1000:4000);}
  await work;assert.equal(content.shadow.querySelector('.translation').textContent,'Half translation');
- assert.ok(content.shadow.querySelector('.status').textContent.includes('翻译失败，稍后重试'));
+ assert.ok(content.shadow.querySelector('.status').textContent.includes('Translation failed. Please retry later.'));
  assert.ok(background.writes.filter(write=>write['doc:1']).every(write=>Object.values(write['doc:1'].paragraphs).every(paragraph=>!paragraph.translation)));
  assert.equal(clickEvents(content).length,0);
  const button=content.shadow.querySelector('.retry');assert.ok(button);

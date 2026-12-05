@@ -1,4 +1,4 @@
-import { aiSystem } from './prompts.js';
+import { aiSystem, normalizeAiLang, ALL_REFUSAL_TEXTS } from './prompts.js';
 import { traditionalLeaks, toSimplified } from './zh-simplify.js';
 import {
   ALIGN_PROMPT_V4,
@@ -1624,8 +1624,9 @@ async function handleAi(request, env, installId, now) {
     return json({ code: 'quota_exhausted', quota: quota.quota }, 429, { 'Retry-After': '60' });
   const budget = await budgetState(env, now);
   if (!budget.ok) return budgetFailureResponse(budget, now);
+  const aiLang = normalizeAiLang(input.lang);
   const aiOpts = { maxTokens: 400, temperature: 0.3, frequencyPenalty: 0.5 };
-  let generated = await modelResult(env, aiSystem(input.preset), input, aiOpts);
+  let generated = await modelResult(env, aiSystem(input.preset, aiLang), input, aiOpts);
   const sourceZh = `${input.sentenceZh}${input.word}${input.group?.zhText || ''}`;
   let owed;
   if (
@@ -1638,7 +1639,7 @@ async function handleAi(request, env, installId, now) {
         ? (generated.neurons ?? ESTIMATE_NEURONS.ai)
         : generated.neurons || 0;
     const first = owed;
-    generated = await modelResult(env, aiSystem(input.preset), input, {
+    generated = await modelResult(env, aiSystem(input.preset, aiLang), input, {
       ...aiOpts,
       temperature: 0.1,
     });
@@ -1655,7 +1656,10 @@ async function handleAi(request, env, installId, now) {
   if (generated.provider === 'mock' && generated.mode === 'mock') {
     if (owed !== undefined) await chargeBudget(env, now, owed ?? ESTIMATE_NEURONS.ai);
     return json({
-      text: '待确认：本地演示不提供 AI 讲解',
+      text:
+        aiLang === 'zh-CN'
+          ? '待确认：本地演示不提供 AI 讲解'
+          : 'Local preview mode does not provide AI explanations.',
       quota: quota.quota,
       provider: 'mock',
       mode: 'mock',
@@ -1682,12 +1686,11 @@ async function handleAi(request, env, installId, now) {
       text = examples.map((item) => `${item.zh}\n${item.en}`).join('\n\n');
     } else {
       text = raw;
-      const refusal =
-        text === '待确认：无法定位这个词在本句中的用法。' ||
-        text === '待确认：本句材料不足，无法可靠说明这个词的语法作用。';
+      const refusal = ALL_REFUSAL_TEXTS.has(text);
+      const maxChars = aiLang === 'zh-CN' ? 400 : 600;
       if (
         !text ||
-        [...text].length > 400 ||
+        [...text].length > maxChars ||
         text.startsWith('{') ||
         text.startsWith('[') ||
         degenerateAiText(text) ||
@@ -1696,7 +1699,7 @@ async function handleAi(request, env, installId, now) {
         throw new Error('invalid text');
     }
   } catch {
-    return error('network', 502, '回答暂不可用');
+    return error('network', 502, aiLang === 'zh-CN' ? '回答暂不可用' : 'AI response unavailable');
   }
   if (traditionalLeaks(text, sourceZh).length) text = toSimplified(text, sourceZh);
   const committed = await quotaFor(env, installId, now, true);

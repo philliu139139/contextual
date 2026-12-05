@@ -4,6 +4,14 @@
     await window.__zhextBall.refresh();
     return;
   }
+  const tr = (key, fallback, vars) => {
+    const i18n = globalThis.ZX_I18N;
+    if (typeof i18n?.t === 'function') return i18n.t(key, vars);
+    if (!vars) return fallback;
+    return String(fallback).replace(/\{(\w+)\}/g, (m, k) =>
+      Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m
+    );
+  };
 
   const host = document.createElement('div');
   host.id = 'zhext-ball-root';
@@ -69,7 +77,10 @@
   controls.hidden = true;
   const ball = element('button', 'ball');
   ball.type = 'button';
-  ball.setAttribute('aria-label', '语境通 · Enter 切换双语对照 · Shift+F10 打开菜单');
+  ball.setAttribute(
+    'aria-label',
+    tr('ball.ariaLabel', 'Contextual · Enter to toggle bilingual reading · Shift+F10 to open menu')
+  );
   ball.setAttribute('aria-haspopup', 'menu');
   ball.setAttribute('aria-expanded', 'false');
   ball.setAttribute('aria-controls', 'fan');
@@ -79,13 +90,17 @@
   ball.append(icon('languages'), badge);
   const hide = element('button', 'hide');
   hide.type = 'button';
-  hide.setAttribute('aria-label', '隐藏悬浮球');
+  hide.setAttribute('aria-label', tr('ball.hideAria', 'Hide floating button'));
   hide.setAttribute('aria-haspopup', 'menu');
   hide.setAttribute('aria-expanded', 'false');
   const closeGlyph = element('span');
   closeGlyph.append(icon('close'));
   hide.append(closeGlyph);
-  const tooltip = element('span', 'tooltip', '语境通 · Enter 切换双语对照 · Shift+F10 打开菜单');
+  const tooltip = element(
+    'span',
+    'tooltip',
+    tr('ball.ariaLabel', 'Contextual · Enter to toggle bilingual reading · Shift+F10 to open menu')
+  );
   tooltip.className = 'label';
   tooltip.setAttribute('role', 'tooltip');
   ball.setAttribute('aria-describedby', 'tooltip');
@@ -96,12 +111,12 @@
   const fan = element('div', 'fan');
   fan.hidden = true;
   fan.setAttribute('role', 'menu');
-  fan.setAttribute('aria-label', '语境通');
+  fan.setAttribute('aria-label', tr('ball.menuTitle', 'Contextual'));
   const entries = [
-    ['wordbook', '单词本', 'book', 120],
-    ['ai', 'AI 解释', 'sparkles', 160],
-    ['bilingual', '整页翻译 · 开', 'languages', 200],
-    ['settings', '设置 ›', 'settings', 240],
+    ['wordbook', tr('panel.wordbook', 'Wordbook'), 'book', 120],
+    ['ai', tr('panel.aiTab', 'AI Explain'), 'sparkles', 160],
+    ['bilingual', tr('ball.bilingualOn', 'Page translation · On'), 'languages', 200],
+    ['settings', tr('ball.settingsMore', 'Settings ›'), 'settings', 240],
   ].map(([view, title, glyph, angle]) => {
     const item = element('div');
     item.className = 'item';
@@ -133,7 +148,7 @@
   toast.hidden = true;
   const toastText = element('span');
   toastText.setAttribute('role', 'status');
-  const undo = element('button', 'undo', '撤销');
+  const undo = element('button', 'undo', tr('common.undo', 'Undo'));
   undo.type = 'button';
   undo.hidden = true;
   toast.append(toastText, undo);
@@ -268,7 +283,9 @@
     ball.classList.toggle('off', !bilingualOn);
     ball.setAttribute('aria-pressed', String(bilingualOn));
     badge.hidden = bilingualOn;
-    const label = `整页翻译 · ${bilingualOn ? '开' : '关'}`;
+    const label = bilingualOn
+      ? tr('ball.bilingualOn', 'Page translation · On')
+      : tr('ball.bilingualOff', 'Page translation · Off');
     entries[2].label.textContent = label;
     entries[2].button.setAttribute('aria-label', label);
     entries[2].button.setAttribute('aria-checked', String(bilingualOn));
@@ -293,10 +310,12 @@
       suppressed = true;
     }
     applyBilingual(!bilingualOn);
-    live.textContent = bilingualOn ? '双语对照已开启' : '双语对照已关闭';
+    live.textContent = bilingualOn
+      ? tr('ball.bilingualEnabledToast', 'Bilingual translation enabled')
+      : tr('ball.bilingualDisabledToast', 'Bilingual translation paused');
     void chrome.storage.local
       .set({ 'v5.bilingualOn': bilingualOn })
-      .catch(() => notify('保存失败，请重试'));
+      .catch(() => notify(tr('ball.saveFailed', 'Save failed. Please try again.')));
   }
   async function refresh() {
     const version = ++stateVersion,
@@ -316,7 +335,7 @@
         /context invalidated|extension context/i.test(msg) ||
         (runtime && Object.prototype.hasOwnProperty.call(runtime, 'id') && !runtime.id);
       if (invalidated) return;
-      notify('扩展连接已中断，请刷新页面');
+      notify(tr('ball.disconnected', 'Extension connection lost. Please refresh the page.'));
     }
   }
   function positionMenu() {
@@ -342,13 +361,20 @@
       controls.hidden = true;
       const prefix =
         scope === 'site'
-          ? '已在此网站隐藏悬浮球'
+          ? tr('ball.hiddenSite', 'Floating button hidden on this site')
           : scope === 'global'
-            ? '已永久隐藏悬浮球'
-            : '已在本标签页隐藏悬浮球';
-      notify(`${prefix} · 右键 → 语境通 → 显示悬浮球可恢复`, scope);
+            ? tr('ball.hiddenForever', 'Floating button hidden permanently')
+            : tr('ball.hiddenTab', 'Floating button hidden on this tab');
+      notify(
+        tr(
+          'ball.hiddenRestoreHint',
+          '{prefix} · Right-click → Contextual → Show floating button to restore',
+          { prefix }
+        ),
+        scope
+      );
     } catch {
-      notify('隐藏失败，请重试');
+      notify(tr('ball.hideFailed', 'Hide failed. Please try again.'));
     }
   }
   function openPanel(view) {
@@ -356,9 +382,12 @@
     setFan(false);
     void reply
       .then((result) => {
-        if (!result?.ok) notify('侧栏未能打开，请重试');
+        if (!result?.ok)
+          notify(tr('ball.panelOpenFailed', 'Could not open side panel. Please try again.'));
       })
-      .catch(() => notify('侧栏未能打开，请重试'));
+      .catch(() =>
+        notify(tr('ball.panelOpenFailed', 'Could not open side panel. Please try again.'))
+      );
   }
   function openMenu(trigger, keyboard = false) {
     clearTimeout(enterTimer);
@@ -369,13 +398,17 @@
     menuTrigger = trigger;
     trigger.setAttribute('aria-expanded', 'true');
     submenu.replaceChildren();
-    submenu.setAttribute('aria-label', trigger === hide ? '隐藏选项' : '设置');
+    submenu.setAttribute(
+      'aria-label',
+      trigger === hide ? tr('ball.hideOptions', 'Hide options') : tr('common.settings', 'Settings')
+    );
     const actions = [
-      ['session', '本次隐藏'],
-      ['site', '在此网站隐藏'],
-      ['global', '永久隐藏'],
+      ['session', tr('ball.hideOnce', 'Hide for this tab')],
+      ['site', tr('ball.hideSite', 'Hide on this site')],
+      ['global', tr('ball.hideForever', 'Hide permanently')],
     ];
-    if (trigger !== hide) actions.push(['settings', '打开完整设置']);
+    if (trigger !== hide)
+      actions.push(['settings', tr('ball.openFullSettings', 'Open full settings')]);
     actions.forEach(([scope, title], index) => {
       if (scope === 'settings') submenu.append(element('hr'));
       const button = element('button', '', title);
@@ -389,7 +422,7 @@
       });
       submenu.append(button);
     });
-    const caption = element('div', '', '可在设置页恢复');
+    const caption = element('div', '', tr('ball.restoreInSettings', 'Restore anytime in Settings'));
     caption.className = 'caption';
     submenu.append(caption);
     submenu.hidden = false;
@@ -625,7 +658,9 @@
     if (previous.dragged && !cancelled)
       void chrome.storage.local
         .set({ 'v5.ballPosition': position })
-        .catch(() => notify('位置保存失败，请重试'));
+        .catch(() =>
+          notify(tr('ball.positionSaveFailed', 'Could not save position. Please try again.'))
+        );
   }
   listen(ball, 'pointerup', (event) => endPointer(event));
   listen(ball, 'pointercancel', (event) => endPointer(event, true));
@@ -652,7 +687,7 @@
         undoScope = null;
         ball.focus();
       } catch {
-        notify('恢复失败，请重试', scope);
+        notify(tr('ball.restoreFailed', 'Restore failed. Please try again.'), scope);
       }
     })();
   });
@@ -671,7 +706,7 @@
   function onMessage(message) {
     if (message.type === 'SHOW_BALL') {
       void refresh();
-      notify('悬浮球已恢复');
+      notify(tr('ball.restoredToast', 'Floating button restored'));
     }
     if (message.type === 'PANEL_WORD' || message.type === 'PANEL_OPENED') {
       suppressed = true;

@@ -518,7 +518,7 @@ async function runStallAssertion() {
  await panel.flushPanel();
 
   // ASSERTION 1: When bilingual is off/paused:
-  // The side panel must NOT display false "正在处理当前段落" or fake "本段处理中" loading spinners
+  // The side panel must NOT display false "Processing current paragraph" or fake "本段处理中" loading spinners
   // while content script is completely idle and refusing to translate!
   const summary = panel.loadingText();
   const items = panel.listItems();
@@ -527,11 +527,11 @@ async function runStallAssertion() {
  console.log(`[display-gui-stall-test] Panel latest:`, panel.ctx.latest);
 
   assert.ok(
-    !summary.includes('正在处理当前段落'),
-    `FAIL: While bilingual is paused, side panel must not display "正在处理当前段落": "${summary}"`
+    !summary.includes('Processing current paragraph'),
+    `FAIL: While bilingual is paused, side panel must not display "Processing current paragraph": "${summary}"`
   );
   assert.ok(
-    !items.some(i => i.status === 'loading' && i.text === '本段处理中'),
+    !items.some(i => i.status === 'loading' && i.text === 'Processing paragraph'),
     `FAIL: While bilingual is paused, cards must not show fake "本段处理中" loading spinners`
   );
 
@@ -581,7 +581,7 @@ async function runStallAssertion() {
   );
 
   // Step C (Unit 5 Item 2 / screenshot 06): After cards appear (found > 0) and a card is expanded,
-  // pausing bilingual must immediately display "整页翻译已暂停" in pinned #display-loading while keeping existing cards.
+  // pausing bilingual must immediately display "Page translation paused" in pinned #display-loading while keeping existing cards.
   assert.ok(activeItems.length > 0, 'Precondition: found > 0 word cards must exist before pausing');
   const firstTrigger = panel.byId['display-word-list'].querySelector('.narrow-card-trigger');
   assert.ok(firstTrigger, 'Precondition: narrow card trigger exists');
@@ -601,8 +601,8 @@ async function runStallAssertion() {
   const pausedItems = panel.listItems();
   console.log(`[display-gui-stall-test] After found>0 pause (expanded): summary="${pausedSummary}", items=${pausedItems.length}`);
   assert.ok(
-    pausedSummary.includes('整页翻译已暂停'),
-    `FAIL: Paused summary with found>0 must show "整页翻译已暂停", got: "${pausedSummary}"`
+    pausedSummary.includes('Page translation paused'),
+    `FAIL: Paused summary with found>0 must show "Page translation paused", got: "${pausedSummary}"`
   );
   assert.equal(
     panel.byId['display-loading'].dataset.paused,
@@ -653,12 +653,12 @@ async function runPauseChromeAssertion() {
   assert.ok(holders.length >= 2, 'a paragraph over 1200 characters must split into nested chunk shadows');
   const nestedStatus = () => holders.map((holder) => holder.shadowRoot.querySelector('.status')?.textContent || '');
   assert.ok(
-    nestedStatus().some((text) => text === '翻译中…' || text === '排队中…'),
+    nestedStatus().some((text) => text === 'Translating…' || text === 'Queued…'),
     `nested chunk status must still be in progress before pause, got ${JSON.stringify(nestedStatus())}`
   );
   content.toggleBilingual(false);
   for (const text of nestedStatus()) {
-    assert.equal(text === '翻译中…' || text === '排队中…', false, 'pausing must clear nested in-progress status');
+    assert.equal(text === 'Translating…' || text === 'Queued…', false, 'pausing must clear nested in-progress status');
   }
   assert.notEqual(host.getAttribute('aria-busy'), 'true');
   const css = content.dom.document.querySelectorAll('style').map((el) => el.textContent).join('\n');

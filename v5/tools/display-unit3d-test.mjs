@@ -190,7 +190,7 @@ await runTest('1. 直接点侧栏窄卡首次展开 vs 正文点词走 PANEL_WOR
     alignmentReady: true,
     local: true,
     partial: true,
-    localAlignLabel: '本地对齐（参考）',
+    localAlignLabel: 'Local alignment (reference)',
     links: [
       { t: '3', e: 'texts', span: [27, 32], status: 'ok' },
     ],
@@ -274,7 +274,7 @@ await runTest('1. 直接点侧栏窄卡首次展开 vs 正文点词走 PANEL_WOR
       sentenceEn: paragraphData.translation,
       highlightEn: 'texts',
       highlightSpan: [27, 32],
-      localAlignLabel: '本地对齐（参考）',
+      localAlignLabel: 'Local alignment (reference)',
       alignNote: '',
       local: true,
       lexicon: { pinyin: 'wén xiàn', gloss: 'literature / documents' },
@@ -309,7 +309,7 @@ await runTest('1. 直接点侧栏窄卡首次展开 vs 正文点词走 PANEL_WOR
   const noteB = cardB.querySelector('.align-note');
   assert.equal(noteA ? textOf(noteA) : null, noteB ? textOf(noteB) : null, 'alignNote 必须等价');
 
-  // Case 1b: Unlinked word (尚未) in partial paragraph: equivalence for alignNote ('部分未译') and no fake highlight
+  // Case 1b: Unlinked word (尚未) in partial paragraph: equivalence for alignNote ('Partially translated') and no fake highlight
   const triggerUnlinkedA = listA?.querySelectorAll('.narrow-card-trigger')?.find(t => t.dataset?.cardKey === 'p1::尚未');
   assert.ok(triggerUnlinkedA, '未对齐词尚未 trigger 存在');
   triggerUnlinkedA.click();
@@ -330,7 +330,7 @@ await runTest('1. 直接点侧栏窄卡首次展开 vs 正文点词走 PANEL_WOR
       highlightEn: '',
       highlightSpan: null,
       localAlignLabel: '',
-      alignNote: '部分未译',
+      alignNote: 'Partially translated',
       partial: true,
       lexicon: { pinyin: 'shàng wèi', gloss: 'not yet' },
     },
@@ -344,8 +344,8 @@ await runTest('1. 直接点侧栏窄卡首次展开 vs 正文点词走 PANEL_WOR
   assert.equal(cardUnlinkedB.querySelector('.sentence-en-hit'), null, '未对齐词不得无中生有高亮 (B)');
   assert.equal(cardUnlinkedA.querySelector('.local-align-label'), null, '未对齐词无本地对齐标签 (A)');
   assert.equal(cardUnlinkedB.querySelector('.local-align-label'), null, '未对齐词无本地对齐标签 (B)');
-  assert.equal(textOf(cardUnlinkedA.querySelector('.align-note')), '部分未译', '未对齐词 alignNote 等价于 部分未译 (A)');
-  assert.equal(textOf(cardUnlinkedB.querySelector('.align-note')), '部分未译', '未对齐词 alignNote 等价于 部分未译 (B)');
+  assert.equal(textOf(cardUnlinkedA.querySelector('.align-note')), 'Partially translated', '未对齐词 alignNote 等价于 部分未译 (A)');
+  assert.equal(textOf(cardUnlinkedB.querySelector('.align-note')), 'Partially translated', '未对齐词 alignNote 等价于 部分未译 (B)');
 });
 
 // Test 2: (a) 异步 examples 请求先 assert 已挂起再换卡，释放后不写入新卡
@@ -450,7 +450,7 @@ await runTest('3. (b) 同 key A→B→A，第一次 A 的迟到结果不覆盖�
   await tick(20);
 
   let cardA = elements.get('#display-word-list')?.querySelector('.card-expanded-area');
-  const explainBtn = cardA.querySelector('.ai-box')?.querySelectorAll('button')?.find((b) => b.textContent === '解释');
+  const explainBtn = cardA.querySelector('.ai-box')?.querySelectorAll('button')?.find((b) => b.textContent === 'Explain');
   assert.ok(explainBtn, 'Card A 解释按钮存在');
   explainBtn.click();
   await tick(10);
@@ -490,7 +490,7 @@ await runTest('3. (b) 同 key A→B→A，第一次 A 的迟到结果不覆盖�
   const aiBoxes = cardA.querySelectorAll('.ai-box');
   assert.equal(aiBoxes.length, 1, 'AI 区域无重复');
 
-  const explainButtons = cardA.querySelector('.ai-box').querySelectorAll('button').filter((b) => b.textContent === '解释');
+  const explainButtons = cardA.querySelector('.ai-box').querySelectorAll('button').filter((b) => b.textContent === 'Explain');
   assert.equal(explainButtons.length, 1, '解释按钮数量无重复');
 
   const statusTexts = cardA.querySelector('.ai-box').querySelectorAll('.ai-status');

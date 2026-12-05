@@ -86,10 +86,16 @@
     return pieces.map((piece, index) => ({ ...piece, i: index }));
   }
 
+  function pendingGloss() {
+    return typeof root.ZX_I18N?.t === 'function'
+      ? root.ZX_I18N.t('card.definitionPending')
+      : 'Definition pending';
+  }
+
   function lookup(word, dict, tradIndex = null) {
     const key = headKey(word, dict, tradIndex);
     const row = key ? dict[key] : null;
-    if (!row) return { word, pinyin: '', gloss: '释义待确认', hsk: 0, measure: '' };
+    if (!row) return { word, pinyin: '', gloss: pendingGloss(), hsk: 0, measure: '' };
     const clean =
       typeof root.ZX_CEDICT !== 'undefined' && root.ZX_CEDICT.cleanGloss
         ? (g) => root.ZX_CEDICT.cleanGloss(g).join('；')
@@ -101,7 +107,7 @@
       word,
       hsk: row[0] || 0,
       freqRank: row[1] || 0,
-      ...(entries[0] || { pinyin: '', gloss: '释义待确认', measure: '' }),
+      ...(entries[0] || { pinyin: '', gloss: pendingGloss(), measure: '' }),
       entries,
     };
   }

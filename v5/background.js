@@ -1,4 +1,5 @@
 importScripts(
+  'lib/i18n.js',
   'lib/cedict-clean.js',
   'lib/align-pack.js',
   'lib/zh-simplify.js',
@@ -11,6 +12,17 @@ importScripts(
   'lib/proxy-errors.js',
   'lib/gloss-repair.js'
 );
+const tr = (key, fallback, vars) => {
+  const api = typeof ZX_I18N !== 'undefined' ? ZX_I18N : globalThis.ZX_I18N;
+  if (typeof api?.t === 'function') return api.t(key, vars);
+  if (!vars) return fallback;
+  return String(fallback).replace(/\{(\w+)\}/g, (m, k) =>
+    Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m
+  );
+};
+if (typeof ZX_I18N !== 'undefined' && typeof ZX_I18N.initLocale === 'function') {
+  void ZX_I18N.initLocale();
+}
 const {
   DEFAULT_PROXY,
   STAGING_PROXY,
@@ -455,7 +467,12 @@ async function dictionary() {
           r.json()
         );
         for (const [w, ex] of Object.entries(extra || {})) {
-          if (!dict[w]) dict[w] = [0, 0, [ex.pinyin || '', ex.gloss || '参考释义', '']];
+          if (!dict[w])
+            dict[w] = [
+              0,
+              0,
+              [ex.pinyin || '', ex.gloss || tr('card.referenceGloss', 'Reference definition'), ''],
+            ];
         }
       } catch {}
       try {
@@ -541,7 +558,10 @@ async function proxy(
   try {
     if (batchSignal?.aborted) throw batchSignal.reason;
     if (!safeHosts.includes('127.0.0.1:8787'))
-      throw Object.assign(new Error('本地备用路由未获允许'), { code: 'local_not_allowed' });
+      throw Object.assign(
+        new Error(tr('status.localFallbackDisallowed', 'Local fallback route is not allowed')),
+        { code: 'local_not_allowed' }
+      );
     const health = await waitQuotaHealth(state, batchSignal);
     if (batchSignal?.aborted) throw batchSignal.reason;
     if (!health.ok) throw Object.assign(new Error(health.message), { code: health.code });
@@ -562,18 +582,26 @@ async function proxy(
       fallbackStatus: err.status,
     });
     // A compound failure has no single HTTP status: keep both, without triggering content's 5xx recovery.
-    throw Object.assign(new Error(`${reason.primaryMessage}；本地备用路由不可用：${err.message}`), {
-      code: reason.primaryCode,
-      primaryStatus: reason.primaryStatus,
-      fallbackStatus: err.status,
-      route: 'local',
-      provider: err.provider ?? null,
-      model: err.model ?? null,
-      primaryCode: reason.primaryCode,
-      fallbackCode,
-      primaryMessage: reason.primaryMessage,
-      fallbackMessage: err.message,
-    });
+    throw Object.assign(
+      new Error(
+        tr('status.localFallbackCombined', '{primary}; local fallback unavailable: {detail}', {
+          primary: reason.primaryMessage,
+          detail: err.message,
+        })
+      ),
+      {
+        code: reason.primaryCode,
+        primaryStatus: reason.primaryStatus,
+        fallbackStatus: err.status,
+        route: 'local',
+        provider: err.provider ?? null,
+        model: err.model ?? null,
+        primaryCode: reason.primaryCode,
+        fallbackCode,
+        primaryMessage: reason.primaryMessage,
+        fallbackMessage: err.message,
+      }
+    );
   }
 }
 const LOCAL_QUOTA_PROXY = 'http://127.0.0.1:8787';
@@ -611,12 +639,21 @@ async function localQuotaHealth(state) {
         health =
           data.ok === true && data.mode === 'live'
             ? { ok: true }
-            : { ok: false, code: 'local_not_live', message: '本地备用路由未处于 live 模式' };
+            : {
+                ok: false,
+                code: 'local_not_live',
+                message: tr(
+                  'status.localFallbackNotLive',
+                  'Local fallback route is not in live mode'
+                ),
+              };
       } catch (err) {
         health = {
           ok: false,
           code: alignError(err).code || 'local_unavailable',
-          message: String(err.message || '本地备用路由不可用'),
+          message: String(
+            err.message || tr('status.localFallbackUnavailable', 'Local fallback route unavailable')
+          ),
         };
       }
       health.checkedAt = Date.now();
@@ -665,7 +702,13 @@ async function proxyRequest(
   routing = {}
 ) {
   const base = new URL(settingsValue.proxyUrl || DEFAULT_PROXY);
-  if (!proxyAllowed(base)) throw new Error('代理地址仅支持 Contextual 云端代理或本机 8787 端口');
+  if (!proxyAllowed(base))
+    throw new Error(
+      tr(
+        'status.proxyHostNotAllowed',
+        'Proxy URL must be the Contextual cloud proxy or local port 8787'
+      )
+    );
   const headers = {
     'content-type': 'application/json',
     'x-install-id': installValue || (await installId()),
@@ -817,7 +860,12 @@ async function proxyRequest(
           cumLen: fullText.length,
         });
         throw proxyError(
-          { error: { code: 'upstream_error', message: '流式传输未完成' } },
+          {
+            error: {
+              code: 'upstream_error',
+              message: tr('status.streamIncomplete', 'Stream ended early'),
+            },
+          },
           response
         );
       }
@@ -1575,7 +1623,8 @@ function persistLexicon(entry) {
   const out = { hsk: entry?.hsk || 0 };
   if (entry?.freqRank > 0) out.freqRank = entry.freqRank;
   if (entry?.pinyin) out.pinyin = entry.pinyin;
-  if (entry?.gloss && entry.gloss !== '释义待确认') out.gloss = entry.gloss;
+  if (entry?.gloss && entry.gloss !== '释义待确认' && entry.gloss !== 'Definition pending')
+    out.gloss = entry.gloss;
   return out;
 }
 async function docFor(tabId) {
@@ -1778,7 +1827,8 @@ function buildDocCards(doc, st) {
     for (const w of g.words) {
       const e = lex[w.word];
       if (e?.pinyin) w.pinyin = e.pinyin;
-      if (e?.gloss && e.gloss !== '释义待确认') w.gloss = e.gloss;
+      if (e?.gloss && e.gloss !== '释义待确认' && e.gloss !== 'Definition pending')
+        w.gloss = e.gloss;
     }
   }
   out.docOrderSource = st.source;
@@ -1949,7 +1999,7 @@ async function completeAlignment(pending) {
               groups: [],
               partial: true,
               missing: [],
-              localAlignLabel: '本地对齐（参考）',
+              localAlignLabel: tr('status.localAlignLabel', 'Local alignment (reference)'),
             },
             { keepDailyCap: true }
           );
@@ -2100,7 +2150,7 @@ async function completeAlignment(pending) {
         missing: Array.isArray(aligned.missing) ? aligned.missing : [],
         status: 'align_failed',
         alignmentReady: true,
-        error: { code: 'align_failed', message: '对齐失败' },
+        error: { code: 'align_failed', message: tr('status.alignFailed', 'Alignment failed') },
         translatedAt: result.translatedAt || pending.translatedAt || null,
         alignQueuedAt: pending.alignQueuedAt || null,
         alignStartedAt: pending.alignStartedAt || null,
@@ -2112,8 +2162,9 @@ async function completeAlignment(pending) {
       const docFail = docs.get(sender.tab.id);
       if (docFail?.docId === msg.docId && docFail.lastWord?.paragraphId === msg.paragraphId) {
         const keep = String(result.translation || '').trim();
-        docFail.lastWord.sentenceEn = keep && keep !== '待确认' ? keep : '对齐失败';
-        docFail.lastWord.alignNote = '对齐失败';
+        docFail.lastWord.sentenceEn =
+          keep && keep !== '待确认' ? keep : tr('status.alignFailed', 'Alignment failed');
+        docFail.lastWord.alignNote = tr('status.alignFailed', 'Alignment failed');
         docFail.lastWord.partial = true;
         Object.assign(
           docFail.lastWord,
@@ -2194,7 +2245,7 @@ async function completeAlignment(pending) {
               groups: [],
               partial: true,
               missing: [],
-              localAlignLabel: '本地对齐（参考）',
+              localAlignLabel: tr('status.localAlignLabel', 'Local alignment (reference)'),
             },
             { keepDailyCap: true }
           );
@@ -2253,7 +2304,10 @@ async function completeAlignment(pending) {
         result.error = {
           code: err.code || 'rate_limit',
           status: err.status,
-          message: err.code === 'upstream_error' ? '上游模型暂不可用' : '请求较多，请稍后重试',
+          message:
+            err.code === 'upstream_error'
+              ? tr('status.upstreamUnavailable', 'Upstream model temporarily unavailable')
+              : tr('status.rateLimit', 'Too many requests. Please try again shortly.'),
         };
         deferredParagraphs.delete(deferredKey(msg, sender));
         await notifyParagraph(msg, sender, result, 'PARAGRAPH_ALIGNED');
@@ -2273,7 +2327,10 @@ async function completeAlignment(pending) {
       pending.cancelRedrives = (pending.cancelRedrives || 0) + 1;
       if ((pending.httpAttempts || 0) >= 2 || pending.cancelRedrives > 2) {
         result.status = 'error';
-        result.error = { code: 'cancelled', message: '对齐已取消' };
+        result.error = {
+          code: 'cancelled',
+          message: tr('status.alignCancelled', 'Alignment cancelled'),
+        };
         deferredParagraphs.delete(deferredKey(msg, sender));
         await notifyParagraph(msg, sender, result, 'PARAGRAPH_ALIGNED');
       }
@@ -2285,7 +2342,8 @@ async function completeAlignment(pending) {
       result.error = {
         code: err.code === 'network' ? 'proxy_unreachable' : err.code || 'align_error',
         status: err.status,
-        message: err.message || '对齐暂不可用，正在自动重试',
+        message:
+          err.message || tr('status.alignRetry', 'Alignment unavailable — retrying automatically'),
       };
       deferredParagraphs.delete(deferredKey(msg, sender));
       await notifyParagraph(msg, sender, result, 'PARAGRAPH_ALIGNED');
@@ -2308,12 +2366,13 @@ async function completeAlignment(pending) {
 }
 async function processParagraph(msg, sender, timing = null) {
   const tabId = sender.tab?.id;
-  if (!Number.isInteger(tabId) || sender.frameId !== 0) throw new Error('无效页面来源');
+  if (!Number.isInteger(tabId) || sender.frameId !== 0)
+    throw new Error(tr('status.invalidOrigin', 'Invalid page origin'));
   const s = await settings(),
     url = sender.url || '',
     gate = unsafe(url, Boolean(msg.password));
   if (gate || excluded(url, s))
-    throw Object.assign(new Error(gate || '此站点已排除'), {
+    throw Object.assign(new Error(gate || tr('status.siteExcluded', 'This site is excluded')), {
       code: gate ? 'sensitive' : 'excluded',
     });
   const dict = await dictionary(),
@@ -2395,7 +2454,7 @@ async function processParagraph(msg, sender, timing = null) {
               groups: [],
               partial: true,
               missing: [],
-              localAlignLabel: '本地对齐（参考）',
+              localAlignLabel: tr('status.localAlignLabel', 'Local alignment (reference)'),
             },
             { keepDailyCap: true }
           );
@@ -2569,7 +2628,10 @@ async function processParagraph(msg, sender, timing = null) {
                     fallbackStatus: err.fallbackStatus,
                   }
                 : {}),
-              message: String(err.message || '翻译服务暂不可用').slice(0, 160),
+              message: String(
+                err.message ||
+                  tr('status.translationUnavailable', 'Translation temporarily unavailable')
+              ).slice(0, 160),
               host,
               retryAfter: err.retryAfter || 0,
             },
@@ -2585,7 +2647,11 @@ async function processParagraph(msg, sender, timing = null) {
     const attempt = Math.max(0, Math.min(5, Number(msg.retryAttempt) || 0));
     if (err.code === 'daily_cap' || err.code === 'quota_exhausted') {
       aligned.status = 'error';
-      if (!err.primaryCode) aligned.error.message = '今天的 AI 额度用完了，明早 8 点恢复';
+      if (!err.primaryCode)
+        aligned.error.message = tr(
+          'status.quotaDaily',
+          "Today's free AI quota is used up. Resets at 00:00 UTC."
+        );
       aligned.error.code = 'daily_cap';
     } else if (err.code === 'rate_limit' || err.code === 'upstream_error') {
       if (attempt < 1) {
@@ -2594,12 +2660,24 @@ async function processParagraph(msg, sender, timing = null) {
         aligned.error.retryDelay = delay;
         aligned.error.message =
           err.code === 'upstream_error'
-            ? `上游暂不可用，约 ${delay} 秒后自动重试一次`
-            : `请求较多，约 ${delay} 秒后自动重试一次`;
+            ? tr(
+                'status.upstreamAutoRetry',
+                'Upstream temporarily unavailable — retrying in ~{seconds}s',
+                { seconds: delay }
+              )
+            : tr(
+                'status.rateLimitAutoRetry',
+                'High traffic — retrying automatically in ~{seconds}s',
+                {
+                  seconds: delay,
+                }
+              );
       } else {
         aligned.status = 'error';
         aligned.error.message =
-          err.code === 'upstream_error' ? '上游模型暂不可用' : '请求较多，请稍后重试';
+          err.code === 'upstream_error'
+            ? tr('status.upstreamUnavailable', 'Upstream model temporarily unavailable')
+            : tr('status.rateLimit', 'Too many requests. Please try again shortly.');
       }
     }
     console.warn('[Contextual] proxy', aligned.status, aligned.error.code, host);
@@ -3026,6 +3104,7 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
           ...(sender.documentId ? { documentIds: [sender.documentId] } : {}),
         };
         try {
+          await chrome.scripting.executeScript({ target, files: ['lib/i18n.js'] });
           await chrome.scripting.executeScript({ target, files: ['lib/sentence-pairs.js'] });
           await chrome.scripting.executeScript({ target, files: ['lib/en-markers.js'] });
           await chrome.scripting.executeScript({ target, files: ['lib/dom-extract.js'] });
@@ -3115,11 +3194,11 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         const failEn = p?.local
           ? ''
           : itemQuota
-            ? '今天的 AI 额度用完了，明早 8 点恢复'
+            ? tr('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
             : alignFailed
               ? keepEn && keepEn !== '待确认'
                 ? keepEn
-                : '对齐失败'
+                : tr('status.alignFailed', 'Alignment failed')
               : p?.status === 'error' || p?.status === 'offline'
                 ? p?.error?.message || p?.translation || ''
                 : '';
@@ -3145,11 +3224,16 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
             p?.status === 'fallback' ||
             Boolean(keepEn && keepEn !== '待确认' && !ready));
         const sentenceEn =
-          failEn || (keepEn && keepEn !== '待确认' ? keepEn : waitingAlign ? '还没好' : '');
+          failEn ||
+          (keepEn && keepEn !== '待确认'
+            ? keepEn
+            : waitingAlign
+              ? tr('status.notReady', 'Not ready yet')
+              : '');
         const alignNote = alignFailed
-          ? '对齐失败'
+          ? tr('status.alignFailed', 'Alignment failed')
           : waitingAlign
-            ? '还没好'
+            ? tr('status.notReady', 'Not ready yet')
             : wordAlignNote(p, clickTok.i);
         const item = {
           word: clickTok.w,
@@ -3243,12 +3327,15 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         } catch (e) {
           const message =
             e.code === 'rate_limit'
-              ? 'AI 请求太频繁，请稍后再试'
+              ? tr('card.aiRateLimit', 'Too many AI requests. Please try again shortly.')
               : e.code === 'quota_exhausted' || e.code === 'daily_cap'
-                ? '今天的 AI 额度用完了，明早 8 点恢复'
+                ? tr('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
                 : e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError'
-                  ? '连接失败，请检查代理地址或网络后重试'
-                  : 'AI 请求失败，请稍后重试';
+                  ? tr(
+                      'card.aiConnectFailed',
+                      'Connection failed. Check your proxy URL or network and try again.'
+                    )
+                  : tr('card.aiFailed', 'AI request failed. Please try again later.');
           return { ok: false, error: { code: e.code || 'error', message } };
         }
       }
@@ -3285,7 +3372,13 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
       }
       return { ok: false, error: { code: 'unknown' } };
     } catch (e) {
-      return { ok: false, error: { code: e.code || 'error', message: e.message || '请求失败' } };
+      return {
+        ok: false,
+        error: {
+          code: e.code || 'error',
+          message: e.message || tr('status.requestFailed', 'Request failed'),
+        },
+      };
     }
   })().then(sendResponse);
   return true;
@@ -3374,14 +3467,14 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
     await chrome.contextMenus.removeAll();
     chrome.contextMenus.create({
       id: BALL_MENU,
-      title: '语境通',
+      title: tr('ball.contextMenuRoot', 'Contextual'),
       contexts: ['page', 'selection', 'link', 'image'],
       visible: false,
     });
     chrome.contextMenus.create({
       id: BALL_SHOW_MENU,
       parentId: BALL_MENU,
-      title: '显示悬浮球',
+      title: tr('ball.contextMenuShow', 'Show floating button'),
       contexts: ['page', 'selection', 'link', 'image'],
     });
     void refreshBallMenu();

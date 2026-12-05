@@ -65,7 +65,7 @@ assert.equal(gr.lightStem('teahouses'), 'teahous');
 assert.ok(gr.glossAnchors({ gloss: 'teahouse; tea shop' }).includes('teahouse'));
 assert.equal(
   gr.wordAlignNote({ status: 'ok', alignmentReady: true, partial: true, links: [] }, '0'),
-  '部分未译'
+  'Partially translated'
 );
 assert.equal(
   gr.wordAlignNote(

@@ -196,7 +196,7 @@ await test('explicit true: daily_cap local align; 的/是/于 filtered', async (
   await clickToAlign(h);
   const para = await waitPara(h, 31, 'p', (p) => p.local || (p.alignmentReady && p.localAlignLabel));
   assert.equal(para?.local, true, JSON.stringify(para));
-  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
+  assert.equal(para?.localAlignLabel, 'Local alignment (reference)');
   assert.equal(para?.error?.code, 'daily_cap');
   const words = linkedWords(para);
   for (const w of STOPLIST) {
@@ -219,7 +219,7 @@ await test('WORD_CLICK card label: linked word shows 本地对齐（参考）; �
   assert.equal(r.ok, true);
   await clickToAlign(h, { sender });
   const para = await waitPara(h, 31, 'p', (p) => p.local || p.localAlignLabel);
-  assert.equal(para?.localAlignLabel, '本地对齐（参考）');
+  assert.equal(para?.localAlignLabel, 'Local alignment (reference)');
   assert.ok(Array.isArray(para?.tokens) && para.tokens.length >= 2, 'tokens: ' + JSON.stringify(para?.tokens));
 
   const de = para.tokens.find((t) => t.w === '的');
@@ -232,7 +232,7 @@ await test('WORD_CLICK card label: linked word shows 本地对齐（参考）; �
   const panelLinked = await h.send({ type: 'GET_PANEL_STATE', tabId: 31 }, { url: 'chrome-extension://test/side_panel.html' });
   const itemLinked = panelLinked.doc?.lastWord;
   assert.equal(itemLinked?.word, linkedTok.w);
-  assert.equal(itemLinked?.localAlignLabel, '本地对齐（参考）', JSON.stringify(itemLinked));
+  assert.equal(itemLinked?.localAlignLabel, 'Local alignment (reference)', JSON.stringify(itemLinked));
 
   // 的 (stoplist / unlinked) → card must NOT carry the label (paragraph note stays on para).
   await h.send({ type: 'WORD_CLICK', docId: 'd', paragraphId: 'p', token: { w: de.w, i: de.i } }, sender);
@@ -241,7 +241,7 @@ await test('WORD_CLICK card label: linked word shows 本地对齐（参考）; �
   assert.equal(itemDe?.word, '的');
   assert.equal(itemDe?.localAlignLabel || '', '', '的 must not get card label: ' + JSON.stringify(itemDe));
   // Paragraph-level label unchanged.
-  assert.equal(panelDe.doc?.paragraphs?.p?.localAlignLabel, '本地对齐（参考）');
+  assert.equal(panelDe.doc?.paragraphs?.p?.localAlignLabel, 'Local alignment (reference)');
 });
 
 process.exitCode = failed ? 1 : 0;

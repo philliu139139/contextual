@@ -188,7 +188,7 @@ await test('side_panel shows slang · 参考 for 躺平', async () => {
     return out;
   };
   const blob = walk(card).join('\n');
-  assert.match(blob, /slang · 参考|internet · 参考/);
+  assert.match(blob, /slang · Ref|internet · Ref/);
 });
 
 process.exitCode = failed ? 1 : 0;

@@ -3,6 +3,9 @@
  * Proxy error normalization, retryability classification, and local-align state helpers.
  */
 (function (root) {
+  const tr = (key, fallback, vars) =>
+    typeof root.ZX_I18N?.t === 'function' ? root.ZX_I18N.t(key, vars) : fallback;
+
   // Accept both proxy error envelopes; Retry-After is seconds or an HTTP date.
   function proxyError(data, response) {
     const detail = data.error && typeof data.error === 'object' ? data.error : data;
@@ -16,12 +19,12 @@
           : 0;
     const message =
       code === 'daily_cap'
-        ? '今天的 AI 额度用完了，明早 8 点恢复'
+        ? tr('status.quotaDaily', "Today's free AI quota is used up. Resets at 00:00 UTC.")
         : code === 'quota_exhausted'
-          ? '今日 AI 额度已用完，北京时间 08:00 重置'
+          ? tr('status.quotaExhausted', "Today's AI quota is used up. Resets at 00:00 UTC.")
           : code === 'rate_limit'
-            ? '请求较多，请稍后重试'
-            : detail.message || '代理请求失败';
+            ? tr('status.rateLimit', 'Too many requests. Please try again shortly.')
+            : detail.message || tr('status.proxyError', 'Proxy request failed');
     return Object.assign(new Error(message), {
       code,
       status: response.status,
@@ -33,10 +36,16 @@
   function alignError(err) {
     if (err.code === 'cancelled') return err;
     if (['TimeoutError', 'AbortError'].includes(err.name)) {
-      return Object.assign(new Error('翻译请求超时，正在自动重试'), { code: 'timeout' });
+      return Object.assign(
+        new Error(tr('status.alignTimeout', 'Translation timed out — retrying automatically')),
+        { code: 'timeout' }
+      );
     }
     if (err.name === 'TypeError') {
-      return Object.assign(new Error('网络连接失败，请稍后重试'), { code: 'network' });
+      return Object.assign(
+        new Error(tr('status.networkError', 'Network error. Please try again shortly.')),
+        { code: 'network' }
+      );
     }
     return err;
   }
@@ -69,10 +78,17 @@
       status: 'ok',
       alignmentReady: true,
       error: keepDailyCap
-        ? { code: 'daily_cap', message: '今天的 AI 额度用完了，明早 8 点恢复' }
+        ? {
+            code: 'daily_cap',
+            message: tr(
+              'status.quotaDaily',
+              "Today's free AI quota is used up. Resets at 00:00 UTC."
+            ),
+          }
         : null,
       local: true,
-      localAlignLabel: aligned.localAlignLabel || '本地对齐（参考）',
+      localAlignLabel:
+        aligned.localAlignLabel || tr('status.localAlignLabel', 'Local alignment (reference)'),
       alignedAt: Date.now(),
     });
     if (keepDailyCap) result.dailyCap = true;
