@@ -148,7 +148,7 @@ function setupEnv(fetchImpl = null, sendImpl = null) {
   const sentencePairsSource = fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8');
   vm.runInContext(sentencePairsSource, ctx);
   const sidePanelSource = fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
-  vm.runInContext(sidePanelSource, ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(sidePanelSource, ctx);
   return { ctx, elements, listeners, sentMessages };
 }
 

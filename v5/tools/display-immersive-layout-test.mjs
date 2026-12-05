@@ -340,7 +340,7 @@ function createContentEnv({ paragraphText, tag = 'p', onRequest, withLink = fals
   context.window.globalThis = context;
 
   vm.runInContext(fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8'), context);
-  vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), context); vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), context);
 
   return {
     el,
@@ -575,7 +575,7 @@ await test('4. Wide card sentence pairing extracts single sentence English from 
     globalThis: {},
   });
   spContext.globalThis = spContext;
-  vm.runInContext(sidePanelSrc, spContext);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), spContext); vm.runInContext(sidePanelSrc, spContext);
 
   const pairInfo = spContext.getContainingSentencePair(
     zh,

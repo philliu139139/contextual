@@ -3028,6 +3028,7 @@ chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
         try {
           await chrome.scripting.executeScript({ target, files: ['lib/sentence-pairs.js'] });
           await chrome.scripting.executeScript({ target, files: ['lib/en-markers.js'] });
+          await chrome.scripting.executeScript({ target, files: ['lib/dom-extract.js'] });
           await chrome.scripting.executeScript({ target, files: ['content/ball.js'] });
           await chrome.scripting.executeScript({ target, files: ['content.js'] });
           await markStarted(sender);

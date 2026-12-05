@@ -3,32 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
+import { extractBalanced } from './slice-helper.mjs';
 const source = fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8');
-assert.ok(source.includes('let debugTiming=false'), 'debugTiming defaults false');
-assert.ok(source.includes('if(!debugTiming||!host||!m)return'), 'stampTiming gated by debugTiming');
-
-const stampSrc = source.slice(
-  source.indexOf('const stampTiming='),
-  source.indexOf(';', source.indexOf('const stampTiming=')) + 1
-);
-// Include through the full stampTiming arrow (ends at next const)
-const stampFull = source.slice(
-  source.indexOf('const stampTiming='),
-  source.indexOf('const emptyHost') > 0 && source.indexOf('const emptyHost') > source.indexOf('const stampTiming=')
-    ? source.indexOf('const emptyHost')
-    : source.indexOf(';', source.indexOf('alignQueueIndex')) + 1
-);
-// Safer: extract by matching brace
-const start = source.indexOf('const stampTiming=');
-let i = source.indexOf('{', start), depth = 0, end = i;
-for (; end < source.length; end++) {
-  if (source[end] === '{') depth++;
-  else if (source[end] === '}') {
-    depth--;
-    if (depth === 0) { end++; break; }
-  }
-}
-const stampFn = source.slice(start, end);
+assert.match(source, /let debugTiming\s*=\s*false/, 'debugTiming defaults false');
+assert.match(source, /if\s*\(\s*!debugTiming\s*\|\|\s*!host\s*\|\|\s*!m\s*\)\s*return/, 'stampTiming gated by debugTiming');
+const stampFn = extractBalanced(source, /^[ \t]*const stampTiming\s*=/m);
 
 const TIMING_KEYS = ['translatedAt', 'alignQueuedAt', 'alignStartedAt', 'alignedAt', 'alignQueueIndex'];
 

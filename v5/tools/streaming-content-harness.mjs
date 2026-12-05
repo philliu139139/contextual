@@ -9,13 +9,20 @@ export function contentHarness({source=fs.readFileSync(new URL('../content.js',i
  const el=node(),root=node();root.dataset.zhextBilingual='on';
  // scheduleViewportSnapshot stub matches observe/ensureNearViewportQueued/drain for onStorageChange resume.
  const context=vm.createContext({docId:'old',sitePath:'https://fixture.test/article',location:{origin:'https://fixture.test',pathname:'/article'},stopped:false,bilingualGeneration:0,activeParagraphRequests:new Set(),partialRequests:new Map(),pendingPromotions:new Map(),pendingAligns:new Map(),paragraphs:new Map(),pendingHosts:new Map([[el,host]]),queued:new Set(),processed:new Set(),initialRetry:new Map(),pendingRetry:new Set(),retryWaits:new Map(),recoveryStates:new WeakMap(),recoveryTimers:new Set(),issueHost:null,crypto:{randomUUID:()=> 'p'},digest:async()=> 'a'.repeat(64),inView:()=>true,eligible:()=>true,statusHost:(_,text)=>{if(text!==undefined)status.textContent=text;return host;},stampTiming(){},proxyIssue(){},partStatus(){},cleanText:()=>({text:'中文测试段落',nodes:[]}),document:{visibilityState:'visible',documentElement:root,querySelector:()=>null,querySelectorAll:selector=>selector==='[data-zhext-owned]'?[host]:[],createElement:node,createTextNode:text=>text,addEventListener(){}},eventController:new AbortController(),locate:()=>null,active(){},applyWordStates(){},wordStates:{},waiting:[],scanTimer:null,promotionTimer:null,ioRef:null,viewportRef:{disconnect(){}},observe(){},ensureNearViewportQueued(){},scheduleViewportSnapshot(){},drain(){},MutationObserver:class{observe(){}disconnect(){}},window:{addEventListener:(name,fn)=>windowEvents[name]=fn},setTimeout:(fn,ms)=>{const id=++sequence;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),requestAnimationFrame:fn=>fn(),chrome:{storage:{onChanged:{addListener:fn=>storageListeners.push(fn),removeListener(){}}},runtime:{onMessage:{addListener:fn=>runtimeListeners.push(fn),removeListener(){}},sendMessage:async message=>{events.push(message);return send(message);}}},el,debugTiming:false});
- const processCode=source.slice(source.indexOf(' async function process('),source.indexOf(' async function digest('));
- const traceCode=source.slice(source.indexOf('function recordTraceEvent('),source.indexOf('let debugTiming=false;'));
- const recoveryCode=source.slice(source.indexOf(' const recoveryState='),source.indexOf(' // Never fail silently:'));
- const listenerCode=source.slice(source.indexOf('function onRuntimeMessage('),source.indexOf('chrome.storage.onChanged.addListener(onStorageChange)'));
- Object.assign(context,{requestParagraph:request,queueRetry:async(element,part,run)=>run('visible')});
- vm.runInContext(traceCode+recoveryCode+processCode+(withLifecycle?'':listenerCode),context);
- if(withLifecycle){const lifecycle=source.slice(source.indexOf(' const mo='),source.indexOf('chrome.runtime.onMessage.addListener(onRuntimeMessage)')+'chrome.runtime.onMessage.addListener(onRuntimeMessage);'.length);vm.runInContext(lifecycle,context);}
+ const sliceBetween=(src,startRe,endRe)=>{const sm=src.match(startRe);const em=src.match(endRe);if(!sm||!em||em.index<=sm.index)throw new Error(`slice failed: ${startRe} .. ${endRe}`);return src.slice(sm.index,em.index);};
+ const processCode=sliceBetween(source,/^[ \t]*async function process\(/m,/^[ \t]*async function digest\(/m);
+ const traceCode=sliceBetween(source,/^[ \t]*function recordTraceEvent\(/m,/^[ \t]*let debugTiming\s*=\s*false;/m);
+ const recoveryCode=sliceBetween(source,/^[ \t]*const recoveryState\s*=/m,/^[ \t]*\/\/ Never fail silently:/m);
+ const listenerCode=sliceBetween(source,/^[ \t]*function onRuntimeMessage\(/m,/^[ \t]*chrome\.storage\.onChanged\.addListener\(onStorageChange\)/m);
+ vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js',import.meta.url),'utf8'),context);
+ Object.assign(context,{requestParagraph:request,queueRetry:async(element,part,run)=>run('visible'),transientFailure:context.ZX_DOM_EXTRACT.transientFailure});
+ vm.runInContext(traceCode+'\n'+recoveryCode+'\n'+processCode+'\n'+(withLifecycle?'':listenerCode),context);
+ if(withLifecycle){
+  const mStart=source.match(/^[ \t]*const mo\s*=/m);
+  const mEnd=source.match(/chrome\.runtime\.onMessage\.addListener\(onRuntimeMessage\);/);
+  if(!mStart||!mEnd)throw new Error('lifecycle slice failed');
+  vm.runInContext(source.slice(mStart.index,mEnd.index+mEnd[0].length),context);
+ }
  const run=code=>vm.runInContext(code,context);
  const partial=text=>{context.partial={type:'PARAGRAPH_PARTIAL',docId:'old',paragraphId:'p',hash:'a'.repeat(64),translation:text};run('onRuntimeMessage(partial)');};
  const flush=async()=>{for(let turn=0;turn<100;turn++)await Promise.resolve();};

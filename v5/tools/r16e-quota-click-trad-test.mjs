@@ -123,7 +123,7 @@ await test('A: header stays quota after PANEL_WORD; AI buttons disabled', async 
     setTimeout, clearTimeout, setImmediate,
   });
   const tick = () => new Promise((r) => setImmediate(r));
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
   await tick();
   const boot = requests.shift();
   boot.resolve({

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const source = fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
 assert.match(source, /scrollHighlightIntoView/);
-assert.match(source, /scrollIntoView\(\{block:'nearest'/);
+assert.match(source, /scrollIntoView\(\{\s*block:\s*'nearest'/);
 
 const calls = [];
 function makeClassList(node) {
@@ -106,6 +106,7 @@ const ctx = vm.createContext({
 });
 ctx.globalThis = ctx;
 
+vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx);
 vm.runInContext(source, ctx);
 
 const longEn = 'A. '.repeat(40) + 'Tea shops, tea houses, and tea pavilions also became part of Song urban life. ' + 'B. '.repeat(40);

@@ -106,7 +106,7 @@ function loadPanel(){
   });
   ctx._listeners = listeners;
   const source=fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8');
-  vm.runInContext(source, ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(source, ctx);
   return { ctx, elements };
 }
 

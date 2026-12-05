@@ -279,7 +279,7 @@ await test('side_panel: local fallback card shows label + EN, not quota-only sen
     fetch: async () => ({ ok: true, json: async () => ({}) }),
     console, setTimeout, clearTimeout, setImmediate, CSS: { escape: (s) => s },
   });
-  vm.runInContext(source, ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), ctx); vm.runInContext(source, ctx);
   // Drive PANEL_WORD with a local-fallback item (as WORD_CLICK would emit).
   listeners.message({
     type: 'PANEL_WORD', tabId: 1,
@@ -334,7 +334,7 @@ await test('side panel: 的 (unlinked) PANEL_WORD must NOT show 本地对齐（�
     fetch: async () => ({ ok: true, json: async () => ({}) }),
     console, setTimeout, clearTimeout, setImmediate, CSS: { escape: (s) => s },
   });
-  vm.runInContext(source, ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), ctx); vm.runInContext(source, ctx);
   listeners.message({
     type: 'PANEL_WORD', tabId: 1,
     item: {

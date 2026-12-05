@@ -299,7 +299,7 @@ function mountSidePanel(worker,{tabId=1,tabUrl='https://fixture.test/article'}={
   });
   ctx.globalThis=ctx;
   vm.runInContext(fs.readFileSync(new URL('../lib/paragraph-cards.js',import.meta.url),'utf8'),ctx);
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8'),ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8'),ctx);
   const flushPanel=async()=>{for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));};
   return {
     dom,byId,ctx,flushPanel,

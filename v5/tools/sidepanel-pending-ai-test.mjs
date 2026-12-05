@@ -72,7 +72,7 @@ const ctx=vm.createContext({
   CSS:{ escape:s=>String(s) }, console, setTimeout, clearTimeout, setImmediate
 });
 const source=fs.readFileSync(new URL('../side_panel.js',import.meta.url),'utf8');
-vm.runInContext(source,ctx);
+vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(source,ctx);
 await new Promise(r => setTimeout(r, 50));
 requests.length=0;
 listeners.message({

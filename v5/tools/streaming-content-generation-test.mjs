@@ -271,7 +271,7 @@ function createEnv({ docId = 'doc-test-1', initialBilingual = true } = {}) {
   });
 
   const source = fs.readFileSync('v5/content.js', 'utf8');
-  vm.runInContext(source, context);
+  vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), context); vm.runInContext(source, context);
 
   return {
     context,

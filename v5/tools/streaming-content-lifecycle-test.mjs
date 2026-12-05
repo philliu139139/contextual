@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {contentHarness} from './streaming-content-harness.mjs';
+import {sliceBetween} from './slice-helper.mjs';
 const source=process.argv[2]?fs.readFileSync(process.argv[2],'utf8'):undefined;
 let failures=0;
 async function test(name,fn){try{await fn();console.log('PASS',name);}catch(error){failures++;console.log('FAIL',name,error.message);}}
@@ -25,11 +26,10 @@ await test('storage off resolves waiting timer without another request',async()=
  const currentSource=source||fs.readFileSync(new URL('../content.js',import.meta.url),'utf8');
  let calls=0;const h=contentHarness({source,withLifecycle:true,send:async message=>{if(message.type==='PARAGRAPH_REQUEST'){calls++;return {ok:true,data:{status:'waiting',error:{retryDelay:60}}};}}});
  h.context.promotePending=()=>{};
- h.run(currentSource.slice(currentSource.indexOf(' async function requestParagraph('),currentSource.indexOf(' async function process(')));
+ h.run(sliceBetween(currentSource,/^[ \t]*async function requestParagraph\(/m,/^[ \t]*async function process\(/m));
  const work=h.run("requestParagraph({type:'PARAGRAPH_REQUEST',priority:'visible'},()=>{},el)");await h.flush();assert.equal(calls,1);
  h.storageListeners[0]({'v5.bilingualOn':{newValue:false}},'local');const result=await work;
  assert.equal(result.data.status,'cancelled');assert.equal(calls,1);
- // function drain() sits at column 0 in content.js; assert slice is non-empty so real drain() runs.
- const drainStart=currentSource.indexOf('function drain(');assert.ok(drainStart>=0);h.run(currentSource.slice(drainStart,currentSource.indexOf('\n',drainStart)));h.run('drain()');
+ h.run(sliceBetween(currentSource,/^[ \t]*function drain\(/m,/^[ \t]*const queuePart\s*=/m));h.run('drain()');
 });
 process.exitCode=failures?1:0;

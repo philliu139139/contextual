@@ -362,7 +362,7 @@ function mountSidePanel(worker, { tabId = 1, tabUrl = 'https://zh.wikipedia.org/
   });
   ctx.globalThis = ctx;
   vm.runInContext(fs.readFileSync(new URL('../lib/paragraph-cards.js', import.meta.url), 'utf8'), ctx);
-  vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/panel-helpers.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../side_panel.js', import.meta.url), 'utf8'), ctx);
   const flushPanel = async () => { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); };
   return {
     dom, byId, ctx, flushPanel,
@@ -476,7 +476,7 @@ function mountContentPipeline(worker, { fixtureHtml, bilingualOn = true, innerHe
 
   ctx.globalThis = ctx;
   vm.runInContext(fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8'), ctx);
-  vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), ctx); vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), ctx);
 
   return {
     dom, ctx, pNodes, sent, timers,

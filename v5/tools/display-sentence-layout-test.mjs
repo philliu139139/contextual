@@ -314,7 +314,7 @@ function createContentEnv({ paragraphText, tag = 'p', onRequest, skipSentencePai
   } else if (!skipSentencePairs) {
     vm.runInContext(fs.readFileSync(new URL('../lib/sentence-pairs.js', import.meta.url), 'utf8'), context);
   }
-  vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(new URL('../lib/dom-extract.js', import.meta.url), 'utf8'), context); vm.runInContext(fs.readFileSync(new URL('../content.js', import.meta.url), 'utf8'), context);
 
   return {
     el,

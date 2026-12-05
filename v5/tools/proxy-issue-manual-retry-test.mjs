@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {contentHarness} from './streaming-content-harness.mjs';
+import {sliceBetween} from './slice-helper.mjs';
 
 const source=fs.readFileSync(new URL('../content.js',import.meta.url),'utf8');
-function productionSlice(start,end){
-  const from=source.indexOf(start),to=source.indexOf(end,from);
-  assert.ok(from>=0&&to>from,`Production source boundaries: ${start}`);
-  return source.slice(from,to);
-}
 function fixture(error){
   const h=contentHarness({source,send:async message=>{
     if(message.type==='PARAGRAPH_REQUEST')return {ok:true,data:{
@@ -49,10 +45,9 @@ function fixture(error){
     };
     return node;
   };
-  h.run(productionSlice(' const proxyIssue=',' const paragraphBlock='));
-  // function drain() sits at column 0 in content.js (no leading space).
-  h.run(productionSlice(' function promotePending()','function drain()'));
-  h.run(productionSlice(' async function requestParagraph(',' async function process('));
+  h.run(sliceBetween(source,/^[ \t]*const proxyIssue\s*=/m,/^[ \t]*let wikiCuts\s*=/m));
+  h.run(sliceBetween(source,/^[ \t]*function promotePending\(\)/m,/^[ \t]*function drain\(\)/m));
+  h.run(sliceBetween(source,/^[ \t]*async function requestParagraph\(/m,/^[ \t]*async function process\(/m));
   h.requests=()=>h.events.filter(message=>message.type==='PARAGRAPH_REQUEST');
   h.clickNotice=async()=>{
     const notice=h.root.children.find(child=>child.id==='zhext-proxy-issue'&&child.isConnected);
