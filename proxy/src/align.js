@@ -28,7 +28,7 @@ Rules:
 5. Keep Chinese and English indexes progressing together through the paragraph — do not map a late Chinese token to an early English clause (wrong-clause).
 6. Prefer 1–3 Chinese tokens per entry (never more than 4) and ≤12 English words per entry. Do NOT emit coarse blocks like 0-49=0-50.
 7. English indexes MUST stay in [0, enWordCount-1] when enWordCount is given; Chinese indexes in [0, tokenCount-1]. Never invent past-the-end indexes.
-7. Never echo English. No pairs/groups/translation. Empty → {"a":""}.`;
+8. Never echo English. No pairs/groups/translation. Empty → {"a":""}.`;
 
 const HAS_LETTER = /[\p{L}\p{N}]/u;
 const FUNC_WORD = new Set(

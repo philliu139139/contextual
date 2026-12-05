@@ -23,10 +23,10 @@ function decodeSegment<T>(segment: string): T {
   }
 }
 
-async function getJwks(env: Env): Promise<Jwk[]> {
+async function getJwks(env: Env, forceRefresh = false): Promise<Jwk[]> {
   const url = env.GOOGLE_JWKS_URL || 'https://www.googleapis.com/oauth2/v3/certs';
   const now = Date.now();
-  if (cachedJwks && cachedJwks.url === url && cachedJwks.expiresAt > now) {
+  if (!forceRefresh && cachedJwks && cachedJwks.url === url && cachedJwks.expiresAt > now) {
     return cachedJwks.keys;
   }
   const fetcher = env.JWKS_FETCHER ?? defaultJwksFetcher;
@@ -67,7 +67,17 @@ export async function verifyGoogleIdToken(idToken: string, env: Env): Promise<Go
     console.error('JWKS fetch failed', error);
     throw new ApiError(500, 'jwks_unavailable', 'Unable to verify Google token');
   }
-  const jwk = keys.find((key) => key.kid === header.kid);
+  let jwk = keys.find((key) => key.kid === header.kid);
+  if (!jwk) {
+    // Key may have rotated within the 1h cache TTL; refresh JWKS once before rejecting.
+    try {
+      keys = await getJwks(env, true);
+      jwk = keys.find((key) => key.kid === header.kid);
+    } catch (error) {
+      console.error('JWKS refresh failed', error);
+      throw new ApiError(500, 'jwks_unavailable', 'Unable to verify Google token');
+    }
+  }
   if (!jwk) {
     throw new ApiError(401, 'invalid_google_token', 'Signing key not found');
   }

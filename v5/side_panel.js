@@ -171,9 +171,9 @@ function getContainingSentencePair(zhFull,enFull,word,tokId,tokens,hit,span){
  }
  return {sentenceZh:targetPair.zh,sentenceEn:targetPair.en,highlightEn:adjustedHit,highlightSpan:adjustedSpan};
 }
-let offlineExamplesCache=null,zhTagsCache=null;
-async function loadOfflineExamples(){if(!offlineExamplesCache)offlineExamplesCache=await fetch(chrome.runtime.getURL('data/offline-examples.json')).then(r=>r.json()).catch(()=>({}));return offlineExamplesCache;}
-async function loadZhTags(){if(!zhTagsCache)zhTagsCache=await fetch(chrome.runtime.getURL('data/zh-tags.json')).then(r=>r.json()).catch(()=>({}));return zhTagsCache;}
+let offlineExamplesPromise=null,zhTagsPromise=null;
+function loadOfflineExamples(){if(!offlineExamplesPromise)offlineExamplesPromise=fetch(chrome.runtime.getURL('data/offline-examples.json')).then(r=>r.json()).catch(()=>{offlineExamplesPromise=null;return {};});return offlineExamplesPromise;}
+function loadZhTags(){if(!zhTagsPromise)zhTagsPromise=fetch(chrome.runtime.getURL('data/zh-tags.json')).then(r=>r.json()).catch(()=>{zhTagsPromise=null;return {};});return zhTagsPromise;}
 function tatoebaAttr(s){const id=s?.id,by=s?.by||'unknown';const label=`Tatoeba #${id} · @${by}`;const url=id?`https://tatoeba.org/sentences/show/${id}`:'https://tatoeba.org/';return {label,url};}
 const $=s=>document.querySelector(s);const keyFor=x=>`${x.word}|${x.pinyin||''}`;const send=message=>chrome.runtime.sendMessage(message).catch(()=>{});
 /** Scroll the EN highlight into view inside #card-scroll (design-v5: mark + card-scroll overflow). */
@@ -384,7 +384,8 @@ function renderBrowseCards(){
  }
 }
 function renderOverview(){const rows=latest?.paragraphs||{};const ps=Object.values(rows),tokens=ps.flatMap(p=>p.tokens||[]).filter(t=>/\p{Script=Han}/u.test(t.w));const unique=new Set(tokens.map(t=>t.w));$('#overview-metrics').textContent=`已处理 ${ps.length} 段 · ${tokens.length} 个词次 · ${unique.size} 个去重词`;
- const covered=tokens.filter(t=>{const entry=ps.find(p=>p.lexicon?.[t.w])?.lexicon?.[t.w];return entry?.hsk>0&&entry.hsk<=4}).length;$('#coverage-line').textContent=`HSK 4 词汇覆盖估算约 ${tokens.length?Math.round(covered/tokens.length*100):0}%`;
+ const lexiconByWord=new Map();for(const p of ps){if(!p?.lexicon)continue;for(const [w,entry]of Object.entries(p.lexicon)){if(!lexiconByWord.has(w))lexiconByWord.set(w,entry);}}
+ const covered=tokens.filter(t=>{const entry=lexiconByWord.get(t.w);return entry?.hsk>0&&entry.hsk<=4}).length;$('#coverage-line').textContent=`HSK 4 词汇覆盖估算约 ${tokens.length?Math.round(covered/tokens.length*100):0}%`;
  $('#coverage-note').textContent=`基于当前页 ${tokens.length} 个已处理词次（不含标点），${covered} 个词条标为 HSK 1–4；只统计可见且处理完成的段落。`;}
 function renderWordCardInto(host,item,cardKey){
  const entry=item.lexicon||{};
