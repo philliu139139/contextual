@@ -6,33 +6,60 @@
  */
 (function (root) {
   const DEFAULT_THRESHOLD = 1.4;
-  // Particles / function words: never show in local-align fallback (or localAlignOnly links).
-  const FUNCTION_WORD_STOPLIST = new Set([
+  // Shared base function-word stoplist (mirrors v5/data/function-word-stoplist.json)
+  // plus local-align aspect/sentence particles that must never surface as wordMAP links.
+  const SHARED_BASE_STOPLIST = [
+    '是',
     '的',
     '了',
-    '着',
-    '过',
-    '地',
-    '得',
-    '之',
-    '于',
+    '在',
     '和',
-    '与',
+    '以',
     '及',
-    '而',
     '也',
     '都',
     '就',
-    '在',
-    '把',
+    '而',
+    '与',
+    '或',
+    '之',
+    '其',
+    '为',
     '被',
+    '把',
     '对',
-    '是',
-    '吗',
-    '呢',
-    '吧',
-    '啊',
-  ]);
+    '从',
+    '得',
+    '地',
+    '于',
+    '则',
+    '给',
+    '等',
+    '與',
+    '為',
+    '爲',
+    '從',
+    '對',
+    '於',
+    '則',
+    '給',
+  ];
+  const LOCAL_ALIGN_EXTRA_PARTICLES = ['着', '过', '過', '吗', '嗎', '呢', '吧', '啊'];
+  function loadBaseStoplist() {
+    if (typeof require === 'function') {
+      try {
+        const data = require('../data/function-word-stoplist.json');
+        if (Array.isArray(data?.words) && data.words.length > 0) return data.words;
+      } catch {
+        // Fall back to embedded copy in non-Node / VM contexts.
+      }
+    }
+    if (Array.isArray(root.ZX_PARAGRAPH_CARDS?.FUNCTION_WORD_STOPLIST)) {
+      return root.ZX_PARAGRAPH_CARDS.FUNCTION_WORD_STOPLIST;
+    }
+    return SHARED_BASE_STOPLIST;
+  }
+  const FUNCTION_WORD_STOPLIST = new Set([...loadBaseStoplist(), ...LOCAL_ALIGN_EXTRA_PARTICLES]);
   const hasHan = (s) => /[\u4e00-\u9fff]/.test(String(s || ''));
   const isFunctionWord = (w) => FUNCTION_WORD_STOPLIST.has(String(w || ''));
 

@@ -4,7 +4,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parent.parent
 out = root.parent / 'zh-ext-v5-preview.zip'
 EXCLUDED_DIRS = {'tools', 'logs', 'node_modules', '__pycache__'}
-EXCLUDED_FILES = {'CHROMEWEBSTORE.md', 'README.md', 'demo.html', 'demo.js'}
+EXCLUDED_FILES = {'CHROMEWEBSTORE.md', 'README.md', 'demo.html', 'demo.js', 'demo.css'}
 
 with ZipFile(out, 'w', ZIP_DEFLATED) as archive:
     for file in sorted(root.rglob('*')):
